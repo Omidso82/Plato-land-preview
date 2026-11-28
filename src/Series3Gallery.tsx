@@ -166,7 +166,7 @@ export default function Series3Gallery({tournamentEntries = [], showTournamentEn
  </>;
  return <main dir="rtl" style={{minHeight:'100vh',background:'radial-gradient(ellipse at top,#2a2112 0%,#101114 48%,#08090b 100%)',color:'#f4ead2',padding:'24px 14px 48px',fontFamily:'inherit'}}>
   <div style={{maxWidth:920,margin:'0 auto'}}>
-   {showTournamentEntry ? <PublicSiteHeader current="tournaments"/> : <TemporaryPageHeader showBack={false}/>}
+   {showTournamentEntry ? <PublicSiteHeader current="tournaments"/> : <TemporaryPageHeader backHref="/" backLabel="بازگشت به صفحه اصلی"/>}
    {showTournamentEntry && <section aria-label="عضویت در گروه پلاتولند" style={{margin:'0 0 16px',padding:14,border:'1px solid #b18b45',borderRadius:13,background:'linear-gradient(115deg,#322714,#141416)',display:'grid',gap:12}}><div style={{display:'flex',alignItems:'center',gap:12}}><span style={{width:44,height:44,display:'grid',placeItems:'center',borderRadius:10,background:'#3b301c',flexShrink:0}}><UsersRound size={25} color="#e4c77e"/></span><div><strong style={{color:'#f0d99f',fontSize:16}}>عضو خانواده پلاتولند شوید</strong><div style={{color:'#c8b58c',fontSize:12,marginTop:4}}>گروه رسمی ما در اپلیکیشن Plato</div></div></div><a href="https://platoapp.com/link/1bao48w6u4m4x" style={{display:'flex',alignItems:'center',justifyContent:'center',gap:8,padding:12,borderRadius:9,background:'linear-gradient(120deg,#b48b43,#e4c77e)',color:'#17130b',fontWeight:900,textDecoration:'none'}}>ورود و عضویت در گروه <ArrowUpRight size={17}/></a></section>}
    {showTournamentEntry ? <TournamentDirectoryEntry entries={entries} activePending={series3StatusPending} activeContent={activeContent}/> : activeContent}
    {!showTournamentEntry &&
