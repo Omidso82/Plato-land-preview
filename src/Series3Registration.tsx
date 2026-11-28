@@ -120,13 +120,13 @@ export default function Series3Registration({series=3}:{series?:3|4}={}){
     :isSeries4&&missing>0?<p role="status" style={muted}>تصاویر قوانین ثبت‌نام هنوز کامل نیستند.</p>
     :<>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:10}}>
-       <strong style={{color:'#f0d99f'}}>قانون و تصویر {fa(step)} از ۱۷</strong>
+       <strong style={{color:'#f0d99f'}}>{isSeries4 ? (step===TOTAL_RULE_SLIDES ? 'پیام پایانی و سپاسگزاری' : 'قانون '+fa(step)+' از ۱۶') : <>قانون و تصویر {fa(step)} از ۱۷</>}</strong>
        <span style={{fontSize:12,color:'#b7a27b'}}>{fa(Math.round(step/TOTAL_RULE_SLIDES*100))}٪</span>
       </div>
       <div style={{height:7,background:'#35302a',borderRadius:20,overflow:'hidden',marginBottom:14}}>
        <div style={{height:'100%',width:(step/TOTAL_RULE_SLIDES*100)+'%',background:'linear-gradient(90deg,#9f7836,#e6ca82)',transition:'width .2s'}}/>
       </div>
-      {current?<img key={current.number} src={current.url} alt={'قانون تصویری '+step+' '+seriesName}
+      {current?<img key={current.number} src={current.url} alt={isSeries4&&step===TOTAL_RULE_SLIDES?'پیام پایانی و سپاسگزاری':'قانون تصویری '+step+' '+seriesName}
        onLoad={isSeries4?()=>setLoadedSlides(items=>items.includes(current.number)?items:[...items,current.number]):undefined}
        onError={isSeries4?()=>{setLoadedSlides(items=>items.filter(number=>number!==current.number));setLoadError("بارگیری تصویر قانون ناموفق بود. صفحه را دوباره بارگذاری کن.");}:undefined} style={{display:'block',width:'100%',maxHeight:'68vh',objectFit:'contain',background:'#090a0c',borderRadius:10}}/>:
        <div style={{minHeight:250,display:'grid',placeItems:'center',textAlign:'center',padding:20,border:'1px dashed #8b7040',borderRadius:10,color:'#c6b99f'}}>تصویر {fa(step)} هنوز بارگذاری نشده است.</div>}
