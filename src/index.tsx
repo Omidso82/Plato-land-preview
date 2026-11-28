@@ -30,17 +30,17 @@ const retiredPaths = new Set([
 const retiredResultsQuery = (path==='/' || path==='/index.html') && page==='series2-results-manager';
 
 if((path==='/' || path==='/index.html') && page==='black-friday') { root.render(<BlackFridayRegistration/>); } else if(path==='/series2-archive' || ((path==='/' || path==='/index.html') && page==='series2-archive')) {
-  root.render(<React.StrictMode><Series2Archive/></React.StrictMode>);
+  root.render(<React.StrictMode><Series2Archive/><footer dir="rtl" style={{background:'#101114',textAlign:'center',padding:'18px 12px',borderTop:'1px solid #51432b'}}><a href="https://platoapp.com/link/1bao48w6u4m4x" style={{color:'#d6b46d',fontSize:13,textDecoration:'underline',textUnderlineOffset:4}}>عضویت در گروه رسمی پلاتولند ↗</a></footer></React.StrictMode>);
 } else if(path==='/series1-archive') {
-  root.render(<React.StrictMode><Series1PublicArchive/></React.StrictMode>);
+  root.render(<React.StrictMode><Series1PublicArchive/><footer dir="rtl" style={{background:'#101114',textAlign:'center',padding:'18px 12px',borderTop:'1px solid #51432b'}}><a href="https://platoapp.com/link/1bao48w6u4m4x" style={{color:'#d6b46d',fontSize:13,textDecoration:'underline',textUnderlineOffset:4}}>عضویت در گروه رسمی پلاتولند ↗</a></footer></React.StrictMode>);
 } else if(path==='/series4-archive') {
-  root.render(<React.StrictMode><Series4PublicArchive/></React.StrictMode>);
+  root.render(<React.StrictMode><Series4PublicArchive/><footer dir="rtl" style={{background:'#101114',textAlign:'center',padding:'18px 12px',borderTop:'1px solid #51432b'}}><a href="https://platoapp.com/link/1bao48w6u4m4x" style={{color:'#d6b46d',fontSize:13,textDecoration:'underline',textUnderlineOffset:4}}>عضویت در گروه رسمی پلاتولند ↗</a></footer></React.StrictMode>);
 } else if(path==='/predictions') {
-  root.render(<React.StrictMode><PublicPredictions/></React.StrictMode>);
+  root.render(<React.StrictMode><PublicPredictions/><footer dir="rtl" style={{background:'#101114',textAlign:'center',padding:'18px 12px',borderTop:'1px solid #51432b'}}><a href="https://platoapp.com/link/1bao48w6u4m4x" style={{color:'#d6b46d',fontSize:13,textDecoration:'underline',textUnderlineOffset:4}}>عضویت در گروه رسمی پلاتولند ↗</a></footer></React.StrictMode>);
 } else if(path==='/series4-predictions') {
-  root.render(<React.StrictMode><PublicPredictions series={4}/></React.StrictMode>);
+  root.render(<React.StrictMode><PublicPredictions series={4}/><footer dir="rtl" style={{background:'#101114',textAlign:'center',padding:'18px 12px',borderTop:'1px solid #51432b'}}><a href="https://platoapp.com/link/1bao48w6u4m4x" style={{color:'#d6b46d',fontSize:13,textDecoration:'underline',textUnderlineOffset:4}}>عضویت در گروه رسمی پلاتولند ↗</a></footer></React.StrictMode>);
 } else if(path==='/series3') {
-  root.render(<React.StrictMode><Series3Gallery/></React.StrictMode>);
+  root.render(<React.StrictMode><Series3Gallery/><footer dir="rtl" style={{background:'#101114',textAlign:'center',padding:'18px 12px',borderTop:'1px solid #51432b'}}><a href="https://platoapp.com/link/1bao48w6u4m4x" style={{color:'#d6b46d',fontSize:13,textDecoration:'underline',textUnderlineOffset:4}}>عضویت در گروه رسمی پلاتولند ↗</a></footer></React.StrictMode>);
 } else if(path==='/series3-registration') {
   root.render(<React.StrictMode><Series3Registration/></React.StrictMode>);
 } else if(path==='/series4-registration') {
@@ -51,6 +51,7 @@ if((path==='/' || path==='/index.html') && page==='black-friday') { root.render(
   root.render(<React.StrictMode><main className="public-site-content" dir="rtl">
     <PublicSiteHeader current={page}/>
     {page==='news' ? <NewsCenter/> : <SitePages slug={page}/>}
+    <footer dir="rtl" style={{background:'#101114',textAlign:'center',padding:'18px 12px',borderTop:'1px solid #51432b'}}><a href="https://platoapp.com/link/1bao48w6u4m4x" style={{color:'#d6b46d',fontSize:13,textDecoration:'underline',textUnderlineOffset:4}}>عضویت در گروه رسمی پلاتولند ↗</a></footer>
   </main></React.StrictMode>);
 } else if(path==='/account') {
   root.render(<React.StrictMode><App publicAccountEntry/></React.StrictMode>);
