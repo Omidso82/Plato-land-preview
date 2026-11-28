@@ -120,7 +120,7 @@ export default function Series3Registration({series=3}:{series?:3|4}={}){
     :isSeries4&&missing>0?<p role="status" style={muted}>تصاویر قوانین ثبت‌نام هنوز کامل نیستند.</p>
     :<>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:10}}>
-       <strong style={{color:'#f0d99f'}}>{isSeries4 ? (step===TOTAL_RULE_SLIDES ? 'پیام پایانی و سپاسگزاری' : 'قانون '+fa(step)+' از ۱۶') : <>قانون و تصویر {fa(step)} از ۱۷</>}</strong>
+       <strong style={{color:'#f0d99f'}}>{isSeries4 ? (step===TOTAL_RULE_SLIDES ? 'پیام پایانی' : 'قانون '+fa(step)+' از ۱۶') : <>قانون و تصویر {fa(step)} از ۱۷</>}</strong>
        <span style={{fontSize:12,color:'#b7a27b'}}>{fa(Math.round(step/TOTAL_RULE_SLIDES*100))}٪</span>
       </div>
       <div style={{height:7,background:'#35302a',borderRadius:20,overflow:'hidden',marginBottom:14}}>
