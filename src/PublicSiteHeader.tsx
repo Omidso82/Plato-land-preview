@@ -77,10 +77,10 @@ export default function PublicSiteHeader({ current, showSlogan = false, profileA
   }, [open]);
 
   return <><header className="public-site-header" dir="rtl" ref={header}>
-    <a className={"public-site-header__brand"+(showSlogan?" public-site-header__brand--slogan":"")} href="/" aria-label="صفحهٔ اصلی پلاتولند">
+    <a className={"public-site-header__brand"+" public-site-header__brand--slogan"} href="/" aria-label="صفحهٔ اصلی پلاتولند">
       <span><Crown size={21} aria-hidden="true"/></span>
       <strong dir="ltr">PLATO <em>LAND</em></strong>
-      {showSlogan&&<small className="public-site-header__slogan">بازی، رقابت، قهرمانی</small>}
+      <small className="public-site-header__slogan">بازی، رقابت، قهرمانی</small>
     </a>
     <div className="public-site-header__actions">
       {ready&&account&&<NotificationBell key={account.id} onOpenRegistrations={()=>window.location.assign('/account/')}/>}
@@ -99,6 +99,6 @@ export default function PublicSiteHeader({ current, showSlogan = false, profileA
     {onManage&&<a href="/account/?page=admin" onClick={e=>{e.preventDefault();setOpen(false);onManage()}}>پنل مدیریت</a>}
     </nav>
   </header>
-  {(['news','guide','about'].includes(current)||(current==='account'&&!showSlogan))&&<div dir="rtl" style={{padding:'10px 16px',maxWidth:1100,margin:'0 auto',width:'100%',boxSizing:'border-box'}}><a href="/" style={{display:'inline-flex',alignItems:'center',gap:8,minHeight:44,padding:'0 14px',border:'1px solid #9e824a',borderRadius:9,color:'#d9b65d',background:'#101112',textDecoration:'none',fontSize:14,fontWeight:700}}><ArrowRight size={18} aria-hidden="true"/>بازگشت به صفحه اصلی</a></div>}
+  {(['news','guide','about'].includes(current)||(current==='account'&&!showSlogan))&&<div dir="rtl" className="public-back-row"><a href="/" className="public-back-link"><ArrowRight size={15} aria-hidden="true"/>بازگشت به صفحه اصلی</a></div>}
   </>;
 }
