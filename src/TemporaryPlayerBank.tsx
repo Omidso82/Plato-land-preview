@@ -10,10 +10,10 @@ type EventInfo={event_key:string;label:string;game_type_key:string;sort_order:nu
 type GameType={game_key:string;label:string;icon:string;sort_order:number;is_active:boolean};
 
 const fa=(n:number)=>n.toLocaleString('fa-IR');
-const panel:React.CSSProperties={marginTop:18,padding:16,border:'1px solid #8c6a34',borderRadius:14,background:'#111214'};
+const panel:React.CSSProperties={marginTop:18,padding: 'clamp(12px, 2vw, 18px)',border:'1px solid #8c6a34',borderRadius: 12,background: '#191a1c'};
 const muted:React.CSSProperties={color:'#c9c4b8',fontSize:13,lineHeight:1.8};
 const gold:React.CSSProperties={color:'#e4c77e'};
-const btn:React.CSSProperties={background:'#252525',border:'1px solid #66512d',borderRadius:9,color:'#f2e6c9',padding:'9px 12px',fontWeight:700,cursor:'pointer'};
+const btn:React.CSSProperties={background:'#252525',border:'1px solid #66512d',borderRadius: 9,color:'#f2e6c9',padding:'9px 12px',fontWeight:700,cursor:'pointer', minHeight: 44, fontFamily: 'inherit'};
 
 async function readPages<T>(fetchPage:(from:number,to:number)=>PromiseLike<{data:T[]|null;error:unknown}>):Promise<T[]> {
  const rows:T[]=[];

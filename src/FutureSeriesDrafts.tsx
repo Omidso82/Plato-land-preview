@@ -86,7 +86,7 @@ export default function FutureSeriesDrafts() {
     return () => { current = false; };
   }, [refresh]);
 
-  return <section dir="rtl" aria-label="پیش‌نویس سری‌های آینده" style={{display:'grid',gap:12,marginBlock:18}}>
+  return <section dir="rtl" aria-label="پیش‌نویس سری‌های آینده" style={{display:'grid',gap:12,marginBlock:18,background:'#191a1c'}}>
     <h2 style={{margin:0}}>پیش‌نویس سری‌های آینده</h2>
     <button type="button" onClick={() => { setRows(null); setFailed(false); setRefresh(value => value + 1); }}>
       به‌روزرسانی فهرست

@@ -3,10 +3,10 @@ import {supabase} from './supabase';
 
 type Registration={id:string;plato_id:string;rules_accepted:boolean;created_at:string;registration_status:'main'|'waitlist'|'withdrawn'};
 const fa=(n:number)=>n.toLocaleString('fa-IR');
-const panel:React.CSSProperties={marginTop:18,padding:16,border:'1px solid #8c6a34',borderRadius:14,background:'#111214'};
+const panel:React.CSSProperties={marginTop:18,padding: 'clamp(12px, 2vw, 18px)',border:'1px solid #8c6a34',borderRadius: 12,background: '#191a1c'};
 const muted:React.CSSProperties={color:'#c9c4b8',fontSize:13,lineHeight:1.8};
-const button:React.CSSProperties={background:'linear-gradient(120deg,#a98239,#e4c77e)',border:'1px solid #e3c77d',borderRadius:9,color:'#17130b',padding:'10px 14px',fontWeight:800,cursor:'pointer'};
-const secondary:React.CSSProperties={background:'#252525',border:'1px solid #66512d',borderRadius:9,color:'#f2e6c9',padding:'9px 12px',fontWeight:700,cursor:'pointer'};
+const button:React.CSSProperties={background:'linear-gradient(120deg,#a98239,#e4c77e)',border:'1px solid #e3c77d',borderRadius: 9,color:'#17130b',padding:'10px 14px',fontWeight:800,cursor:'pointer', minHeight: 44, fontFamily: 'inherit'};
+const secondary:React.CSSProperties={background:'#252525',border:'1px solid #66512d',borderRadius: 9,color:'#f2e6c9',padding:'9px 12px',fontWeight:700,cursor:'pointer', minHeight: 44, fontFamily: 'inherit'};
 
 export default function Series3RegistrationReport(){
  const [rows,setRows]=useState<Registration[]>([]);
