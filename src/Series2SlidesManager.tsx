@@ -247,25 +247,31 @@ export default function Series2SlidesManager() {
         </div>
       </section>)}
     </div>}
+    {managerPage!=='home'&&<div className="temporary-admin-interior">
+      <header className="temporary-admin-page-header">
+        <button type="button" className="temporary-admin-back" onClick={()=>setManagerPage('home')}>بازگشت به داشبورد ←</button>
+        <div><h2>{adminGroups.flatMap(group=>group.items).find(item=>item.page===managerPage)?.title}</h2><p>{adminGroups.flatMap(group=>group.items).find(item=>item.page===managerPage)?.description}</p></div>
+      </header>
+      <div className="temporary-admin-page-content">
     {managerPage==='futureSeries'&&<>
-      <button type="button" style={secondary} onClick={()=>setManagerPage('home')}>← بازگشت به انتخاب بخش‌ها</button>
+      
       <FutureSeriesDrafts />
     </>}
-    {managerPage==='avatarAudit'&&<><button style={secondary} onClick={()=>setManagerPage('home')}>← بازگشت</button><Series3SectionBoundary title="مدیریت تصاویر پروفایل"><ProfileAvatarAudit/></Series3SectionBoundary></>}
-    {managerPage==='siteVisits'&&<><button style={secondary} onClick={()=>setManagerPage('home')}>← بازگشت</button><Series3SectionBoundary title="آمار بازدید سایت"><SiteVisitDashboard/></Series3SectionBoundary></>}
-    {managerPage==='suspensions'&&<><button style={secondary} onClick={()=>setManagerPage('home')}>← بازگشت</button><Series3SectionBoundary title="مدیریت محرومیت"><CentralSuspensionManager/></Series3SectionBoundary></>}
-    {managerPage==='blackFriday'&&<><button style={secondary} onClick={()=>setManagerPage('home')}>← بازگشت</button><BlackFridayAdmin/></>}
+    {managerPage==='avatarAudit'&&<><Series3SectionBoundary title="مدیریت تصاویر پروفایل"><ProfileAvatarAudit/></Series3SectionBoundary></>}
+    {managerPage==='siteVisits'&&<><Series3SectionBoundary title="آمار بازدید سایت"><SiteVisitDashboard/></Series3SectionBoundary></>}
+    {managerPage==='suspensions'&&<><Series3SectionBoundary title="مدیریت محرومیت"><CentralSuspensionManager/></Series3SectionBoundary></>}
+    {managerPage==='blackFriday'&&<><BlackFridayAdmin/></>}
     {managerPage==='players'&&<>
-      <button type="button" style={secondary} onClick={()=>setManagerPage('home')}>← بازگشت به انتخاب بخش‌ها</button>
+      
       <TemporaryPlayerBank />
     </>}
     {managerPage==='predictions'&&<>
-      <button type="button" style={secondary} onClick={()=>setManagerPage('home')}>← بازگشت به انتخاب بخش‌ها</button>
+      
       <PredictionCampaignManager />
     </>}
     {managerPage==='series3'&&<>
-      <button type="button" style={secondary} onClick={()=>setManagerPage('home')}>← بازگشت به انتخاب بخش‌ها</button>
-      <h2 style={{...heading,marginTop:18}}>مدیریت سری سوم مسابقات تخته‌نرد</h2>
+      
+      
       <Series3SectionBoundary title="آرشیو هوشمند"><TemporaryLifecycleOwnerPanel seriesNumber={3} /></Series3SectionBoundary>
       <Series3SectionBoundary title="مدیریت تصاویر و تیزر سری سوم"><Series3SlidesPanel /></Series3SectionBoundary>
       <Series3SectionBoundary title="مدیریت ویدیوی قوانین سری سوم"><Series3VideoManager /></Series3SectionBoundary>
@@ -274,8 +280,8 @@ export default function Series2SlidesManager() {
       <Series3SectionBoundary title="گزارش‌ها و مدیریت تلگرام سری سوم"><Series3TelegramManager /></Series3SectionBoundary>
     </>}
     {managerPage==='series4'&&<>
-      <button type="button" style={secondary} onClick={()=>setManagerPage('home')}>← بازگشت به انتخاب بخش‌ها</button>
-      <h2 style={{...heading,marginTop:18}}>مدیریت سری چهارم مسابقات تخته‌نرد</h2>
+      
+      
       <Series3SectionBoundary title="آرشیو هوشمند"><TemporaryLifecycleOwnerPanel seriesNumber={4} /></Series3SectionBoundary>
       <Series3SectionBoundary title="تصاویر و تیزر سری چهارم"><Series4MediaManager /></Series3SectionBoundary>
       <Series3SectionBoundary title="ویدیوی قوانین سری چهارم"><Series4MediaManager rulesOnly /></Series3SectionBoundary>
@@ -285,7 +291,7 @@ export default function Series2SlidesManager() {
       <Series3SectionBoundary title="اعلان تلگرام سری چهارم"><Series4TelegramPreview /></Series3SectionBoundary>
     </>}
     {managerPage==='series2'&&<>
-      <button type="button" style={secondary} onClick={()=>setManagerPage('home')}>← بازگشت به انتخاب بخش‌ها</button>
+      
       <section style={{marginTop:20,padding:16,border:'1px solid #b18b45',borderRadius:14,background:'linear-gradient(145deg,#211b12,#111214)'}}>
       <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}>
         <div><h2 style={{color:'#f6e8c5',fontSize:19,margin:'0 0 6px'}}>پوستر ثابت مسابقات</h2><p style={muted}>این تصویر مستقل از ۱۸ اسلاید است و در Cloudflare R2 ذخیره می‌شود.</p></div>
@@ -355,6 +361,8 @@ export default function Series2SlidesManager() {
     <Series2FinalistPredictionAdmin />
     {message&&<p role="status" style={{...muted,marginTop:16}}>{message}</p>}
     </>}
+      </div>
+    </div>}
   </section></main>;
 }
 
