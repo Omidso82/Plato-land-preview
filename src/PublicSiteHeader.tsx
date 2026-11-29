@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Crown, Menu, UserRound, X } from 'lucide-react';
+import { ArrowRight, Crown, Menu, UserRound, X } from 'lucide-react';
 import './publicSiteHeader.css';
 import {supabase} from './supabase';
 import NotificationBell from './NotificationBell';
@@ -76,7 +76,7 @@ export default function PublicSiteHeader({ current, showSlogan = false, profileA
     };
   }, [open]);
 
-  return <header className="public-site-header" dir="rtl" ref={header}>
+  return <><header className="public-site-header" dir="rtl" ref={header}>
     <a className={"public-site-header__brand"+(showSlogan?" public-site-header__brand--slogan":"")} href="/" aria-label="صفحهٔ اصلی پلاتولند">
       <span><Crown size={21} aria-hidden="true"/></span>
       <strong dir="ltr">PLATO <em>LAND</em></strong>
@@ -98,5 +98,7 @@ export default function PublicSiteHeader({ current, showSlogan = false, profileA
         aria-current={key === current ? 'page' : undefined} onClick={() => setOpen(false)}>{label}</a>)}
     {onManage&&<a href="/account/?page=admin" onClick={e=>{e.preventDefault();setOpen(false);onManage()}}>پنل مدیریت</a>}
     </nav>
-  </header>;
+  </header>
+  {(['news','guide','about'].includes(current)||(current==='account'&&!showSlogan))&&<div dir="rtl" style={{padding:'10px 16px',maxWidth:1100,margin:'0 auto',width:'100%',boxSizing:'border-box'}}><a href="/" style={{display:'inline-flex',alignItems:'center',gap:8,minHeight:44,padding:'0 14px',border:'1px solid #9e824a',borderRadius:9,color:'#d9b65d',background:'#101112',textDecoration:'none',fontSize:14,fontWeight:700}}><ArrowRight size={18} aria-hidden="true"/>بازگشت به صفحه اصلی</a></div>}
+  </>;
 }
