@@ -102,3 +102,5 @@ export default function PublicSiteHeader({ current, showSlogan = false, profileA
   {(['news','guide','about'].includes(current)||(current==='account'&&!showSlogan))&&<div dir="rtl" className="public-back-row"><a href="/" className="public-back-link"><ArrowRight size={15} aria-hidden="true"/>بازگشت به صفحه اصلی</a></div>}
   </>;
 }
+
+export function PublicSiteFooter(){return <footer className="public-common-footer" dir="rtl">© 2026 PLATO LAND · تمامی حقوق محفوظ است.</footer>}
