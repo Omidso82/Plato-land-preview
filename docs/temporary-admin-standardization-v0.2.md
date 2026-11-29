@@ -1,0 +1,2 @@
+# Temporary admin standardization v0.2 — 2026-11-29
+Dashboard approved by owner; preserve unchanged. Interior-only shared page header, back navigation, module layout, form and table styles. PR #375. Build/typecheck and player-bank validation passed at 1f0ee8dca3339a5b3a3421eeb3fea5128529d512. No database changes. Authenticated visual and functional verification pending. Release requires owner approval for this revision.

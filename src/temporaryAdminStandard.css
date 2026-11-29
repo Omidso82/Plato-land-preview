@@ -10,3 +10,35 @@
  .temporary-admin-standard :is(input:not([type=checkbox]):not([type=radio]),select,textarea) { font-size: 16px !important; }
  .temporary-admin-standard button { min-height: 44px; }
 }
+
+/* Internal pages only; approved dashboard is unchanged. */
+.temporary-admin-interior { --admin-surface:#191a1c; --admin-border:#49443a; --admin-gold:#e4c77e; margin-top:24px; min-width:0; }
+.temporary-admin-page-header { display:flex; flex-wrap:wrap; align-items:center; gap:16px; padding:16px; background:#111214; border:1px solid var(--admin-border); border-radius:12px; margin-bottom:20px; }
+.temporary-admin-page-header h2 { font-size:21px; color:#f6e8c5; margin:0 0 6px; }
+.temporary-admin-page-header p { color:#c9c4b8; font-size:13px; margin:0; line-height:1.8; }
+.temporary-admin-page-content { display:grid; gap:16px; min-width:0; }
+.temporary-admin-page-content > * { min-width:0; max-width:100%; }
+.temporary-admin-page-content > section { margin-top:0 !important; border-radius:12px !important; padding:clamp(12px,2.5vw,20px) !important; }
+.temporary-admin-page-content :is(h2,h3,h4) { line-height:1.6; overflow-wrap:anywhere; }
+.temporary-admin-page-content :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea) { border-radius:8px !important; min-height:44px; }
+.temporary-admin-page-content button { border-radius:9px !important; min-height:44px; line-height:1.5; white-space:normal; }
+.temporary-admin-page-content table { border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.temporary-admin-page-content :is(th,td) { line-height:1.6; }
+.temporary-admin-page-content th { text-align:start; }
+@media(max-width:600px) {
+ .temporary-admin-page-header { padding:12px; gap:12px; }
+ .temporary-admin-page-header h2 { font-size:18px; }
+ .temporary-admin-page-content { gap:12px; }
+ .temporary-admin-page-content > section { overflow-x:auto; }
+}
+
+.temporary-admin-module { min-width:0; max-width:100%; }
+.temporary-admin-module > section, .temporary-admin-page-content > section { margin:0 !important; background:var(--admin-surface) !important; border:1px solid var(--admin-border) !important; border-radius:12px !important; padding:clamp(12px,2.5vw,20px) !important; }
+.temporary-admin-module > section > :is(h2,h3), .temporary-admin-page-content > section > :is(h2,h3) { color:#f6e8c5; font-size:18px; margin-top:0; }
+.temporary-admin-page-content :is(input,textarea,select) { max-width:100%; }
+.temporary-admin-page-content :is(td,th) { padding:8px; }
+.temporary-admin-page-content :is(p,label) { overflow-wrap:anywhere; }
+@media(max-width:600px) {
+ .temporary-admin-module > section { overflow-x:auto; }
+ .temporary-admin-page-content :is(td,th) { padding:6px; }
+}
