@@ -1,0 +1,11 @@
+import React,{useEffect,useState} from 'react';
+import {supabase} from './supabase';
+type Row={id:string;title:string;visible:boolean};
+export default function UpcomingAnnouncementsManager(){
+ const [rows,setRows]=useState<Row[]>([]),[title,setTitle]=useState(''),[edit,setEdit]=useState<string|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ async function load(){const r=await supabase?.from('plato_temp_upcoming_announcements').select('id,title,visible').order('created_at',{ascending:false});if(!r||r.error)throw Error('دریافت فهرست ناموفق بود.');setRows(r.data as Row[])}
+ useEffect(()=>{void load().catch(e=>setMessage(e.message))},[]);
+ async function save(e:React.FormEvent){e.preventDefault();if(!supabase||busy||!title.trim())return;setBusy(true);setMessage('');try{const q=supabase.from('plato_temp_upcoming_announcements');const r=await (edit?q.update({title:title.trim()}).eq('id',edit):q.insert({title:title.trim(),visible:true})).select('id').single();if(r.error)throw r.error;setTitle('');setEdit(null);await load();setMessage('ذخیره شد.')}catch{setMessage('ذخیره انجام نشد.')}finally{setBusy(false)}}
+ async function toggle(row:Row){if(!supabase||busy)return;setBusy(true);try{const r=await supabase.from('plato_temp_upcoming_announcements').update({visible:!row.visible}).eq('id',row.id).select('id').single();if(r.error)throw r.error;await load();setMessage('وضعیت ذخیره شد.')}catch{setMessage('تغییر وضعیت انجام نشد.')}finally{setBusy(false)}}
+ return <section dir="rtl" style={{display:'grid',gap:12}}><h2>مدیریت مسابقات به‌زودی</h2><form onSubmit={save} style={{display:'grid',gap:10}}><label>عنوان مسابقه<input value={title} onChange={e=>setTitle(e.target.value)} maxLength={120} required disabled={busy}/></label><button disabled={busy||!title.trim()}>{edit?'ذخیره ویرایش':'ذخیره و نمایش در بخش به‌زودی'}</button>{edit&&<button type="button" onClick={()=>{setEdit(null);setTitle('')}}>انصراف</button>}</form><p role="status">{message}</p>{rows.map(row=><article key={row.id} style={{border:'1px solid #8c6a34',borderRadius:12,padding:12}}><h3>{row.title}</h3><p>{row.visible?'قابل نمایش':'مخفی'}</p><button disabled={busy} onClick={()=>{setEdit(row.id);setTitle(row.title)}}>ویرایش</button> <button disabled={busy} onClick={()=>void toggle(row)}>{row.visible?'مخفی کردن':'نمایش'}</button></article>)}</section>
+}
