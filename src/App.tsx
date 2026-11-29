@@ -82,6 +82,7 @@ function App({publicAccountEntry=false}:{publicAccountEntry?:boolean}={}){
  const [regTournament,setRegTournament]=useState(''),[regName,setRegName]=useState(''),[regId,setRegId]=useState(''),[regRules,setRegRules]=useState(false),[regImage,setRegImage]=useState(''),[regImageFile,setRegImageFile]=useState<File|null>(null),[regParticipation,setRegParticipation]=useState<'individual'|'team'>('individual'),[regTeamName,setRegTeamName]=useState(''),[regTeammates,setRegTeammates]=useState<{name:string;platoId:string}[]>([]);
  const [accountName,setAccountName]=useState(profile.name),[accountId,setAccountId]=useState(profile.platoId),[accountEmail,setAccountEmail]=useState(''),[accountPassword,setAccountPassword]=useState(''),[authMode,setAuthMode]=useState<'login'|'register'>('login'),[authBusy,setAuthBusy]=useState(false);
  const [avatar,setAvatar]=useState(profile.avatar);
+ useEffect(()=>()=>{if(avatar.startsWith('blob:'))URL.revokeObjectURL(avatar)},[avatar]);
  const [authDebug,setAuthDebug]=useState('');
   const [siteUsers,setSiteUsers]=useState<any[]>([]);
   const [siteUsersLoading,setSiteUsersLoading]=useState(false);
@@ -168,7 +169,7 @@ function App({publicAccountEntry=false}:{publicAccountEntry?:boolean}={}){
     }
     if(!prof){if(alive){setNotice('ورود انجام شد، اما پروفایل پیدا نشد. لطفاً با مدیر سایت تماس بگیر.');setRoleLoading(false);setSessionResolved(true);}return}
     const resolvedAvatar=prof.avatar_url?await getPrivateAvatarUrl(prof.avatar_url,user.id):''; const p={name:prof.display_name,platoId:prof.plato_id,avatar:resolvedAvatar,loggedIn:true};
-    if(alive){setProfile(p);setAccountName(p.name);setAccountId(p.platoId);setAvatar(p.avatar);setAccountEmail(user.email||'');}
+    if(alive){setProfile(p);setAccountName(p.name);setAccountId(p.platoId);setAvatar(p.avatar);setAccountEmail(user.email||'');}else if(resolvedAvatar.startsWith('blob:'))URL.revokeObjectURL(resolvedAvatar);
     const {data:roleValue,error:roleErr}=await supabase.rpc('current_user_role'); const roleRow=roleValue?{role:roleValue}:null;
     if(roleErr){
      if(alive){setRole('مدیر مسابقات');setAuthenticated(false);setNotice('پروفایل بارگذاری شد، اما خواندن نقش مدیریت از دیتابیس مجاز نبود: '+roleErr.message+' — سیاست SELECT جدول user_roles را بررسی کن.');}
