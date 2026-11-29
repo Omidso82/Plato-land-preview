@@ -138,7 +138,7 @@ export default function Series4TelegramPreview(){
     try{await navigator.clipboard.writeText(announcement);setCopied(true);}
     catch{setError('کپی انجام نشد. متن داخل پیش‌نمایش قابل انتخاب است.');}
   }
-  return <details dir="rtl" style={{marginTop:14,padding:14,border:'1px solid #8c6a34',borderRadius:13,color:'#f2ead8'}}>
+  return <details dir="rtl" style={{marginTop:14,padding:'clamp(12px, 2vw, 18px)',border:'1px solid #8c6a34',borderRadius:12,color:'#f2ead8',background:'#191a1c'}}>
     <summary style={{cursor:'pointer',color:'#e4c77e'}}>مرکز اطلاع‌رسانی تلگرام سری چهارم</summary>
     <div style={{display:'grid',gap:9,marginTop:10}}>
       <label>نوع گزارش <select value={kind} disabled={busy||sending} onChange={event=>{setKind(event.target.value as typeof kind);setPreview('');}}>
