@@ -114,3 +114,6 @@
 
 .public-site-header__avatar {width:32px;height:32px;object-fit:cover;border-radius:50%;}
 .public-site-header__actions {flex-shrink:0;}
+
+.public-site-header__brand {order:2;}
+.public-site-header__actions {order:1;flex-direction:row-reverse;}
