@@ -117,3 +117,7 @@
 
 .public-site-header__brand {order:2;}
 .public-site-header__actions {order:1;flex-direction:row-reverse;}
+
+/* Brand reads left-to-right; Persian slogan centered across both columns. */
+.public-site-header__brand {direction:ltr;}
+.public-site-header__slogan {direction:rtl;justify-self:center;text-align:center;}
