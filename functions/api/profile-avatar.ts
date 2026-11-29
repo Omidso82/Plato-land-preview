@@ -21,6 +21,17 @@ export async function onRequest({request,env}:{request:Request;env:{PLATO_MEDIA_
  const user=await u.json() as {id?:string;email_confirmed_at?:string};
  if(!user.id||!uuid.test(user.id)||!user.email_confirmed_at)return reply(403,{error:"Verified account required"});
  const bucket=env.PLATO_MEDIA_BUCKET;if(!bucket)return reply(503,{error:"Storage unavailable"});
+ if(request.method==="GET"&&new URL(request.url).searchParams.get("audit")==="1"){
+ const authHeaders={Authorization:auth,apikey:"sb_publishable_fuY9xR6e5pGB-6SnoV4-Hg_LNr23RzE"};
+ const role=await fetch("https://dfrppbapaaydbjeflozw.supabase.co/rest/v1/rpc/current_user_role",{method:"POST",headers:{...authHeaders,"Content-Type":"application/json"},body:"{}"});
+ if(!role.ok||!["owner","مالک کل"].includes(await role.json()))return reply(403,{error:"Owner required"});
+ const page=Number(new URL(request.url).searchParams.get("page")||"0");if(!Number.isSafeInteger(page)||page<0||page>100000)return reply(400,{error:"Invalid page"});
+ const q=new URL("https://dfrppbapaaydbjeflozw.supabase.co/rest/v1/profiles");q.searchParams.set("select","id,plato_id,avatar_url");q.searchParams.set("avatar_url","like.plato-land/accounts/*");q.searchParams.set("order","id.asc");q.searchParams.set("limit","25");q.searchParams.set("offset",String(page*25));
+ const p=await fetch(q,{headers:authHeaders});if(!p.ok)return reply(503,{error:"Profile lookup unavailable"});
+ const rows=await p.json() as {id:string;plato_id:string;avatar_url:string}[];
+ const items=await Promise.all(rows.map(async row=>{const prefix="plato-land/accounts/"+row.id+"/avatars/";const key=row.avatar_url;let status="invalid",size=0; if(uuid.test(row.id)&&key.startsWith(prefix)&&/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(key.slice(prefix.length))){try{const head=await bucket.head(key);status=head&&head.size>0?"verified":"missing";size=head?.size||0;}catch{status="unavailable";}}return {platoId:row.plato_id,status,size};}));
+ return reply(200,{items,more:rows.length===25,checkedAt:new Date().toISOString()});
+ }
  const prefix="plato-land/accounts/"+user.id+"/avatars/";
  if(request.method==="POST"){
  const type=request.headers.get("Content-Type")||"";
