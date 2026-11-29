@@ -1,4 +1,5 @@
 import React, { Component, useEffect, useState } from 'react';
+import './temporaryAdminStandard.css';
 import { supabase } from './supabase';
 import { deleteR2Media } from './r2MediaDeleteClient';
 
@@ -218,7 +219,7 @@ export default function Series2SlidesManager() {
 
   async function signOut() { await supabase?.auth.signOut(); setSignedIn(false); setOwner(false); setOperators([]); setFiles([]); setMessage(''); }
 
-  if (checking) return <main dir="rtl" style={shell}><section style={panel}>در حال بررسی دسترسی مالک…</section></main>;
+  if (checking) return <main dir="rtl" className="temporary-admin-standard" style={shell}><section style={panel}>در حال بررسی دسترسی مالک…</section></main>;
   if (!signedIn) return <main dir="rtl" style={shell}><section style={panel}>    <h1 style={heading}>ورود به پنل مدیریت موقت PLATO LAND</h1>
     <p style={muted}>مالک با حساب فعلی وارد می‌شود؛ اپراتور جدید می‌تواند از همین صفحه درخواست دسترسی ثبت کند.</p>
     <form onSubmit={login} style={{display:'grid',gap:12}}>
@@ -390,7 +391,7 @@ const shell:React.CSSProperties={minHeight:'100vh',background:'radial-gradient(e
 const panel:React.CSSProperties={maxWidth:1050,margin:'12px auto',padding:'clamp(12px,3vw,24px)',border:'1px solid #705b31',borderRadius:16,background:'#171819',boxShadow:'0 20px 70px #0008'};
 const heading:React.CSSProperties={color:'#f6e8c5',fontSize:24,margin:'0 0 8px'};
 const muted:React.CSSProperties={color:'#c9c4b8',fontSize:13,lineHeight:1.9};
-const field:React.CSSProperties={display:'block',width:'100%',marginTop:7,background:'#101113',border:'1px solid #6a5a37',borderRadius:8,color:'#fff',padding:12};
+const field:React.CSSProperties={display:'block',boxSizing:'border-box',width:'100%',marginTop:7,background:'#101113',border:'1px solid #6a5a37',borderRadius:8,color:'#fff',padding:12};
 const primary:React.CSSProperties={background:'linear-gradient(120deg,#a98239,#e4c77e)',border:'1px solid #e3c77d',borderRadius:9,color:'#17130b',padding:'12px 18px',fontWeight:700,cursor:'pointer'};
 const secondary:React.CSSProperties={background:'#252525',border:'1px solid #555',color:'#ddd',borderRadius:9,padding:'10px 14px',cursor:'pointer'};
 type AdminPage = 'futureSeries'|'avatarAudit'|'siteVisits'|'suspensions'|'blackFriday'|'series3'|'series4'|'predictions'|'series2'|'players';
