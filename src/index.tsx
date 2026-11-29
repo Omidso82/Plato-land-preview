@@ -11,7 +11,7 @@ import Series2Archive from './Series2Archive';
 import Series1PublicArchive from './Series1PublicArchive';
 import Series4PublicArchive from './Series4PublicArchive';
 import PublicPredictions from './PublicPredictions';
-import PublicSiteHeader from './PublicSiteHeader';
+import PublicSiteHeader,{PublicSiteFooter} from './PublicSiteHeader';
 import NewsCenter from './NewsCenter';
 import SitePages from './SitePages';
 import './styles.css';
@@ -51,7 +51,7 @@ if((path==='/' || path==='/index.html') && page==='black-friday') { root.render(
   root.render(<React.StrictMode><main className="public-site-content" dir="rtl">
     <PublicSiteHeader current={page}/>
     {page==='news' ? <NewsCenter/> : <SitePages slug={page}/>}
-    <footer dir="rtl" style={{background:'#101114',textAlign:'center',padding:'18px 12px',borderTop:'1px solid #51432b'}}><a href="https://platoapp.com/link/1bao48w6u4m4x" style={{color:'#d6b46d',fontSize:13,textDecoration:'underline',textUnderlineOffset:4}}>عضویت در گروه رسمی پلاتولند ↗</a></footer>
+    <PublicSiteFooter/>
   </main></React.StrictMode>);
 } else if(path==='/account' && (page==='home'||page==='tournaments'||page==='news'||page==='guide'||page==='about')) {
   window.location.replace(page==='home'?'/':page==='tournaments'?'/#temporary-competition-entry':'/?page='+page);
