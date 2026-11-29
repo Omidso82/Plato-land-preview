@@ -1,6 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 import { Crown, Menu, UserRound, X } from 'lucide-react';
 import './publicSiteHeader.css';
+import {supabase} from './supabase';
+import NotificationBell from './NotificationBell';
+function avatarStoragePath(value:string){
+ if(!value)return '';
+ if(value.startsWith('http://')||value.startsWith('https://')){
+  const markers=['/storage/v1/object/public/avatars/','/storage/v1/object/sign/avatars/','/storage/v1/object/authenticated/avatars/'];
+  for(const marker of markers){const i=value.indexOf(marker);if(i>=0){try{return decodeURIComponent(value.slice(i+marker.length).split('?')[0]);}catch{return value.slice(i+marker.length).split('?')[0]}}}
+  return '';
+ }
+ return value;
+}
+async function getPrivateAvatarUrl(value:string,userId:string){
+ if(!value||!supabase)return '';
+ if(value.startsWith('plato-land/accounts/'+userId+'/avatars/')){const {data:{session}}=await supabase.auth.getSession();if(!session)return '';try{const response=await fetch('https://plato-land-media-pages.pages.dev/api/profile-avatar?key='+encodeURIComponent(value),{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store'});return response.ok?URL.createObjectURL(await response.blob()):''}catch{return ''}}
+ const path=avatarStoragePath(value);
+ if(!path||!path.startsWith(userId+'/'))return '';
+ const {data,error}=await supabase.storage.from('avatars').createSignedUrl(path,3600);
+ return error||!data?.signedUrl?'':data.signedUrl;
+}
+
 
 type PublicPage = 'home' | 'tournaments' | 'news' | 'guide' | 'about' | 'account';
 
@@ -14,6 +34,26 @@ const links: readonly { key: PublicPage; label: string; href: string }[] = [
 ];
 
 export default function PublicSiteHeader({ current, showSlogan = false }: { current: PublicPage; showSlogan?: boolean }) {
+  const [account,setAccount]=useState<{id:string;avatar:string}|null>(null);
+  const [ready,setReady]=useState(false);
+  useEffect(()=>{
+    const client=supabase;if(!client){setReady(true);return;}
+    let active=true,revision=0,ownedUrl='';
+    const refresh=async(id:string|null)=>{
+      const request=++revision;
+      if(ownedUrl.startsWith('blob:'))URL.revokeObjectURL(ownedUrl);
+      ownedUrl='';setAccount(id?{id,avatar:''}:null);setReady(true);
+      if(!id)return;
+      try{
+        const {data}=await client.from('profiles').select('avatar_url').eq('id',id).maybeSingle();
+        const url=data?.avatar_url?await getPrivateAvatarUrl(data.avatar_url,id):'';
+        if(!active||request!==revision){if(url.startsWith('blob:'))URL.revokeObjectURL(url);return;}
+        ownedUrl=url;setAccount({id,avatar:url});
+      }catch{}
+    };
+    const {data:{subscription}}=client.auth.onAuthStateChange((_event,session)=>{window.setTimeout(()=>{if(active)void refresh(session?.user.id??null)},0)});
+    return()=>{active=false;revision++;subscription.unsubscribe();if(ownedUrl.startsWith('blob:'))URL.revokeObjectURL(ownedUrl)};
+  },[]);
   const [open, setOpen] = useState(false);
   const header = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -43,9 +83,10 @@ export default function PublicSiteHeader({ current, showSlogan = false }: { curr
       {showSlogan&&<small className="public-site-header__slogan">بازی، رقابت، قهرمانی</small>}
     </a>
     <div className="public-site-header__actions">
-      <a className="public-site-header__control" href="/account/" aria-label="حساب کاربری">
-        <UserRound size={20} aria-hidden="true"/>
-      </a>
+      {ready&&account&&<NotificationBell key={account.id} onOpenRegistrations={()=>window.location.assign('/account/')}/>}
+      {ready&&<a className="public-site-header__control" href="/account/" aria-label={account?'حساب کاربری':'ورود یا ثبت‌نام'}>
+        {account?.avatar?<img className="public-site-header__avatar" src={account.avatar} alt="" onError={()=>setAccount(old=>old?{...old,avatar:''}:null)}/>:account?<UserRound size={20} aria-hidden="true"/>:'ورود'}
+      </a>}
       <button ref={trigger} className="public-site-header__control" type="button"
         aria-expanded={open} aria-controls="public-site-navigation" onClick={() => setOpen(!open)}>
         {open ? <X size={20} aria-hidden="true"/> : <Menu size={20} aria-hidden="true"/>}
