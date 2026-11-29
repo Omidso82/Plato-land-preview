@@ -14,9 +14,9 @@ export default function CentralSuspensionManager(){
  const refresh=async(n=0)=>{C(await rpc('cases',{case_offset:n}));O(n)};
  const run=async(fn:()=>Promise<void>)=>{B(true);M('');try{await fn()}catch(e){M(e instanceof Error?e.message:String(e))}finally{B(false)}};
  useEffect(()=>{void run(async()=>{S(await rpc('sources'));await refresh()})},[]);
- const field:React.CSSProperties={width:'100%',boxSizing:'border-box',padding:12,background:'#151617',color:'#f6e8c5',border:'1px solid #705b31',borderRadius:8,fontSize:16};
+ const field:React.CSSProperties={width:'100%',boxSizing:'border-box',padding:12,background:'#151617',color:'#f6e8c5',border:'1px solid #705b31',borderRadius:9,fontSize:16,minHeight:44,fontFamily:'inherit'};
  const button:React.CSSProperties={...field,cursor:'pointer',background:'#302313'};
- return <section dir="rtl" style={{display:'grid',gap:12,padding:16,border:'1px solid #b18b45',borderRadius:14,color:'#f6e8c5'}}>
+ return <section dir="rtl" style={{display:'grid',gap:12,padding:'clamp(12px, 2vw, 18px)',background:'#191a1c',border:'1px solid #705b31',borderRadius:12,color:'#f6e8c5'}}>
  <h2>مدیریت محرومیت بازیکنان</h2><p>انصراف غیرمجاز پس از شروع رسمی؛ محرومیت از دو سری رسمی بعدی.</p>
  <label>سری مبدأ<select style={field} disabled={busy} value={source} onChange={e=>{const id=e.target.value;SS(id);SP('');P([]);V(null);if(id)void run(async()=>P(await rpc('players',{source_id:id})))}}><option value="">انتخاب سری</option>{sources.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
  <label>بازیکن<select style={field} disabled={busy} value={player} onChange={e=>{SP(e.target.value);V(null)}}><option value="">انتخاب Plato ID</option>{players.map(p=><option key={p.id} value={p.id}>{p.plato_id}</option>)}</select></label>
