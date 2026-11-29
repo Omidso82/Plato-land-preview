@@ -37,15 +37,13 @@ const input: React.CSSProperties = {
 };
 const button: React.CSSProperties = {
   background: 'linear-gradient(120deg,#a98239,#e4c77e)', border: '1px solid #e3c77d',
-  borderRadius: 9, color: '#17130b', padding: '9px 12px', fontWeight: 800, cursor: 'pointer',
-, minHeight: 44, fontFamily: 'inherit'};
+  borderRadius: 9, color: '#17130b', padding: '9px 12px', fontWeight: 800, cursor: 'pointer', minHeight: 44, fontFamily: 'inherit'};
 const card: React.CSSProperties = {
   border: '1px solid #5a482a', borderRadius: 11, background: '#151515', padding: 12,
 };
 const sectionTitle: React.CSSProperties = { color: '#f3dfad', fontSize: 16, margin: 0 };
 const secondaryButton: React.CSSProperties = {
-  ...button, background: '#211b12', color: '#e4c77e', border: '1px solid #806638',
-, minHeight: 44, fontFamily: 'inherit'};
+  ...button, background: '#211b12', color: '#e4c77e', border: '1px solid #806638', minHeight: 44, fontFamily: 'inherit'};
 
 function rankPlayers(items: Player[]): Player[] {
   return [...items].sort((a, b) => {
