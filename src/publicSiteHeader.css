@@ -140,3 +140,13 @@
 
 /* Avatar only: retain the tap target without the gold frame. */
 .public-site-header__control:has(> .public-site-header__avatar){border-color:transparent;background:transparent;box-shadow:none;}
+
+/* Mobile public pages: consistent header inset, independent of event content padding. */
+@media(max-width:680px){
+ main:has(>.public-site-header),.tarchive-archive:has(>.public-site-header){padding-top:22px!important;padding-inline:14px!important;}
+ main:has(>div>.public-site-header):not(:has(>.public-site-header)){padding-top:22px!important;padding-inline:14px!important;}
+ .public-site-header{margin-bottom:18px;}
+ .public-back-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:14px;}
+ .public-back-row>.public-back-link{margin-inline-start:0!important;}
+ .public-common-footer{width:calc(100% - 28px);}
+}
