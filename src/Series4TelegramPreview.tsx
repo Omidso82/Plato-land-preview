@@ -34,6 +34,9 @@ export default function Series4TelegramPreview(){
       if(error||!data?.connected)throw Error('diagnostic failed');
       setDiagnosticResult([
         'ربات: @'+String(data.bot_username??'نامشخص'),
+        'کلید امنیتی: '+(data.webhook_secret_configured?'معتبر':'نیازمند بررسی'),
+        'بررسی پیام‌ها: '+String(data.inspection??'نامشخص'),
+        'شناسه ربات مبدأ: '+(Array.isArray(data.source_bot_ids)&&data.source_bot_ids.length?data.source_bot_ids.join(', '):'یافت نشد'),
         'Webhook: '+(data.webhook_active?'فعال':'غیرفعال'),
         'پیام‌های در انتظار: '+String(data.pending_updates??'نامشخص'),
         'آخرین خطای ثبت‌شده: '+(data.last_error_date?new Date(data.last_error_date*1000).toLocaleString('fa-IR'):'گزارش نشده'),
