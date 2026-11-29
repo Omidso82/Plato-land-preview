@@ -1,12 +1,13 @@
 import React,{useEffect,useState} from 'react';
 import {series4PredictionPageCount,series4PredictionPng} from './series4PredictionImage';
 import {supabase} from './supabase';
+import {actualOption,type ExactScore} from './exactScore';
 import {resolveSeries4Matches,type buildSeries4Knockout} from './series4Knockout';
 
-type ResultDraft={winner_plato_ids:string[];prize_winner_plato_id:string;correct_count:number;
+type ResultDraft={cancelled_reason?:string;winner_plato_ids:string[];prize_winner_plato_id:string;correct_count:number;
   total_questions:number;wrong_count:number;total_participants:number;prize_description:string};
 type Campaign={id:string;title:string;status:string;campaign_type:string;updated_at:string;
-  questions:{id:string;label:string;match?:{matchId?:string}}[];
+  questions:{id:string;label:string;match?:{matchId?:string};exactScore?:ExactScore}[];
   prize_rules?:{description?:string};public_config?:{result_draft?:ResultDraft;result?:ResultDraft&{status:'published'}}};
 const destinations={test_group:'گروه آزمایشی تلگرام',main_channel:'کانال اصلی تلگرام'} as const;
 type Answer={questionId:string;question:string;prediction:string;actual?:string;status:string};
@@ -53,11 +54,22 @@ export default function Series4PredictionReport({onDelivery}:{onDelivery:()=>Pro
   const resultReady=campaign&&campaign.campaign_type!=='custom'&&reports.length>0&&
     reports.every(report=>report.answers.some(answer=>answer.actual)&&
       report.answers.every(answer=>answer.actual||answer.status==='حذف‌شده از امتیازدهی'));
-  const winners=resultReady?reports.filter(report=>report.correct===reports[0].correct).map(report=>report.player):[];
+  const exactMode=campaign?.questions.some(q=>q.exactScore);
+  const winners=resultReady?reports.filter(report=>report.correct===reports[0].correct&&(!exactMode||report.correct>0)).map(report=>report.player):[];
+  async function cancelExactWO(){
+    if(!supabase||!campaign||!exactMode||busy||imageBusy||!publicEnabled||campaign.status!=='closed'||campaign.public_config?.result?.status==='published')return;
+    if(!window.confirm('مسابقه برگزار نشده است؟ پیش‌بینی لغو و جایزه اعطا نمی‌شود.'))return;
+    setBusy(true);setError('');
+    try{const result={status:'published' as const,cancelled_reason:'walkover',winner_plato_ids:[],prize_winner_plato_id:'',correct_count:0,total_questions:0,wrong_count:0,total_participants:reports.length,prize_description:''};
+    const {data,error}=await supabase.from('plato_land_prediction_campaigns').update({public_config:{...campaign.public_config,result_draft:result,result},is_open:false,updated_at:new Date().toISOString()}).eq('event_key','series4').eq('id',campaign.id).eq('updated_at',campaign.updated_at).select('public_config,updated_at').single();
+    if(error)throw error;setCampaigns(previous=>previous?.map(item=>item.id===campaign.id?{...item,public_config:data.public_config,updated_at:data.updated_at}:item)??null);setResultNotice('پیش‌بینی لغو شد.');
+    }catch{setError('لغو پیش‌بینی ناموفق بود.');}finally{setBusy(false);}
+  }
   async function saveResultDraft(publish=false){
-    if(!supabase||!campaign||!resultReady||busy||imageBusy||!winners.length)return;
-    const winner=winners.length===1?winners[0]:prizeWinner;
-    if(!winners.includes(winner))return;
+    if(!supabase||!campaign||!resultReady||busy||imageBusy||(!winners.length&&!exactMode))return;
+    if(exactMode&&(campaign.public_config?.result?.cancelled_reason||!window.confirm('تأیید می‌کنید مسابقه واقعاً برگزار شده است؟')))return;
+    const winner=winners.length===0?'':winners.length===1?winners[0]:prizeWinner;
+    if(winners.length&&!winners.includes(winner))return;
     if(publish&&(!publicEnabled||campaign.status!=='closed'||!window.confirm('نتیجهٔ پیش‌بینی سری چهارم برای همه منتشر شود؟')))return;
     setBusy(true);setError('');setResultNotice('');
     try{
@@ -149,23 +161,25 @@ export default function Series4PredictionReport({onDelivery}:{onDelivery:()=>Pro
       if(entries.error||groups?.error||draw?.error||knockout?.error)throw new Error();
       const winners=new Map<string,string>();
       const excluded=new Set<string>();
+      const scores=new Map<string,{players:[string,string];a:number;b:number}>();
       for(const row of groups?.data??[]){
         if(row.result_status==='double_no_show')excluded.add(row.match_id);
         if(row.result_status==='completed'&&row.score_a!==null&&row.score_b!==null)
-          winners.set(row.match_id,row.score_a>row.score_b?row.player_a_plato_id:row.player_b_plato_id);
+          {winners.set(row.match_id,row.score_a>row.score_b?row.player_a_plato_id:row.player_b_plato_id);scores.set(row.match_id,{players:[row.player_a_plato_id,row.player_b_plato_id],a:row.score_a,b:row.score_b});}
       }
       if(draw?.data?.bracket){
         const {players,byId}=resolveSeries4Matches(draw.data.bracket as ReturnType<typeof buildSeries4Knockout>,knockout?.data??[]);
         for(const [id,score] of byId){
           const winner=players.get(id)?.[score.score_a>score.score_b?0:1];
-          if(winner)winners.set(id,winner);
+          if(winner)winners.set(id,winner);const pair=players.get(id);if(pair?.[0]&&pair?.[1])scores.set(id,{players:[pair[0],pair[1]],a:score.score_a,b:score.score_b});
         }
       }
       setReports((entries.data??[]).map(entry=>{
         const answers=(campaign.questions??[]).map(question=>{
           const prediction=String(entry.response?.[question.id]??'');
           const id=question.match?.matchId??(campaign.campaign_type==='champion'?'R2-1':undefined);
-          const actual=id?winners.get(id):undefined;
+          const score=id?scores.get(id):undefined;
+          const actual=question.exactScore?(score?actualOption(question.exactScore,score.players,score.a,score.b)??undefined:undefined):id?winners.get(id):undefined;
           const status=id&&excluded.has(id)?'حذف‌شده از امتیازدهی':
             !actual?'در انتظار ارزیابی':!prediction?'بدون پاسخ':
             normalize(prediction)===normalize(actual)?'درست':'نادرست';
@@ -186,9 +200,11 @@ export default function Series4PredictionReport({onDelivery}:{onDelivery:()=>Pro
       {campaigns.map(campaign=><option key={campaign.id} value={campaign.id}>{campaign.title} · {campaign.status==='closed'?'بسته‌شده':campaign.status==='draft'?'پیش‌نویس':'منتشرشده'}</option>)}
     </select></label>}
     {selected&&!busy&&!error&&reports.length===0&&<p>پاسخی برای این پیش‌بینی ثبت نشده است.</p>}
-    {resultReady&&<details>
+    {exactMode&&publicEnabled&&campaign?.status==='closed'&&<button type="button" disabled={busy||imageBusy||campaign.public_config?.result?.status==='published'} onClick={()=>void cancelExactWO()}>لغو پیش‌بینی (WO)</button>}
+    {exactMode&&campaign?.public_config?.result?.cancelled_reason&&<p>پیش‌بینی لغو شده است؛ جایزه اعطا نمی‌شود.</p>}
+    {resultReady&&!campaign?.public_config?.result?.cancelled_reason&&<details>
       <summary>پیش‌نمایش نتیجه پیش‌بینی</summary>
-      <p>نفرات برتر · {winners.join('، ')} · {reports[0].correct.toLocaleString('fa-IR')} پاسخ درست</p>
+      <p>نفرات برتر · {winners.length?winners.join('، '):'بدون برنده'} · {reports[0].correct.toLocaleString('fa-IR')} پاسخ درست</p>
       <p>تعداد شرکت‌کنندگان · {reports.length.toLocaleString('fa-IR')}</p>
       {campaign.prize_rules?.description&&<p>جایزه · {campaign.prize_rules.description}</p>}
       {winners.length>1&&<label>برنده جایزه پس از قرعه‌کشی <select value={prizeWinner}
