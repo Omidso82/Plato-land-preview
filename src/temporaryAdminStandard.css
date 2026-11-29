@@ -31,3 +31,14 @@
  .temporary-admin-page-content { gap:12px; }
  .temporary-admin-page-content > section { overflow-x:auto; }
 }
+
+.temporary-admin-module { min-width:0; max-width:100%; }
+.temporary-admin-module > section, .temporary-admin-page-content > section { margin:0 !important; background:var(--admin-surface) !important; border:1px solid var(--admin-border) !important; border-radius:12px !important; padding:clamp(12px,2.5vw,20px) !important; }
+.temporary-admin-module > section > :is(h2,h3), .temporary-admin-page-content > section > :is(h2,h3) { color:#f6e8c5; font-size:18px; margin-top:0; }
+.temporary-admin-page-content :is(input,textarea,select) { max-width:100%; }
+.temporary-admin-page-content :is(td,th) { padding:8px; }
+.temporary-admin-page-content :is(p,label) { overflow-wrap:anywhere; }
+@media(max-width:600px) {
+ .temporary-admin-module > section { overflow-x:auto; }
+ .temporary-admin-page-content :is(td,th) { padding:6px; }
+}
