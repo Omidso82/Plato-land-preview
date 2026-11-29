@@ -36,7 +36,7 @@ export default function RecentChampions() {
   return <section className="recent-champions-section">
     <div className="section-heading"><div><span className="section-kicker">افتخارآفرینان</span><h2>قهرمانان اخیر</h2><p>قهرمان سه مسابقهٔ اخیر PLATO LAND</p></div><Medal size={25}/></div>
     <div className="recent-champions-grid">{items.map(item => <article className="panel recent-champion-card" key={item.tournament_id}>
-      <div className="champion-avatar">{item.public_avatar_path&&supabase?<img src={(item.public_avatar_path.startsWith('plato-land/public-profile-avatars/')?'https://plato-land-media-pages.pages.dev/api/profile-avatar?publicKey='+encodeURIComponent(item.public_avatar_path):supabase.storage.from('public-profile-avatars').getPublicUrl(item.public_avatar_path).data.publicUrl)} alt={item.display_name} loading="lazy"/>:<Crown size={25}/>}</div>
+      <div className="champion-avatar">{item.public_avatar_path&&supabase?<img src={supabase.storage.from('public-profile-avatars').getPublicUrl(item.public_avatar_path).data.publicUrl} alt={item.display_name} loading="lazy"/>:<Crown size={25}/>}</div>
       <div className="champion-player"><h3>{item.display_name}</h3><span>Plato ID: {item.plato_id}</span></div>
       <div className="champion-tournament"><strong>{item.tournament_title}</strong><span>{item.game_type}{item.series_name ? ' · ' + item.series_name : ''}</span></div>
       {item.prize_text && <div className="champion-prize"><small>جایزه</small><strong>{item.prize_text}</strong></div>}
