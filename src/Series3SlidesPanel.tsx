@@ -278,8 +278,8 @@ export function Series3SlidesPanel() {
   }
 
   const card:React.CSSProperties={background:'#151515',border:'1px solid #66532e',borderRadius:12,padding:12,minWidth:0};
-  const button:React.CSSProperties={background:'#c49b4b',color:'#17120a',border:0,borderRadius:9,padding:'10px 14px',fontWeight:700,cursor:'pointer',width:'100%'};
-  return <section dir="rtl" style={{marginTop:22,padding:16,border:'1px solid #b18b45',borderRadius:14,background:'linear-gradient(145deg,#211b12,#111214)'}}>
+  const button:React.CSSProperties={background:'#c49b4b',color:'#17120a',border:0,borderRadius:9,padding:'10px 14px',fontWeight:700,cursor:'pointer',width:'100%',minHeight:44,fontFamily:'inherit'};
+  return <section dir="rtl" style={{marginTop:22,padding:'clamp(12px, 2vw, 18px)',border:'1px solid #b18b45',borderRadius:12,background:'#191a1c'}}>
     <details>
       <summary style={{color:'#f6e8c5',fontSize:20,fontWeight:700,cursor:'pointer',listStylePosition:'inside',padding:'2px 0'}}>مدیریت تصاویر و تیزر سری سوم</summary>
       <div style={{marginTop:14}}>
