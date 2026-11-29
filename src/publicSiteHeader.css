@@ -121,3 +121,19 @@
 /* Brand reads left-to-right; Persian slogan centered across both columns. */
 .public-site-header__brand {direction:ltr;}
 .public-site-header__slogan {direction:rtl;justify-self:center;text-align:center;}
+
+/* Shared mobile public layout, based on the home header. */
+.public-back-row{width:100%;max-width:920px;margin:0 auto 10px;text-align:right;}
+.public-back-link,.app-shell .public-back-link{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:5px 10px;border:1px solid #806638;border-radius:8px;color:#e9c981;background:transparent;text-decoration:none;font-size:12px;font-weight:600;line-height:1.4;}
+.public-back-link:focus-visible{outline:2px solid #f5d28a;outline-offset:2px;}
+.public-common-footer{margin:28px auto 0;padding:16px 12px;text-align:center;color:#a99a80;font-size:11px;line-height:1.6;border-top:1px solid #51432b;max-width:920px;}
+@media(max-width:680px){
+ .app-shell>.public-site-header{margin:22px 14px 12px;width:auto;}
+ .app-shell .login-screen:has(>.public-site-header){justify-content:flex-start;padding:22px 14px 24px;gap:12px;}
+ .login-screen>.public-site-header{width:100%;margin:0 auto 4px;}
+ .public-site-content{padding:22px 14px 32px;}
+ .app-shell .page.inner-page.narrow-page:has(>.public-back-link){padding-top:10px;}
+ .app-shell .page.inner-page.narrow-page:has(>.public-back-link) .page-heading h1{font-size:clamp(23px,6vw,29px);}
+ .public-site-header__brand strong{letter-spacing:.025em;}
+ @media(max-width:360px){.public-site-header__brand strong{font-size:13px}.public-site-header__brand>span{width:29px;height:29px}.public-site-header__control{padding:3px;min-width:40px}.public-site-header__actions{gap:3px}}
+}
