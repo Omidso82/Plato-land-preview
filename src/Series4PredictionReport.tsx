@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {series4PredictionPageCount,series4PredictionPng} from './series4PredictionImage';
 import {supabase} from './supabase';
-import {actualOption,type ExactScore} from './exactScore';
+import {actualOption,type ExactScore,walkoverResult} from './exactScore';
 import {resolveSeries4Matches,type buildSeries4Knockout} from './series4Knockout';
 
 type ResultDraft={cancelled_reason?:string;winner_plato_ids:string[];prize_winner_plato_id:string;correct_count:number;
@@ -60,7 +60,7 @@ export default function Series4PredictionReport({onDelivery}:{onDelivery:()=>Pro
     if(!supabase||!campaign||!exactMode||busy||imageBusy||!publicEnabled||campaign.status!=='closed'||campaign.public_config?.result?.status==='published')return;
     if(!window.confirm('مسابقه برگزار نشده است؟ پیش‌بینی لغو و جایزه اعطا نمی‌شود.'))return;
     setBusy(true);setError('');
-    try{const result={status:'published' as const,cancelled_reason:'walkover',winner_plato_ids:[],prize_winner_plato_id:'',correct_count:0,total_questions:0,wrong_count:0,total_participants:reports.length,prize_description:''};
+    try{const result=walkoverResult(reports.length);
     const {data,error}=await supabase.from('plato_land_prediction_campaigns').update({public_config:{...campaign.public_config,result_draft:result,result},is_open:false,updated_at:new Date().toISOString()}).eq('event_key','series4').eq('id',campaign.id).eq('updated_at',campaign.updated_at).select('public_config,updated_at').single();
     if(error)throw error;setCampaigns(previous=>previous?.map(item=>item.id===campaign.id?{...item,public_config:data.public_config,updated_at:data.updated_at}:item)??null);setResultNotice('پیش‌بینی لغو شد.');
     }catch{setError('لغو پیش‌بینی ناموفق بود.');}finally{setBusy(false);}
