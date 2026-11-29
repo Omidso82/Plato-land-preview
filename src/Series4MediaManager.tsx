@@ -127,7 +127,7 @@ export default function Series4MediaManager({rulesOnly=false}:{rulesOnly?:boolea
     finally{setBusy(false);}
   }
 
-  return <details dir="rtl" style={{marginTop:14,padding:14,border:'1px solid #8c6a34',borderRadius:13,color:'#f2ead8'}}>
+  return <details dir="rtl" style={{marginTop:14,padding:'clamp(12px, 2vw, 18px)',border:'1px solid #8c6a34',borderRadius:12,color:'#f2ead8',background:'#191a1c'}}>
     <summary style={{cursor:'pointer',color:'#e4c77e'}}>{rulesOnly ? 'مدیریت ویدیوی قوانین سری چهارم' : 'مدیریت تصاویر و تیزر سری چهارم'}</summary>
     <div style={{display:'grid',gap:10,marginTop:12}}>
       {!rulesOnly&&<>
