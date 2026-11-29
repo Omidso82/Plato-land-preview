@@ -28,9 +28,9 @@ const sections: { title: string; description: string; items: SectionOption[] }[]
 ];
 
 const allIds = sections.flatMap(s => s.items.map(i => i.id));
-const goldButton: React.CSSProperties = { background:'linear-gradient(120deg,#a98239,#e4c77e)', border:'1px solid #e3c77d', borderRadius:8, color:'#17130b', padding:'11px 14px', fontWeight:800, cursor:'pointer' };
-const darkButton: React.CSSProperties = { background:'#211b12', border:'1px solid #806638', borderRadius:8, color:'#e4c77e', padding:'10px 12px', cursor:'pointer' };
-const panel: React.CSSProperties = { marginTop:18, padding:16, border:'1px solid #8c6a34', borderRadius:14, background:'linear-gradient(145deg,#211b12,#111214)', color:'#f2ead8' };
+const goldButton: React.CSSProperties = { background:'linear-gradient(120deg,#a98239,#e4c77e)', border:'1px solid #e3c77d', borderRadius:8, color:'#17130b', padding:'11px 14px', fontWeight:800, cursor:'pointer',minHeight:44,fontFamily:'inherit'};
+const darkButton: React.CSSProperties = { background:'#211b12', border:'1px solid #806638', borderRadius:8, color:'#e4c77e', padding:'10px 12px', cursor:'pointer',minHeight:44,fontFamily:'inherit'};
+const panel: React.CSSProperties = { marginTop:18, padding:16, border:'1px solid #8c6a34', borderRadius:12, background:'#191a1c', color:'#f2ead8' };
 const muted: React.CSSProperties = { color:'#c9c0b0', fontSize:12, lineHeight:1.8 };
 const fa = (n:number) => n.toLocaleString('fa-IR');
 
