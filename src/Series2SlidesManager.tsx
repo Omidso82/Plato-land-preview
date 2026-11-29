@@ -391,7 +391,7 @@ class Series3SectionBoundary extends Component<Series3SectionBoundaryProps, Seri
         </section>
       );
     }
-    return this.props.children;
+    return <div className="temporary-admin-module">{this.props.children}</div>;
   }
 }
 
