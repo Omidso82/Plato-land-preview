@@ -53,13 +53,15 @@ if((path==='/' || path==='/index.html') && page==='black-friday') { root.render(
     {page==='news' ? <NewsCenter/> : <SitePages slug={page}/>}
     <footer dir="rtl" style={{background:'#101114',textAlign:'center',padding:'18px 12px',borderTop:'1px solid #51432b'}}><a href="https://platoapp.com/link/1bao48w6u4m4x" style={{color:'#d6b46d',fontSize:13,textDecoration:'underline',textUnderlineOffset:4}}>عضویت در گروه رسمی پلاتولند ↗</a></footer>
   </main></React.StrictMode>);
+} else if(path==='/account' && (page==='home'||page==='tournaments'||page==='news'||page==='guide'||page==='about')) {
+  window.location.replace(page==='home'?'/':page==='tournaments'?'/#temporary-competition-entry':'/?page='+page);
 } else if(path==='/account') {
   root.render(<React.StrictMode><App publicAccountEntry/></React.StrictMode>);
 } else if(path==='/' || path==='/index.html' || retiredPaths.has(path) || retiredResultsQuery) {
   if(retiredPaths.has(path) || retiredResultsQuery) window.history.replaceState(null,'','/');
   root.render(<React.StrictMode><Series3Home/></React.StrictMode>);
 } else {
-  root.render(<React.StrictMode><App/></React.StrictMode>);
+  window.location.replace('/');
 }
 import './typography-overrides.css';
 
