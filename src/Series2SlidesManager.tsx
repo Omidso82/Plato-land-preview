@@ -220,7 +220,7 @@ export default function Series2SlidesManager() {
   async function signOut() { await supabase?.auth.signOut(); setSignedIn(false); setOwner(false); setOperators([]); setFiles([]); setMessage(''); }
 
   if (checking) return <main dir="rtl" className="temporary-admin-standard" style={shell}><section style={panel}>در حال بررسی دسترسی مالک…</section></main>;
-  if (!signedIn) return <main dir="rtl" style={shell}><section style={panel}>    <h1 style={heading}>ورود به پنل مدیریت موقت PLATO LAND</h1>
+  if (!signedIn) return <main dir="rtl" className="temporary-admin-standard" style={shell}><section style={panel}>    <h1 style={heading}>ورود به پنل مدیریت موقت PLATO LAND</h1>
     <p style={muted}>مالک با حساب فعلی وارد می‌شود؛ اپراتور جدید می‌تواند از همین صفحه درخواست دسترسی ثبت کند.</p>
     <form onSubmit={login} style={{display:'grid',gap:12}}>
       <label style={muted}>ایمیل حساب مالک<input style={field} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
@@ -230,7 +230,7 @@ export default function Series2SlidesManager() {
   </section></main>;
   if (!owner) return <PlatoIdScannerApp embedded />;
 
-  return <main dir="rtl" style={shell}><section style={panel}>
+  return <main dir="rtl" className="temporary-admin-standard" style={shell}><section style={panel}>
     <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}>
       <div><h1 style={heading}>پنل مدیریت موقت PLATO LAND</h1><p style={muted}>بخش موردنظر را انتخاب کن تا ابزارهای هر سری جداگانه نمایش داده شوند.</p></div>
       <button style={secondary} onClick={signOut}>خروج از پنل</button>
