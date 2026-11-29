@@ -150,6 +150,7 @@ export default function PredictionCampaignManager({series4=false}:{series4?:bool
    ?supabase.from('plato_land_prediction_campaigns').update(payload).eq('id',id).eq('event_key','series4').select('id').single()
    :supabase.from('plato_land_prediction_campaigns').update(payload).eq('id',id)):await supabase.from('plato_land_prediction_campaigns').insert(payload);if(result.error)throw result.error;N(id?'تغییرات پیش‌بینی ذخیره شد.':'پیش‌بینی جدید ذخیره شد.');clearForm();await load();}catch(e:any){E(e.message||'ذخیره پیش‌بینی انجام نشد.');}finally{B(false);}}
  async function toggle(r:Campaign,open:boolean){
+ if(open&&r.questions?.some(q=>q.exactScore)&&r.public_config?.result?.status==='published'){E('پیش‌بینی نتیجه دقیق پس از اعلام نتیجه قابل بازگشایی نیست.');return;}
   if(!supabase||(series4&&open&&(!series4Public||r.public_config?.result?.status==='published')))return;
   B(true);E('');
   try{
