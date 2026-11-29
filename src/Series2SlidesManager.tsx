@@ -219,7 +219,7 @@ export default function Series2SlidesManager() {
   async function signOut() { await supabase?.auth.signOut(); setSignedIn(false); setOwner(false); setOperators([]); setFiles([]); setMessage(''); }
 
   if (checking) return <main dir="rtl" style={shell}><section style={panel}>در حال بررسی دسترسی مالک…</section></main>;
-  if (!signedIn) return <main dir="rtl" style={shell}><section style={panel}>    <h1 style={heading}>ورود به پنل موقت سری دوم</h1>
+  if (!signedIn) return <main dir="rtl" style={shell}><section style={panel}>    <h1 style={heading}>ورود به پنل مدیریت موقت PLATO LAND</h1>
     <p style={muted}>مالک با حساب فعلی وارد می‌شود؛ اپراتور جدید می‌تواند از همین صفحه درخواست دسترسی ثبت کند.</p>
     <form onSubmit={login} style={{display:'grid',gap:12}}>
       <label style={muted}>ایمیل حساب مالک<input style={field} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
@@ -234,32 +234,17 @@ export default function Series2SlidesManager() {
       <div><h1 style={heading}>پنل مدیریت موقت PLATO LAND</h1><p style={muted}>بخش موردنظر را انتخاب کن تا ابزارهای هر سری جداگانه نمایش داده شوند.</p></div>
       <button style={secondary} onClick={signOut}>خروج از پنل</button>
     </div>
-    {managerPage==='home'&&<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(230px,1fr))',gap:14,marginTop:18}}>
-      <button type="button" style={primary} onClick={()=>setManagerPage('futureSeries')}>پیش‌نویس سری‌های آینده</button>
-      <button type="button" style={primary} onClick={()=>setManagerPage('avatarAudit')}>مدیریت تصاویر پروفایل کاربران</button>
-      <button type="button" style={primary} onClick={()=>setManagerPage('siteVisits')}>آمار بازدید سایت</button>
-      <button type="button" style={primary} onClick={()=>setManagerPage('suspensions')}>مدیریت محرومیت بازیکنان</button>
-      <button type="button" style={primary} onClick={()=>setManagerPage('blackFriday')}>مدیریت تورنمنت بلک فرایدی</button>
-      <button type="button" onClick={()=>setManagerPage('series3')} style={{textAlign:'right',padding:20,border:'1px solid #b18b45',borderRadius:14,background:'linear-gradient(145deg,#2b2113,#121315)',color:'#f6e8c5',cursor:'pointer'}}>
-        <strong style={{display:'block',fontSize:20,marginBottom:8}}>مدیریت سری سوم تخته‌نرد</strong>
-        <span style={{fontSize:13,lineHeight:1.9,color:'#c9c0ad'}}>مدیریت پوستر و ۱۷ قانون تصویری، به‌همراه گزارش ثبت‌نام‌کنندگان و Plato IDها</span>
-      </button>
-      <button type="button" onClick={()=>setManagerPage('series4')} style={{textAlign:'right',padding:20,border:'1px solid #b18b45',borderRadius:14,background:'linear-gradient(145deg,#2b2113,#121315)',color:'#f6e8c5',cursor:'pointer'}}>
-        <strong style={{display:'block',fontSize:20,marginBottom:8}}>مدیریت سری چهارم تخته‌نرد</strong>
-        <span style={{fontSize:13,lineHeight:1.9,color:'#c9c0ad'}}>گزارش ثبت‌نام‌کنندگان و Plato IDها</span>
-      </button>
-      <button type="button" onClick={()=>setManagerPage('predictions')} style={{textAlign:'right',padding:20,border:'1px solid #b18b45',borderRadius:14,background:'linear-gradient(145deg,#302313,#121315)',color:'#f6e8c5',cursor:'pointer'}}>
-        <strong style={{display:'block',fontSize:20,marginBottom:8}}>مدیریت پیش‌بینی‌ها</strong>
-        <span style={{fontSize:13,lineHeight:1.9,color:'#c9c0ad'}}>ساخت پیش‌بینی‌های مستقل، تنظیم جایزه و مهلت، انتشار و کنترل باز یا بسته بودن</span>
-      </button>
-      <button type="button" onClick={()=>setManagerPage('series2')} style={{textAlign:'right',padding:20,border:'1px solid #705b31',borderRadius:14,background:'#151617',color:'#f6e8c5',cursor:'pointer'}}>
-        <strong style={{display:'block',fontSize:20,marginBottom:8}}>مدیریت سری دوم و ابزارهای دیگر</strong>
-        <span style={{fontSize:13,lineHeight:1.9,color:'#c9c0ad'}}>پوستر سری دوم، نتایج، پیش‌بینی‌ها، دسترسی اپراتورها و اسکنر Plato ID</span>
-      </button>
-      <button type="button" onClick={()=>setManagerPage('players')} style={{textAlign:'right',padding:20,border:'1px solid #b18b45',borderRadius:14,background:'linear-gradient(145deg,#302313,#121315)',color:'#f6e8c5',cursor:'pointer'}}>
-        <strong style={{display:'block',fontSize:20,marginBottom:8}}>بانک دائمی بازیکنان</strong>
-        <span style={{fontSize:13,lineHeight:1.9,color:'#c9c0ad'}}>جست‌وجوی Plato ID و مشاهده سابقه ثبت‌نام، برد، باخت و حریفان در سری دوم و سوم</span>
-      </button>
+    {managerPage==='home'&&<div style={{display:'grid',gap:24,marginTop:24}}>
+      {adminGroups.map(group=><section key={group.title} aria-label={group.title}>
+        <h2 style={{...heading,fontSize:17,marginBottom:12}}>{group.title}</h2>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,240px),1fr))',gap:12}}>
+          {group.items.map(item=><button key={item.page} type="button" onClick={()=>setManagerPage(item.page)} style={adminCard}>
+            <strong style={{display:'block',fontSize:16,marginBottom:8}}>{item.title}</strong>
+            <span style={{...muted,display:'block'}}>{item.description}</span>
+            <span aria-hidden="true" style={{display:'block',marginTop:12,color:'#e4c77e'}}>ورود به بخش ←</span>
+          </button>)}
+        </div>
+      </section>)}
     </div>}
     {managerPage==='futureSeries'&&<>
       <button type="button" style={secondary} onClick={()=>setManagerPage('home')}>← بازگشت به انتخاب بخش‌ها</button>
@@ -401,10 +386,27 @@ class Series3SectionBoundary extends Component<Series3SectionBoundaryProps, Seri
   }
 }
 
-const shell:React.CSSProperties={minHeight:'100vh',background:'radial-gradient(ellipse at 50% 0%,#292216 0,#111214 48%,#090a0c 100%)',color:'#f4f0e8',padding:'28px 16px',fontFamily:'inherit'};
-const panel:React.CSSProperties={maxWidth:1050,margin:'30px auto',padding:24,border:'1px solid #705b31',borderRadius:16,background:'#171819',boxShadow:'0 20px 70px #0008'};
+const shell:React.CSSProperties={minHeight:'100vh',background:'radial-gradient(ellipse at 50% 0%,#292216 0,#111214 48%,#090a0c 100%)',color:'#f4f0e8',padding:'16px clamp(8px,2vw,24px)',fontFamily:'inherit'};
+const panel:React.CSSProperties={maxWidth:1050,margin:'12px auto',padding:'clamp(12px,3vw,24px)',border:'1px solid #705b31',borderRadius:16,background:'#171819',boxShadow:'0 20px 70px #0008'};
 const heading:React.CSSProperties={color:'#f6e8c5',fontSize:24,margin:'0 0 8px'};
 const muted:React.CSSProperties={color:'#c9c4b8',fontSize:13,lineHeight:1.9};
 const field:React.CSSProperties={display:'block',width:'100%',marginTop:7,background:'#101113',border:'1px solid #6a5a37',borderRadius:8,color:'#fff',padding:12};
 const primary:React.CSSProperties={background:'linear-gradient(120deg,#a98239,#e4c77e)',border:'1px solid #e3c77d',borderRadius:9,color:'#17130b',padding:'12px 18px',fontWeight:700,cursor:'pointer'};
 const secondary:React.CSSProperties={background:'#252525',border:'1px solid #555',color:'#ddd',borderRadius:9,padding:'10px 14px',cursor:'pointer'};
+type AdminPage = 'futureSeries'|'avatarAudit'|'siteVisits'|'suspensions'|'blackFriday'|'series3'|'series4'|'predictions'|'series2'|'players';
+const adminGroups: {title:string;items:{page:AdminPage;title:string;description:string}[]}[] = [
+ {title:'مسابقات و رویدادها',items:[
+ {page:'series4',title:'سری چهارم تخته‌نرد',description:'ثبت‌نام، تصاویر، قرعه‌کشی و نتایج'},
+ {page:'series3',title:'سری سوم تخته‌نرد',description:'مدیریت مسابقات، رسانه و گزارش‌ها'},
+ {page:'series2',title:'سری دوم و ابزارهای دیگر',description:'نتایج، پوستر، اپراتورها و اسکنر'},
+ {page:'blackFriday',title:'تورنمنت بلک فرایدی',description:'مدیریت رویداد'},
+ {page:'futureSeries',title:'سری‌های آینده',description:'مدیریت پیش‌نویس‌ها'}]},
+ {title:'بازیکنان و رقابت‌ها',items:[
+ {page:'players',title:'بانک دائمی بازیکنان',description:'جست‌وجو و مشاهده سوابق بازیکنان'},
+ {page:'suspensions',title:'مدیریت محرومیت‌ها',description:'بررسی و مدیریت محرومیت بازیکنان'},
+ {page:'predictions',title:'مدیریت پیش‌بینی‌ها',description:'تنظیم و انتشار پیش‌بینی‌ها'}]},
+ {title:'ابزارهای مدیریتی',items:[
+ {page:'avatarAudit',title:'تصاویر پروفایل',description:'مدیریت تصاویر کاربران'},
+ {page:'siteVisits',title:'آمار بازدید سایت',description:'مشاهده گزارش بازدیدها'}]}
+];
+const adminCard:React.CSSProperties={textAlign:'right',padding:18,minWidth:0,minHeight:132,border:'1px solid #705b31',borderRadius:12,background:'#191a1c',color:'#f6e8c5',cursor:'pointer',fontFamily:'inherit',lineHeight:1.6};
