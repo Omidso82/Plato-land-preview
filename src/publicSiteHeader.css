@@ -137,3 +137,6 @@
  .public-site-header__brand strong{letter-spacing:.025em;}
  @media(max-width:360px){.public-site-header__brand strong{font-size:13px}.public-site-header__brand>span{width:29px;height:29px}.public-site-header__control{padding:3px;min-width:40px}.public-site-header__actions{gap:3px}}
 }
+
+/* Avatar only: retain the tap target without the gold frame. */
+.public-site-header__control:has(> .public-site-header__avatar){border-color:transparent;background:transparent;box-shadow:none;}
