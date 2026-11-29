@@ -24,6 +24,24 @@ type Row = {
 
 export default function Series4TelegramPreview(){
   const [showCampaigns,setShowCampaigns]=useState(false);
+  const [diagnosticBusy,setDiagnosticBusy]=useState(false);
+  const [diagnosticResult,setDiagnosticResult]=useState('');
+  async function checkBotConnection(){
+    if(!supabase||diagnosticBusy)return;
+    setDiagnosticBusy(true);setDiagnosticResult('');
+    try{
+      const {data,error}=await supabase.functions.invoke('plato-land-active-ids-diagnostic',{body:{}});
+      if(error||!data?.connected)throw Error('diagnostic failed');
+      setDiagnosticResult([
+        'ربات: @'+String(data.bot_username??'نامشخص'),
+        'Webhook: '+(data.webhook_active?'فعال':'غیرفعال'),
+        'پیام‌های در انتظار: '+String(data.pending_updates??'نامشخص'),
+        'آخرین خطای ثبت‌شده: '+(data.last_error_date?new Date(data.last_error_date*1000).toLocaleString('fa-IR'):'گزارش نشده'),
+        'انواع پیام مجاز: '+(Array.isArray(data.allowed_updates)?data.allowed_updates.join(', '):'اعلام نشده'),
+      ].join('\n'));
+    }catch{setDiagnosticResult('بررسی ناموفق بود. دسترسی مالک کل یا اتصال سرویس را بررسی کنید.');}
+    finally{setDiagnosticBusy(false);}
+  }
   const [kind,setKind]=useState<ReportKind>('schedule');
   const [date,setDate]=useState('');
   const [group,setGroup]=useState('ALL');
@@ -155,6 +173,10 @@ export default function Series4TelegramPreview(){
   return <details dir="rtl" style={{marginTop:14,padding:'clamp(12px, 2vw, 18px)',border:'1px solid #8c6a34',borderRadius:12,color:'#f2ead8',background:'#191a1c'}}>
     <summary style={{cursor:'pointer',color:'#e4c77e'}}>مرکز اطلاع‌رسانی تلگرام سری چهارم</summary>
     <div style={{display:'grid',gap:9,marginTop:10}}>
+      <details><summary>بررسی موقت اتصال ربات (آیدی‌های فعال)</summary>
+        <button type="button" disabled={diagnosticBusy} onClick={()=>void checkBotConnection()}>{diagnosticBusy?'در حال بررسی…':'بررسی اتصال ربات'}</button>
+        {diagnosticResult&&<pre role="status" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{diagnosticResult}</pre>}
+      </details>
       <label>نوع گزارش <select value={kind} disabled={busy||sending} onChange={event=>{setKind(event.target.value as typeof kind);setPreview('');}}>
         <option value="registration_main">لیست ثبت‌نام‌کنندگان اصلی</option>
         <option value="registration_waitlist">لیست بازیکنان رزرو</option>
