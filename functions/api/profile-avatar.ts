@@ -10,9 +10,19 @@ export async function onRequest({request,env}:{request:Request;env:{PLATO_MEDIA_
  const headers=new Headers({"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Vary":"Origin"});
  if(request.headers.get("Origin")===origin){headers.set("Access-Control-Allow-Origin",origin);headers.set("Access-Control-Allow-Methods","GET, HEAD, POST, OPTIONS");headers.set("Access-Control-Allow-Headers","Authorization, Content-Type");}
  const reply=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers:new Headers([...headers.entries(),["Content-Type","application/json"]])});
- if(request.headers.get("Origin")!==origin)return reply(403,{error:"Origin denied"});
+ if(request.headers.get("Origin")!==origin && !(request.method==="GET"||request.method==="HEAD") )return reply(403,{error:"Origin denied"});
  if(request.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(!["GET","HEAD","POST"].includes(request.method))return reply(405,{error:"Method denied"});
+ const publicKey=new URL(request.url).searchParams.get("publicKey");
+ if(publicKey!==null){
+ if(!["GET","HEAD"].includes(request.method)||!/^plato-land\/public-profile-avatars\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(publicKey))return reply(403,{error:"Object denied"});
+ const bucket=env.PLATO_MEDIA_BUCKET;if(!bucket)return reply(503,{error:"Storage unavailable"});
+ const head=await bucket.head(publicKey);if(!head)return reply(404,{error:"Not found"});
+ const type=head.httpMetadata?.contentType||"";if(!["image/jpeg","image/png","image/webp"].includes(type))return reply(415,{error:"Unsupported image"});
+ headers.set("Content-Type",type);headers.set("Content-Length",String(head.size));
+ if(request.method==="HEAD")return new Response(null,{headers});
+ const object=await bucket.get(publicKey);return object?new Response(object.body,{headers}):reply(404,{error:"Not found"});
+ }
  const auth=request.headers.get("Authorization")||"";
  if(!/^Bearer [^ ]+$/.test(auth)||auth.length>8192)return reply(401,{error:"Authentication required"});
  try{
@@ -35,7 +45,10 @@ export async function onRequest({request,env}:{request:Request;env:{PLATO_MEDIA_
  const key=prefix+crypto.randomUUID()+"."+ext;
  await bucket.put(key,bytes.buffer,{httpMetadata:{contentType:type,cacheControl:"private, no-store"}});
  const head=await bucket.head(key);if(!head||head.size!==size)return reply(502,{error:"Upload verification failed"});
- return reply(200,{ok:true,key,size});
+ const publicKey="plato-land/public-profile-avatars/"+user.id+"/"+crypto.randomUUID()+"."+ext;
+ await bucket.put(publicKey,bytes.buffer,{httpMetadata:{contentType:type,cacheControl:"private, no-store"}});
+ const publicHead=await bucket.head(publicKey);if(!publicHead||publicHead.size!==size)return reply(502,{error:"Public image verification failed"});
+ return reply(200,{ok:true,key,publicKey,size});
  }
  const key=new URL(request.url).searchParams.get("key")||"";
  if(!key.startsWith(prefix)||!/^([0-9a-f-]{36})\.(jpg|png|webp)$/.test(key.slice(prefix.length))||!uuid.test(key.slice(prefix.length).split(".")[0]))return reply(403,{error:"Object denied"});
