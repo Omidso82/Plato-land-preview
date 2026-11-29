@@ -33,7 +33,7 @@ const links: readonly { key: PublicPage; label: string; href: string }[] = [
   { key: 'account', label: 'حساب کاربری', href: '/account/' },
 ];
 
-export default function PublicSiteHeader({ current, showSlogan = false }: { current: PublicPage; showSlogan?: boolean }) {
+export default function PublicSiteHeader({ current, showSlogan = false, profileAvatar, onManage }: { current: PublicPage; showSlogan?: boolean; profileAvatar?: string; onManage?:()=>void }) {
   const [account,setAccount]=useState<{id:string;avatar:string}|null>(null);
   const [ready,setReady]=useState(false);
   useEffect(()=>{
@@ -85,7 +85,7 @@ export default function PublicSiteHeader({ current, showSlogan = false }: { curr
     <div className="public-site-header__actions">
       {ready&&account&&<NotificationBell key={account.id} onOpenRegistrations={()=>window.location.assign('/account/')}/>}
       {ready&&<a className="public-site-header__control" href="/account/" aria-label={account?'حساب کاربری':'ورود یا ثبت‌نام'}>
-        {account?.avatar?<img className="public-site-header__avatar" src={account.avatar} alt="" onError={()=>setAccount(old=>old?{...old,avatar:''}:null)}/>:account?<UserRound size={20} aria-hidden="true"/>:'ورود'}
+        {(profileAvatar??account?.avatar)?<img className="public-site-header__avatar" src={profileAvatar??account?.avatar} alt="" onError={()=>setAccount(old=>old?{...old,avatar:''}:null)}/>:account?<UserRound size={20} aria-hidden="true"/>:'ورود'}
       </a>}
       <button ref={trigger} className="public-site-header__control" type="button"
         aria-expanded={open} aria-controls="public-site-navigation" onClick={() => setOpen(!open)}>
@@ -96,6 +96,7 @@ export default function PublicSiteHeader({ current, showSlogan = false }: { curr
     <nav id="public-site-navigation" aria-label="منوی اصلی" hidden={!open}>
       {links.map(({ key, label, href }) => <a key={key} href={href}
         aria-current={key === current ? 'page' : undefined} onClick={() => setOpen(false)}>{label}</a>)}
+    {onManage&&<a href="/account/?page=admin" onClick={e=>{e.preventDefault();setOpen(false);onManage()}}>پنل مدیریت</a>}
     </nav>
   </header>;
 }
