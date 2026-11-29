@@ -13,7 +13,7 @@ const links: readonly { key: PublicPage; label: string; href: string }[] = [
   { key: 'account', label: 'حساب کاربری', href: '/account/' },
 ];
 
-export default function PublicSiteHeader({ current }: { current: PublicPage }) {
+export default function PublicSiteHeader({ current, showSlogan = false }: { current: PublicPage; showSlogan?: boolean }) {
   const [open, setOpen] = useState(false);
   const header = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -37,9 +37,10 @@ export default function PublicSiteHeader({ current }: { current: PublicPage }) {
   }, [open]);
 
   return <header className="public-site-header" dir="rtl" ref={header}>
-    <a className="public-site-header__brand" href="/" aria-label="صفحهٔ اصلی پلاتولند">
+    <a className={"public-site-header__brand"+(showSlogan?" public-site-header__brand--slogan":"")} href="/" aria-label="صفحهٔ اصلی پلاتولند">
       <span><Crown size={21} aria-hidden="true"/></span>
       <strong dir="ltr">PLATO <em>LAND</em></strong>
+      {showSlogan&&<small className="public-site-header__slogan">بازی، رقابت، قهرمانی</small>}
     </a>
     <div className="public-site-header__actions">
       <a className="public-site-header__control" href="/account/" aria-label="حساب کاربری">
