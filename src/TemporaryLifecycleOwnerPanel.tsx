@@ -148,7 +148,7 @@ export default function TemporaryLifecycleOwnerPanel({ seriesNumber }: { seriesN
   const archived = review?.lifecycle_status === 'archived';
   const active = review?.lifecycle_status === 'started' || review?.lifecycle_status === 'completed';
   const fingerprint = review?.source_fingerprint;
-  return <section dir="rtl" aria-label="آرشیو هوشمند" style={{ marginTop: 18, padding: 16, border: '1px solid #b18b45', borderRadius: 14 }}>
+  return <section dir="rtl" aria-label="آرشیو هوشمند" style={{ marginTop: 18, padding:'clamp(12px, 2vw, 18px)', border: '1px solid #b18b45', borderRadius:12 ,background:'#191a1c'}}>
     <h3>آرشیو هوشمند</h3>
     <button type="button" onClick={refresh} disabled={busy}>به‌روزرسانی وضعیت</button>
     {seriesNumber === 4 && (review?.lifecycle_status === 'planned' || start?.started) &&
