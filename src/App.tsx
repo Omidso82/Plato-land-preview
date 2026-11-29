@@ -82,7 +82,7 @@ function App({publicAccountEntry=false}:{publicAccountEntry?:boolean}={}){
  const [accountName,setAccountName]=useState(profile.name),[accountId,setAccountId]=useState(profile.platoId),[accountEmail,setAccountEmail]=useState(''),[accountPassword,setAccountPassword]=useState(''),[authMode,setAuthMode]=useState<'login'|'register'>('login'),[authBusy,setAuthBusy]=useState(false);
  const [avatar,setAvatar]=useState(profile.avatar);
  const [authDebug,setAuthDebug]=useState('');
- const [recovering,setRecovering]=useState(()=>new URLSearchParams(window.location.hash.slice(1)).get('type')==='recovery');
+ const [recovering,setRecovering]=useState(false);
  const [newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState('');
   const [siteUsers,setSiteUsers]=useState<any[]>([]);
   const [siteUsersLoading,setSiteUsersLoading]=useState(false);
@@ -181,7 +181,7 @@ function App({publicAccountEntry=false}:{publicAccountEntry?:boolean}={}){
    }catch(err:any){if(alive){setRoleLoading(false);setAuthenticated(false);setSessionResolved(true);setNotice('خطا در دریافت اطلاعات حساب از Supabase: '+(err?.message||'خطای ناشناخته'));}}
   };
   supabase.auth.getSession().then(({data})=>applySession(data.session?.user||null));
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){setRecovering(true);setNotice('');setAuthDebug('')}setTimeout(()=>{if(alive)void applySession(session?.user||null)},0)});
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'&&session?.user){setRecovering(true);setNotice('');setAuthDebug('')}if(event==='SIGNED_OUT')setRecovering(false);setTimeout(()=>{if(alive)void applySession(session?.user||null)},0)});
   return ()=>{alive=false;subscription.unsubscribe()};
  },[]);
  const active=tournaments.filter(t=>t.published&&t.status==='در حال برگزاری'&&!isSeriesOne(t.series));
