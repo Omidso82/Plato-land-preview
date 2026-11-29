@@ -21,8 +21,8 @@ const pct = (played: number | null, won: number | null) =>
     : '—';
 
 const panel: React.CSSProperties = {
-  marginTop: 18, padding: 16, border: '1px solid #8c6a34', borderRadius: 14,
-  background: 'linear-gradient(145deg,#211b12,#111214)', color: '#f2ead8',
+  marginTop: 18, padding: 'clamp(12px, 2vw, 18px)', border: '1px solid #8c6a34', borderRadius: 12,
+  background: '#191a1c', color: '#f2ead8',
 };
 const muted: React.CSSProperties = { color: '#c9c0b0', fontSize: 12, lineHeight: 1.8 };
 const input: React.CSSProperties = {
@@ -31,15 +31,15 @@ const input: React.CSSProperties = {
 };
 const button: React.CSSProperties = {
   background: 'linear-gradient(120deg,#a98239,#e4c77e)', border: '1px solid #e3c77d',
-  borderRadius: 8, color: '#17130b', padding: '9px 12px', fontWeight: 800, cursor: 'pointer',
-};
+  borderRadius: 9, color: '#17130b', padding: '9px 12px', fontWeight: 800, cursor: 'pointer',
+, minHeight: 44, fontFamily: 'inherit'};
 const card: React.CSSProperties = {
   border: '1px solid #5a482a', borderRadius: 11, background: '#151515', padding: 12,
 };
 const sectionTitle: React.CSSProperties = { color: '#f3dfad', fontSize: 16, margin: 0 };
 const secondaryButton: React.CSSProperties = {
   ...button, background: '#211b12', color: '#e4c77e', border: '1px solid #806638',
-};
+, minHeight: 44, fontFamily: 'inherit'};
 
 function rankPlayers(items: Player[]): Player[] {
   return [...items].sort((a, b) => {
