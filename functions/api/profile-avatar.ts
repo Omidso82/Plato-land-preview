@@ -16,6 +16,13 @@ export async function onRequest({request,env}:{request:Request;env:{PLATO_MEDIA_
  const publicKey=new URL(request.url).searchParams.get("publicKey");
  if(publicKey!==null){
  if(!["GET","HEAD"].includes(request.method)||!/^plato-land\/public-profile-avatars\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(publicKey))return reply(403,{error:"Object denied"});
+ const lookup=new URL("https://dfrppbapaaydbjeflozw.supabase.co/rest/v1/recent_tournament_champions");
+ lookup.searchParams.set("select","public_avatar_path");
+ lookup.searchParams.set("public_avatar_path","eq."+publicKey);
+ lookup.searchParams.set("limit","1");
+ let allowed=false;
+ try{const check=await fetch(lookup,{headers:{apikey:"sb_publishable_fuY9xR6e5pGB-6SnoV4-Hg_LNr23RzE"},cache:"no-store"});if(!check.ok)return reply(503,{error:"Publication verification unavailable"});const rows=await check.json() as {public_avatar_path:string}[];allowed=Array.isArray(rows)&&rows.some(row=>row.public_avatar_path===publicKey);}catch{return reply(503,{error:"Publication verification unavailable"});}
+ if(!allowed)return reply(404,{error:"Not found"});
  const bucket=env.PLATO_MEDIA_BUCKET;if(!bucket)return reply(503,{error:"Storage unavailable"});
  const head=await bucket.head(publicKey);if(!head)return reply(404,{error:"Not found"});
  const type=head.httpMetadata?.contentType||"";if(!["image/jpeg","image/png","image/webp"].includes(type))return reply(415,{error:"Unsupported image"});
