@@ -7,7 +7,10 @@ import PredictionCampaignManager from './PredictionCampaignManager';
 const HEADER='PLATO LAND | سری چهارم تخته‌نرد';
 const TELEGRAM_LIMIT=4096;
 
-type ReportKind='schedule'|'results'|'bracket'|'knockout'|'ranking'|'pots'|'groups';
+type RegistrationReportKind='registration_main'|'registration_waitlist'|'registration_withdrawn';
+const registrationReports={registration_main:{status:'main',title:'لیست ثبت‌نام‌کنندگان اصلی'},registration_waitlist:{status:'waitlist',title:'لیست بازیکنان رزرو'},registration_withdrawn:{status:'withdrawn',title:'لیست انصراف‌دهندگان / خارج‌شده‌ها'}} as const;
+function isRegistrationReport(kind:ReportKind):kind is RegistrationReportKind{return Object.prototype.hasOwnProperty.call(registrationReports,kind);}
+type ReportKind=RegistrationReportKind|'schedule'|'results'|'bracket'|'knockout'|'ranking'|'pots'|'groups';
 
 type Row = {
   match_date:string;
@@ -76,6 +79,17 @@ export default function Series4TelegramPreview(){
     if(!supabase||busy||(isGroupReport&&!date))return;
     setBusy(true);setError('');setPreview('');setCopied(false);if(!sections.length){setSent(false);setReceipt('');}
     try{
+      if(isRegistrationReport(kind)){
+        const report=registrationReports[kind];
+        const {data,error}=await supabase.from('plato_land_series4_registration_requests')
+          .select('plato_id').eq('registration_status',report.status)
+          .order('created_at',{ascending:true}).order('id',{ascending:true});
+        if(error)throw error;
+        const rows=data??[];
+        const lines=rows.map((row,index)=>(index+1).toLocaleString('fa-IR')+'. '+row.plato_id);
+        setPreview(HEADER+'\n'+report.title+'\nتعداد: '+rows.length.toLocaleString('fa-IR')+' نفر\n\n'+(lines.join('\n')||'موردی وجود ندارد.'));
+        return;
+      }
       if(!isGroupReport){
         const titles={bracket:'براکت حذفی',knockout:'نتایج حذفی',ranking:'رتبه‌بندی بازیکنان',pots:'سیدبندی',groups:'قرعه‌کشی گروهی'};
         const text=kind==='bracket'||kind==='knockout'?await knockoutReport():await drawReport();
@@ -121,7 +135,7 @@ export default function Series4TelegramPreview(){
   }
   async function send(){
     if(!supabase||sending||sent||!announcement||overLimit||!targets.length)return;
-    if(!window.confirm('این گزارش سری چهارم به '+targets.map(destinationLabel).join(' و ')+' ارسال شود؟'))return;
+    if(!window.confirm('این گزارش سری چهارم به '+targets.map(destinationLabel).join(' و ')+' ارسال شود؟'+(isRegistrationReport(kind)||sections.some(section=>Object.values(registrationReports).some(report=>section.split('\n')[1]===report.title))?'\nاین گزارش شامل Plato ID بازیکنان است.':' ')))return;
     setSending(true);setSent(true);setError('');setReceipt('');
     try{
       const {data,error}=await supabase.functions.invoke('plato-land-series4-telegram',{
@@ -142,6 +156,9 @@ export default function Series4TelegramPreview(){
     <summary style={{cursor:'pointer',color:'#e4c77e'}}>مرکز اطلاع‌رسانی تلگرام سری چهارم</summary>
     <div style={{display:'grid',gap:9,marginTop:10}}>
       <label>نوع گزارش <select value={kind} disabled={busy||sending} onChange={event=>{setKind(event.target.value as typeof kind);setPreview('');}}>
+        <option value="registration_main">لیست ثبت‌نام‌کنندگان اصلی</option>
+        <option value="registration_waitlist">لیست بازیکنان رزرو</option>
+        <option value="registration_withdrawn">لیست انصراف‌دهندگان</option>
         <option value="ranking">رتبه‌بندی بازیکنان</option><option value="pots">سیدبندی</option><option value="groups">قرعه‌کشی گروهی</option>
         <option value="schedule">برنامه گروهی</option><option value="results">نتایج گروهی</option>
         <option value="bracket">براکت حذفی</option><option value="knockout">نتایج حذفی</option>
