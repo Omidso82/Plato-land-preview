@@ -1,0 +1,2 @@
+# Approved decision — v0.3 — 2026-11-29
+Exact-score campaigns for walkover (WO), nonattendance or withdrawal resulting in an administrative win without play must be cancelled, with no prize draw. Preserve submitted entries. A genuinely played 5–0 remains eligible. Existing winner-only campaigns remain unchanged. User approved this rule. Implementation pending verification of authoritative result status fields in both series; never infer WO from score alone. No production deployment authorized.
