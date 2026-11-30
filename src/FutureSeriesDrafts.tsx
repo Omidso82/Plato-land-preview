@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from './supabase';
-import Series5RegistrationPreview from './Series5RegistrationPreview';
+import SeriesRegistrationPreview from './SeriesRegistrationPreview';
 
 type DraftSeries = {
   series_number: number;
@@ -63,7 +63,8 @@ function DraftForm({ series }: { series: DraftSeries }) {
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
     </form>
-    {series.series_number === 5 && <Series5RegistrationPreview key={revision} draftRevision={revision} />}
+    <SeriesRegistrationPreview key={revision} seriesNumber={series.series_number}
+      seriesName={series.series_name} draftRevision={revision} />
   </article>;
 }
 
