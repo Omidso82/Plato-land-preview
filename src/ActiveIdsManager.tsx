@@ -6,6 +6,7 @@ export default function ActiveIdsManager(){
  async function load(){if(!supabase||busy)return;setBusy(true);setError('');try{const {data,error}=await supabase.functions.invoke('plato-land-active-ids-diagnostic',{body:{action:'list_reports'}});if(error||!Array.isArray(data?.reports))throw Error();setReports(data.reports);setLoaded(true);}catch{setReports([]);setLoaded(false);setError('دریافت گزارش‌ها ناموفق بود.');}finally{setBusy(false);}}
  const [webhookStatus,setWebhookStatus]=useState('');
  async function activate(){if(!supabase||busy)return;setBusy(true);setError('');setWebhookStatus('');try{const {data,error}=await supabase.functions.invoke('plato-land-active-ids-diagnostic',{body:{action:'activate_webhook'}});if(error||data?.webhook_active!==true)throw Error();setWebhookStatus('دریافت خودکار فعال است؛ پیام‌های منتظر: '+String(data.pending_updates??'نامشخص'));}catch{setError('فعال‌سازی تأیید نشد؛ وضعیت اتصال را بررسی کنید.');}finally{setBusy(false);}}
+ async function status(){if(!supabase||busy)return;setBusy(true);setError('');try{const {data,error}=await supabase.functions.invoke('plato-land-active-ids-diagnostic',{body:{action:'status'}});if(error||!data?.connected)throw Error();setWebhookStatus((data.webhook_active?'دریافت خودکار فعال است':'دریافت خودکار غیرفعال است')+'؛ پیام‌های منتظر: '+String(data.pending_updates??'نامشخص'));}catch{setError('بررسی وضعیت ناموفق بود.');}finally{setBusy(false);}}
  const q=query.trim().toLowerCase();
  const filtered=reports.filter(r=>(!date||r.archive_date===date)&&(!q||r.plato_ids.some(id=>id.toLowerCase().includes(q))));
  const dates=[...new Set(reports.map(r=>r.archive_date))];
@@ -14,6 +15,7 @@ export default function ActiveIdsManager(){
  <p>گزارش‌های دریافت‌شده از تلگرام؛ مستقل از مسابقات و بانک بازیکنان.</p>
  <button type="button" disabled={busy} onClick={()=>void load()}>{busy?'در حال دریافت…':'دریافت گزارش‌های ذخیره‌شده'}</button>
  <button type="button" disabled={busy} onClick={()=>{if(window.confirm('دریافت خودکار فعال شود؟ پیام‌های نامرتبط از صف دریافت خارج می‌شوند.'))void activate();}}>فعال‌سازی دریافت خودکار تلگرام</button>
+ <button type="button" disabled={busy} onClick={()=>void status()}>بررسی وضعیت دریافت خودکار</button>
  {webhookStatus&&<p role="status">{webhookStatus}</p>}
  {error&&<p role="alert">{error}</p>}
  {loaded&&<><p>گزارش‌ها: {reports.length} | آیدی‌های منحصربه‌فرد: {unique}</p><small>نمایش حداکثر ۱۰۰ گزارش اخیر؛ سوابق فقط بر اساس گزارش‌های دریافت‌شده است.</small>
