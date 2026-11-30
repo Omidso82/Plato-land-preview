@@ -17,7 +17,7 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_fuY9xR6e5pGB-6SnoV4-Hg_LNr23RzE
 const PREFIX = "plato-land/backgammon/series-4/owner-media/";
 const MAX_IMAGE = 10 * 1024 * 1024;
 const MAX_VIDEO = 100 * 1024 * 1024;
-const ALLOWED_ORIGINS = new Set(["https://platoland.org"]);
+const ALLOWED_ORIGINS = new Set(["https://platoland.org", "https://platoland.xyz"]);
 const IMAGE_TYPES = new Set(["image/jpeg","image/png","image/webp"]);
 
 function json(data: unknown, status = 200): Response {
