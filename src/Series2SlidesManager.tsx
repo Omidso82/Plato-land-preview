@@ -24,6 +24,7 @@ import UpcomingAnnouncementsManager from './UpcomingAnnouncementsManager';
 import FutureSeriesDrafts from './FutureSeriesDrafts';
 import CentralSuspensionManager from './CentralSuspensionManager';
 import TemporaryPlayerBank from './TemporaryPlayerBank';
+import ActiveIdsManager from './ActiveIdsManager';
 import TemporaryLifecycleOwnerPanel from './TemporaryLifecycleOwnerPanel';
 import {BlackFridayAdmin} from './BlackFridayRegistration';
 
@@ -53,7 +54,7 @@ export default function Series2SlidesManager() {
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
   const [scannerOpen,setScannerOpen] = useState(false);
-  const [managerPage,setManagerPage] = useState<'home'|'series3'|'series4'|'series2'|'predictions'|'players'|'blackFriday'|'suspensions'|'siteVisits'|'avatarAudit'|'upcomingAnnouncements'|'futureSeries'>('home');
+  const [managerPage,setManagerPage] = useState<'home'|'series3'|'series4'|'series2'|'predictions'|'players'|'activeIds'|'blackFriday'|'suspensions'|'siteVisits'|'avatarAudit'|'upcomingAnnouncements'|'futureSeries'>('home');
 
   async function verifyOwner() {
     if (!supabase) { setMessage('اتصال به سرویس اصلی برقرار نیست.'); setChecking(false); return; }
@@ -263,6 +264,7 @@ export default function Series2SlidesManager() {
     {managerPage==='siteVisits'&&<><Series3SectionBoundary title="آمار بازدید سایت"><SiteVisitDashboard/></Series3SectionBoundary></>}
     {managerPage==='suspensions'&&<><Series3SectionBoundary title="مدیریت محرومیت"><CentralSuspensionManager/></Series3SectionBoundary></>}
     {managerPage==='blackFriday'&&<><BlackFridayAdmin/></>}
+    {managerPage==='activeIds'&&<Series3SectionBoundary title="مدیریت آیدی‌های فعال"><ActiveIdsManager/></Series3SectionBoundary>}
     {managerPage==='players'&&<>
       
       <TemporaryPlayerBank />
@@ -404,7 +406,7 @@ const muted:React.CSSProperties={color:'#c9c4b8',fontSize:13,lineHeight:1.9};
 const field:React.CSSProperties={display:'block',boxSizing:'border-box',width:'100%',marginTop:7,background:'#101113',border:'1px solid #6a5a37',borderRadius:8,color:'#fff',padding:12};
 const primary:React.CSSProperties={background:'linear-gradient(120deg,#a98239,#e4c77e)',border:'1px solid #e3c77d',borderRadius:9,color:'#17130b',padding:'12px 18px',fontWeight:700,cursor:'pointer'};
 const secondary:React.CSSProperties={background:'#252525',border:'1px solid #555',color:'#ddd',borderRadius:9,padding:'10px 14px',cursor:'pointer'};
-type AdminPage = 'upcomingAnnouncements'|'futureSeries'|'avatarAudit'|'siteVisits'|'suspensions'|'blackFriday'|'series3'|'series4'|'predictions'|'series2'|'players';
+type AdminPage = 'upcomingAnnouncements'|'futureSeries'|'avatarAudit'|'siteVisits'|'suspensions'|'blackFriday'|'series3'|'series4'|'predictions'|'series2'|'players'|'activeIds';
 const adminGroups: {title:string;items:{page:AdminPage;title:string;description:string}[]}[] = [
  {title:'مسابقات و رویدادها',items:[
  {page:'series4',title:'سری چهارم تخته‌نرد',description:'ثبت‌نام، تصاویر، قرعه‌کشی و نتایج'},
@@ -414,6 +416,7 @@ const adminGroups: {title:string;items:{page:AdminPage;title:string;description:
  {page:'upcomingAnnouncements',title:'مدیریت مسابقات به‌زودی',description:'افزودن، ویرایش و نمایش عنوان مسابقات آینده'},
  {page:'futureSeries',title:'سری‌های آینده',description:'مدیریت پیش‌نویس‌ها'}]},
  {title:'بازیکنان و رقابت‌ها',items:[
+ {page:'activeIds',title:'مدیریت آیدی‌های فعال',description:'گزارش روزانه و سوابق فعالیت تلگرام'},
  {page:'players',title:'بانک دائمی بازیکنان',description:'جست‌وجو و مشاهده سوابق بازیکنان'},
  {page:'suspensions',title:'مدیریت محرومیت‌ها',description:'بررسی و مدیریت محرومیت بازیکنان'},
  {page:'predictions',title:'مدیریت پیش‌بینی‌ها',description:'تنظیم و انتشار پیش‌بینی‌ها'}]},
