@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { supabase } from './supabase';
 import SeriesRegistrationPreview from './SeriesRegistrationPreview';
 
@@ -11,6 +11,7 @@ type DraftSeries = {
 };
 
 function DraftForm({ series }: { series: DraftSeries }) {
+  const versionId = useId();
   const [capacity, setCapacity] = useState(series.capacity?.toString() ?? '');
   const [version, setVersion] = useState(series.rules_version ?? '');
   const [revision, setRevision] = useState(series.revision);
@@ -55,10 +56,12 @@ function DraftForm({ series }: { series: DraftSeries }) {
         <input type="number" min={1} max={2147483647} step={1} required value={capacity}
           onChange={event => setCapacity(event.target.value)} disabled={busy}/>
       </label>
-      <label style={{display:'grid', gap:5}}>نسخهٔ قوانین
-        <input type="text" maxLength={80} required value={version}
+      <div style={{display:'grid', gap:5}}>
+        <label htmlFor={versionId}>نسخهٔ قوانین</label>
+        <small id={`${versionId}-hint`}>شماره یا نام نسخه را بنویس، مثلاً «پیش‌نویس ۱». متن کامل را در بخش «متن قوانین» وارد کن.</small>
+        <input id={versionId} aria-describedby={`${versionId}-hint`} type="text" maxLength={80} required value={version}
           onChange={event => setVersion(event.target.value)} disabled={busy}/>
-      </label>
+      </div>
       <button type="submit" disabled={busy || !capacity || !version.trim()}>ذخیرهٔ پیش‌نویس</button>
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
