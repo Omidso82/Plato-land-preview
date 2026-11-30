@@ -10,18 +10,18 @@ type Settings = {
   needs_review: boolean;
 };
 
-function PlayerPreview({ settings }: { settings: Settings }) {
+function PlayerPreview({ settings, seriesName }: { settings: Settings; seriesName: string }) {
   const [accepted, setAccepted] = useState(false);
   const [platoId, setPlatoId] = useState('');
   const validId = /^[A-Za-z0-9_]{2,30}$/.test(platoId.trim());
 
   return <section aria-label="پیش‌نمایش فرم بازیکن" style={{ display: 'grid', gap: 12, padding: 16, borderRadius: 14, border: '1px solid #8c6a34', background: '#171819' }}>
     <header>
-      <h4 style={{ margin: '0 0 6px', color: '#f4deb0' }}>ثبت‌نام سری پنجم لیگ تخته‌نرد</h4>
+      <h4 style={{ margin: '0 0 6px', color: '#f4deb0' }}>ثبت‌نام {seriesName}</h4>
       <div>ظرفیت اصلی {settings.capacity.toLocaleString('fa-IR')} نفر</div>
     </header>
     <div>
-      <strong>قوانین سری پنجم · <bdi>{settings.rules_version}</bdi></strong>
+      <strong>قوانین این سری · <bdi>{settings.rules_version}</bdi></strong>
       <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.9 }}>{settings.rules_text}</p>
     </div>
     <label>
@@ -40,7 +40,7 @@ function PlayerPreview({ settings }: { settings: Settings }) {
   </section>;
 }
 
-function PreviewEditor({ initial }: { initial: Settings }) {
+function PreviewEditor({ initial, seriesNumber, seriesName }: { initial: Settings; seriesNumber: number; seriesName: string }) {
   const [settings, setSettings] = useState(initial);
   const [rules, setRules] = useState(initial.rules_text ?? '');
   const [busy, setBusy] = useState(false);
@@ -56,14 +56,15 @@ function PreviewEditor({ initial }: { initial: Settings }) {
     setFeedback('');
     setError('');
     try {
-      const result = await supabase.rpc('plato_temp_owner_save_series5_registration_preview', {
+      const result = await supabase.rpc('plato_temp_owner_save_registration_preview', {
+        p_series_number: seriesNumber,
         p_rules_text: rulesText,
         p_draft_revision: settings.draft_revision,
         p_preview_revision: settings.preview_revision,
       });
       if (result.error?.code === '40001' || result.error?.code === '55000') {
         setStale(true);
-        setError('تنظیمات سری پنجم تغییر کرده است. فهرست را به‌روز کن.');
+        setError('تنظیمات این سری تغییر کرده است. فهرست را به‌روز کن.');
         return;
       }
       if (result.error || typeof result.data !== 'number') throw new Error('Preview save failed');
@@ -79,8 +80,8 @@ function PreviewEditor({ initial }: { initial: Settings }) {
 
   return <>
     <form onSubmit={save} style={{ display: 'grid', gap: 10 }}>
-      {settings.needs_review && <p role="status">پیش‌نویس سری پنجم تغییر کرده است. متن مطابق نسخهٔ فعلی را برای بازبینی دوباره ذخیره کن.</p>}
-      <label style={{ display: 'grid', gap: 6 }}>متن قوانین سری پنجم · <bdi>{settings.rules_version}</bdi>
+      {settings.needs_review && <p role="status">پیش‌نویس این سری تغییر کرده است. متن مطابق نسخهٔ فعلی را برای بازبینی دوباره ذخیره کن.</p>}
+      <label style={{ display: 'grid', gap: 6 }}>متن قوانین این سری · <bdi>{settings.rules_version}</bdi>
         <textarea rows={6} style={{ width: '100%', boxSizing: 'border-box' }} required maxLength={20000}
           value={rules} disabled={busy || stale} onChange={event => {
             setRules(event.target.value);
@@ -91,11 +92,13 @@ function PreviewEditor({ initial }: { initial: Settings }) {
       {feedback && <p role="status">{feedback}</p>}
       {error && <p role="alert">{error}</p>}
     </form>
-    {settings.rules_text && !stale && <PlayerPreview key={settings.preview_revision} settings={settings} />}
+    {settings.rules_text && !stale && <PlayerPreview key={settings.preview_revision} settings={settings} seriesName={seriesName} />}
   </>;
 }
 
-export default function Series5RegistrationPreview({ draftRevision }: { draftRevision: number }) {
+export default function SeriesRegistrationPreview({ seriesNumber, seriesName, draftRevision }: {
+  seriesNumber: number; seriesName: string; draftRevision: number;
+}) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(draftRevision > 0);
   const [failed, setFailed] = useState(false);
@@ -105,7 +108,7 @@ export default function Series5RegistrationPreview({ draftRevision }: { draftRev
     let active = true;
     void (async () => {
       try {
-        const result = await supabase?.rpc('plato_temp_owner_series5_registration_preview');
+        const result = await supabase?.rpc('plato_temp_owner_registration_preview', { p_series_number: seriesNumber });
         if (!result || result.error) throw new Error('Preview unavailable');
         if (active) setSettings(result.data as Settings | null);
       } catch {
@@ -115,15 +118,15 @@ export default function Series5RegistrationPreview({ draftRevision }: { draftRev
       }
     })();
     return () => { active = false; };
-  }, [draftRevision]);
+  }, [seriesNumber, draftRevision]);
 
-  return <section aria-label="آماده‌سازی ثبت‌نام سری پنجم" style={{ display: 'grid', gap: 12, marginTop: 14 }}>
+  return <section aria-label={`آماده‌سازی ثبت‌نام ${seriesName}`} style={{ display: 'grid', gap: 12, marginTop: 14 }}>
     <h4 style={{ margin: 0 }}>پیش‌نمایش خصوصی ثبت‌نام</h4>
-    {draftRevision === 0 && <p>ابتدا ظرفیت و نسخهٔ قوانین سری پنجم را ذخیره کن.</p>}
+    {draftRevision === 0 && <p>ابتدا ظرفیت و نسخهٔ قوانین این سری را ذخیره کن.</p>}
     {loading && <p role="status">در حال دریافت تنظیمات فرم…</p>}
     {failed && <p role="alert">دریافت تنظیمات فرم ممکن نشد. فهرست را به‌روز کن.</p>}
     {!loading && !failed && draftRevision > 0 && (!settings || settings.draft_revision !== draftRevision)
-      && <p role="status">تنظیمات سری پنجم تغییر کرده است. فهرست را به‌روز کن.</p>}
-    {settings?.draft_revision === draftRevision && <PreviewEditor initial={settings} />}
+      && <p role="status">تنظیمات این سری تغییر کرده است. فهرست را به‌روز کن.</p>}
+    {settings?.draft_revision === draftRevision && <PreviewEditor initial={settings} seriesNumber={seriesNumber} seriesName={seriesName} />}
   </section>;
 }
