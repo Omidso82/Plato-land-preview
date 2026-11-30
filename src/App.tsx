@@ -161,32 +161,39 @@ function App({publicAccountEntry=false}:{publicAccountEntry?:boolean}={}){
  useEffect(()=>{
   if(!supabase) return;
   let alive=true;
-  const applySession=async(user:any)=>{
-   if(!user){if(alive){setProfile({...blankProfile,loggedIn:false});setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(false);setAvatar('');setSessionResolved(true)}return}
+  let sessionVersion=0;
+  const applySession=async(user:any,version:number)=>{
+   const current=()=>alive&&version===sessionVersion;
+   if(!current())return;
+   if(!user){if(current()){setProfile({...blankProfile,loggedIn:false});setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(false);setAvatar('');setSessionResolved(true)}return}
    // Fail closed while this session's server-side role is being resolved.
-   if(alive){setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(true);setSessionResolved(false);}
+   if(current()){setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(true);setSessionResolved(false);}
    try{
     let {data:prof,error:profErr}=await supabase.from('profiles').select('display_name,plato_id,avatar_url').eq('id',user.id).maybeSingle();
+    if(!current())return;
     if(profErr) throw profErr;
     if(!prof && user.user_metadata?.display_name && user.user_metadata?.plato_id){
      const saved=await supabase.from('profiles').upsert({id:user.id,display_name:user.user_metadata.display_name,plato_id:user.user_metadata.plato_id,avatar_url:null,updated_at:new Date().toISOString()},{onConflict:'id'}).select('display_name,plato_id,avatar_url').single();
+     if(!current())return;
      if(saved.error) throw saved.error; prof=saved.data;
     }
-    if(!prof){if(alive){setNotice('ورود انجام شد، اما پروفایل پیدا نشد. لطفاً با مدیر سایت تماس بگیر.');setRoleLoading(false);setSessionResolved(true);}return}
+    if(!prof){if(current()){setNotice('ورود انجام شد، اما پروفایل پیدا نشد. لطفاً با مدیر سایت تماس بگیر.');setRoleLoading(false);setSessionResolved(true);}return}
     const resolvedAvatar=prof.avatar_url?await getPrivateAvatarUrl(prof.avatar_url,user.id):''; const p={name:prof.display_name,platoId:prof.plato_id,avatar:resolvedAvatar,loggedIn:true};
-    if(alive){setProfile(p);setAccountName(p.name);setAccountId(p.platoId);setAvatar(p.avatar);setAccountEmail(user.email||'');}else if(resolvedAvatar.startsWith('blob:'))URL.revokeObjectURL(resolvedAvatar);
+    if(current()){setProfile(p);setAccountName(p.name);setAccountId(p.platoId);setAvatar(p.avatar);setAccountEmail(user.email||'');}else if(resolvedAvatar.startsWith('blob:'))URL.revokeObjectURL(resolvedAvatar);
+    if(!current())return;
     const {data:roleValue,error:roleErr}=await supabase.rpc('current_user_role'); const roleRow=roleValue?{role:roleValue}:null;
     if(roleErr){
-     if(alive){setRole('مدیر مسابقات');setAuthenticated(false);setNotice('پروفایل بارگذاری شد، اما خواندن نقش مدیریت از دیتابیس مجاز نبود: '+roleErr.message+' — سیاست SELECT جدول user_roles را بررسی کن.');}
+     if(current()){setRole('مدیر مسابقات');setAuthenticated(false);setNotice('پروفایل بارگذاری شد، اما خواندن نقش مدیریت از دیتابیس مجاز نبود: '+roleErr.message+' — سیاست SELECT جدول user_roles را بررسی کن.');}
     }else{
      const r=roleRow?.role;
-     if(alive){if(r==='owner'||r==='مالک کل'){setRole('مالک کل');setAuthenticated(true)}else if(r==='tournament_admin'||r==='admin'||r==='مدیر مسابقات'){setRole('مدیر مسابقات');setAuthenticated(true)}else{setRole('مدیر مسابقات');setAuthenticated(false);}}
+     if(current()){if(r==='owner'||r==='مالک کل'){setRole('مالک کل');setAuthenticated(true)}else if(r==='tournament_admin'||r==='admin'||r==='مدیر مسابقات'){setRole('مدیر مسابقات');setAuthenticated(true)}else{setRole('مدیر مسابقات');setAuthenticated(false);}}
     }
-    if(alive){setRoleLoading(false);setSessionResolved(true);}
-   }catch(err:any){if(alive){setRoleLoading(false);setAuthenticated(false);setSessionResolved(true);setNotice('خطا در دریافت اطلاعات حساب از Supabase: '+(err?.message||'خطای ناشناخته'));}}
+    if(current()){setRoleLoading(false);setSessionResolved(true);}
+   }catch(err:any){if(current()){setRoleLoading(false);setAuthenticated(false);setSessionResolved(true);setNotice('خطا در دریافت اطلاعات حساب از Supabase: '+(err?.message||'خطای ناشناخته'));}}
   };
-  supabase.auth.getSession().then(({data})=>applySession(data.session?.user||null));
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'&&session?.user){setRecovering(true);setNotice('');setAuthDebug('')}if(event==='SIGNED_OUT')setRecovering(false);setTimeout(()=>{if(alive)void applySession(session?.user||null)},0)});
+  const initialVersion=++sessionVersion;
+  supabase.auth.getSession().then(({data})=>applySession(data.session?.user||null,initialVersion));
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'&&session?.user){setRecovering(true);setNotice('');setAuthDebug('')}if(event==='SIGNED_OUT')setRecovering(false);const version=++sessionVersion;setTimeout(()=>{if(alive&&version===sessionVersion)void applySession(session?.user||null,version)},0)});
   return ()=>{alive=false;subscription.unsubscribe()};
  },[]);
  const active=tournaments.filter(t=>t.published&&t.status==='در حال برگزاری'&&!isSeriesOne(t.series));
