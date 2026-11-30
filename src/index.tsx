@@ -66,7 +66,7 @@ if((path==='/' || path==='/index.html') && page==='black-friday') { root.render(
 import './typography-overrides.css';
 
  // Public page views only; never transmit query strings, account IDs or IP addresses.
- if(location.hostname==='platoland.org' && path!=='/series2-slides-manager' && supabase){
+ if(['platoland.org','platoland.xyz'].includes(location.hostname) && path!=='/series2-slides-manager' && supabase){
  const record=()=>{const p=location.pathname.replace(/\/+$/,'')||'/';const safe=p==='/index.html'?'/':p;const q=new URLSearchParams(location.search).get('page');const label=safe==='/'&&q&&['black-friday','series2-archive','news','guide','about'].includes(q)?'/'+q:safe;
  if(/^\/[a-zA-Z0-9/_-]{0,159}$/.test(label)&&label!=='/series2-slides-manager')void supabase?.rpc('plato_land_record_site_visit',{p_page:['/','/series3','/series3-registration','/series4-registration','/series2-archive','/series4-archive','/predictions','/black-friday','/competitions','/news','/about','/guide'].includes(label)?label:'/other',p_device:'desktop'}).then(()=>{},()=>{});};
  let last=location.pathname+location.search;
