@@ -26,14 +26,15 @@ export default function Series4TelegramPreview(){
   const [showCampaigns,setShowCampaigns]=useState(false);
   const [diagnosticBusy,setDiagnosticBusy]=useState(false);
   const [diagnosticResult,setDiagnosticResult]=useState('');
-  async function checkBotConnection(){
+  async function checkBotConnection(testImport=false){
     if(!supabase||diagnosticBusy)return;
     setDiagnosticBusy(true);setDiagnosticResult('');
     try{
-      const {data,error}=await supabase.functions.invoke('plato-land-active-ids-diagnostic',{body:{}});
+      const {data,error}=await supabase.functions.invoke('plato-land-active-ids-diagnostic',{body:testImport?{action:'test_import'}:{}});
       if(error||!data?.connected)throw Error('diagnostic failed');
       setDiagnosticResult([
         'ربات: @'+String(data.bot_username??'نامشخص'),
+        ...(testImport?['نتیجه آزمایش ذخیره: '+String(data.test_result?.status??'unavailable')]:[]),
         'کلید امنیتی: '+(data.webhook_secret_configured?'معتبر':'نیازمند بررسی'),
         'بررسی پیام‌ها: '+String(data.inspection??'نامشخص'),
         'شناسه ربات مبدأ: '+(Array.isArray(data.source_bot_ids)&&data.source_bot_ids.length?data.source_bot_ids.join(', '):'یافت نشد'),
@@ -178,6 +179,7 @@ export default function Series4TelegramPreview(){
     <div style={{display:'grid',gap:9,marginTop:10}}>
       <details><summary>بررسی موقت اتصال ربات (آیدی‌های فعال)</summary>
         <button type="button" disabled={diagnosticBusy} onClick={()=>void checkBotConnection()}>{diagnosticBusy?'در حال بررسی…':'بررسی اتصال ربات'}</button>
+        <button type="button" disabled={diagnosticBusy} onClick={()=>void checkBotConnection(true)}>آزمایش ذخیره گزارش ۷ آذر (۱۵۹ نفر)</button>
         {diagnosticResult&&<pre role="status" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{diagnosticResult}</pre>}
       </details>
       <label>نوع گزارش <select value={kind} disabled={busy||sending} onChange={event=>{setKind(event.target.value as typeof kind);setPreview('');}}>
