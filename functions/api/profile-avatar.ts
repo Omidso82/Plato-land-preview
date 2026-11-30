@@ -3,14 +3,15 @@ interface Bucket {
  get(key:string):Promise<{body:ReadableStream<Uint8Array>}|null>;
  put(key:string,bytes:ArrayBuffer,options:{httpMetadata:{contentType:string;cacheControl:string}}):Promise<unknown>;
 }
-const origin="https://platoland.org";
+const allowedOrigins=new Set(["https://platoland.org","https://platoland.xyz"]);
 const max=2*1024*1024;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export async function onRequest({request,env}:{request:Request;env:{PLATO_MEDIA_BUCKET?:Bucket}}):Promise<Response>{
  const headers=new Headers({"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Vary":"Origin"});
- if(request.headers.get("Origin")===origin){headers.set("Access-Control-Allow-Origin",origin);headers.set("Access-Control-Allow-Methods","GET, HEAD, POST, OPTIONS");headers.set("Access-Control-Allow-Headers","Authorization, Content-Type");}
+ const origin=request.headers.get("Origin")||"";
+ if(allowedOrigins.has(origin)){headers.set("Access-Control-Allow-Origin",origin);headers.set("Access-Control-Allow-Methods","GET, HEAD, POST, OPTIONS");headers.set("Access-Control-Allow-Headers","Authorization, Content-Type");}
  const reply=(status:number,data:unknown)=>{const h=new Headers(headers);h.set("Content-Type","application/json");return new Response(JSON.stringify(data),{status,headers:h});};
- if(request.headers.get("Origin")!==origin)return reply(403,{error:"Origin denied"});
+ if(!allowedOrigins.has(origin))return reply(403,{error:"Origin denied"});
  if(request.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(!["GET","HEAD","POST"].includes(request.method))return reply(405,{error:"Method denied"});
  const auth=request.headers.get("Authorization")||"";
