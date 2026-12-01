@@ -3,7 +3,7 @@ interface Bucket {
  get(key:string):Promise<{body:ReadableStream<Uint8Array>}|null>;
  put(key:string,bytes:ArrayBuffer,options:{httpMetadata:{contentType:string;cacheControl:string}}):Promise<unknown>;
 }
-const allowedOrigins=new Set(["https://platoland.org","https://platoland.xyz"]);
+const allowedOrigins=new Set(["https://platoland.org","https://platoland.xyz", "https://platoland.ir"]);
 const max=2*1024*1024;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export async function onRequest({request,env}:{request:Request;env:{PLATO_MEDIA_BUCKET?:Bucket}}):Promise<Response>{

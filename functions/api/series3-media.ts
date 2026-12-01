@@ -20,7 +20,7 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_fuY9xR6e5pGB-6SnoV4-Hg_LNr23RzE
 const PREFIX = "plato-land/backgammon/series-3/public-media/";
 const MAX_IMAGE = 10 * 1024 * 1024;
 const MAX_VIDEO = 100 * 1024 * 1024;
-const ALLOWED_ORIGINS = new Set(["https://platoland.org", "https://platoland.xyz"]);
+const ALLOWED_ORIGINS = new Set(["https://platoland.org", "https://platoland.xyz", "https://platoland.ir"]);
 
 const ASSETS: Record<string, Asset> = {
   poster: { key: PREFIX + "poster/main-poster", kind: "image", max: MAX_IMAGE, types: ["image/jpeg", "image/png", "image/webp"] },
