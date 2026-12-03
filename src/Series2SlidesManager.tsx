@@ -289,6 +289,7 @@ export default function Series2SlidesManager() {
       
       
       <Series3SectionBoundary title="آرشیو هوشمند"><TemporaryLifecycleOwnerPanel seriesNumber={4} /></Series3SectionBoundary>
+      <Series3SectionBoundary title="مدیریت پیش‌بینی‌های سری چهارم"><PredictionCampaignManager series4 /></Series3SectionBoundary>
       <Series3SectionBoundary title="تصاویر و تیزر سری چهارم"><Series4MediaManager /></Series3SectionBoundary>
       <Series3SectionBoundary title="ویدیوی قوانین سری چهارم"><Series4MediaManager rulesOnly /></Series3SectionBoundary>
       <Series3SectionBoundary title="گزارش ثبت‌نام سری چهارم"><Series4RegistrationReport /></Series3SectionBoundary>
