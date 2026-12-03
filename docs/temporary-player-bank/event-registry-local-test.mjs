@@ -92,7 +92,7 @@ insert into plato_land_suspension_records values
  ('00000000-0000-0000-0000-000000000091','lleiila',default,'historical suspension',now(),'00000000-0000-0000-0000-000000000092','lifted');
 insert into plato_land_league_series values ('00000000-0000-0000-0000-000000000092','Series 3','completed');
 `);
-const idMigration=readFileSync('supabase/migrations/20261203153439_temporary_player_id_change.sql','utf8');
+const idMigration=readFileSync('supabase/migrations/20261203155011_temporary_player_id_change.sql','utf8');
 await db.exec(idMigration);
 const playerIds=await rows("select id,plato_id from plato_land_temp_players where plato_id_normalized in ('leil4','shey60') order by plato_id_normalized");
 assert.deepEqual(playerIds.map(x=>x.plato_id),['LEiL4','Shey60']);
