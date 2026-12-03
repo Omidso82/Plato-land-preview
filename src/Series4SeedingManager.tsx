@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { buildSeries4GroupDraw } from './series4GroupDraw';
 import { supabase } from './supabase';
+import { resolveCurrentPlatoIds } from './playerIdDisplay';
 
 type Registration = { id: string; plato_id: string; registration_status: 'main' | 'waitlist' | 'withdrawn' };
 type Stats = { request_id: string; games_played: number; games_won: number };
@@ -111,7 +112,7 @@ export default function Series4SeedingManager() {
           games_won: Number(row.games_won),
         }]),
       );
-      const next = (registrationResult.data || []).map((row: any) => {
+      const submitted = (registrationResult.data || []).map((row: any) => {
         const stat = statsById.get(String(row.id));
         return {
           id: String(row.id), plato_id: String(row.plato_id || ''), registration_status: row.registration_status,
@@ -119,13 +120,22 @@ export default function Series4SeedingManager() {
           games_won: stat ? stat.games_won : null,
         } as Player;
       });
-      const ranked = rankPlayers(next);
-
       const saved = drawResult.data as SavedDraw | null;
-      const currentFingerprint = await fingerprint(ranked.filter(p => p.registration_status === 'main'));
+      const allIds=[...submitted.map(p=>p.plato_id),...(saved?.ranking_snapshot||[]).map(p=>p.plato_id),...(saved?.pots_snapshot||[]).flat().map(p=>p.plato_id),...(saved?.groups_snapshot||[]).flatMap(g=>g.players.map(p=>p.plato_id))];
+      const currentIds=await resolveCurrentPlatoIds(supabase,allIds);
+      const displayPlayers=(items:Player[])=>items.map(p=>({...p,plato_id:currentIds.get(p.plato_id.trim().toLocaleLowerCase())||p.plato_id}));
+      const ranked = rankPlayers(displayPlayers(submitted));
+      const submittedFingerprint = await fingerprint(rankPlayers(submitted).filter(p => p.registration_status === 'main'));
+      const displayFingerprint = await fingerprint(ranked.filter(p => p.registration_status === 'main'));
+      const displaySaved=saved?{
+        ...saved,
+        ranking_snapshot:displayPlayers(saved.ranking_snapshot),
+        pots_snapshot:saved.pots_snapshot.map(displayPlayers),
+        groups_snapshot:saved.groups_snapshot.map(g=>({...g,players:displayPlayers(g.players)})),
+      }:null;
       setPlayers(ranked);
-      setSavedDraw(saved);
-      setIsStale(Boolean(saved && saved.stats_fingerprint !== currentFingerprint));
+      setSavedDraw(displaySaved);
+      setIsStale(Boolean(saved && saved.stats_fingerprint !== submittedFingerprint && saved.stats_fingerprint !== displayFingerprint));
       setDrafts(Object.fromEntries(ranked.map(player => [player.id, {
         played: player.games_played === null ? '' : String(player.games_played),
         won: player.games_won === null ? '' : String(player.games_won),
@@ -206,13 +216,16 @@ export default function Series4SeedingManager() {
       const freshStats = new Map<string, Stats>((statsResult.data || []).map((row: any) => [String(row.request_id), {
         request_id: String(row.request_id), games_played: Number(row.games_played), games_won: Number(row.games_won),
       }]));
-      const freshPlayers = rankPlayers((registrationResult.data || []).map((row: any) => {
+      const submittedFresh = (registrationResult.data || []).map((row: any) => {
         const stat = freshStats.get(String(row.id));
         return {
           id: String(row.id), plato_id: String(row.plato_id || ''), registration_status: row.registration_status,
           games_played: stat ? stat.games_played : null, games_won: stat ? stat.games_won : null,
         } as Player;
-      })).filter(player => player.registration_status === 'main');
+      });
+      const freshIds=await resolveCurrentPlatoIds(supabase,submittedFresh.map(p=>p.plato_id));
+      const freshPlayers = rankPlayers(submittedFresh.map(p=>({...p,plato_id:freshIds.get(p.plato_id.trim().toLocaleLowerCase())||p.plato_id})))
+        .filter(player => player.registration_status === 'main');
       const currentFingerprint = await fingerprint(mainPlayers);
       const freshFingerprint = await fingerprint(freshPlayers);
       if (freshFingerprint !== currentFingerprint) {
