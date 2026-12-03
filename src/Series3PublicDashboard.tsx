@@ -223,7 +223,7 @@ export default function Series3PublicDashboard({ archived = false, activeStatus,
   })),
  ];
  return <div id="series3-archive">
-  <p><a className="text-link" href="/predictions">آرشیو پیش‌بینی‌های سری سوم</a></p>
+  <a href="/predictions" style={{display:'block',margin:'16px 0',padding:18,border:'1px solid #b18b45',borderRadius:14,background:'#211c14',color:'#f0d99f',textDecoration:'none'}}><strong style={{fontSize:18}}>آرشیو پیش‌بینی‌های سری سوم</strong><div style={{marginTop:8,fontSize:13}}>مشاهده پیش‌بینی‌ها و نتایج منتشرشده ←</div></a>
   <PublicTournamentArchive title="آرشیو سری سوم تخته‌نرد" prefix="series3" showHeader={false}
    matches={loading ? null : archiveMatches} failed={Boolean(error && !archiveMatches.length)}
    podium={podiumFromMatches(archiveMatches)} />
