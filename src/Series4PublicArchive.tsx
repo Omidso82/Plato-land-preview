@@ -72,5 +72,5 @@ export default function Series4PublicArchive() {
 
   const matches = archive ? archiveMatches(archive) : archive === undefined ? null : [];
   return <main><PublicTournamentArchive title="آرشیو سری چهارم تخته‌نرد" prefix="series4"
-    matches={matches} failed={failed} podium={matches ? podiumFromMatches(matches) : []} /></main>;
+    matches={matches} failed={failed} podium={matches ? podiumFromMatches(matches) : []} />{archive&&<p><a className="text-link" href="/series4-predictions/">آرشیو پیش‌بینی‌های سری چهارم</a></p>}</main>;
 }
