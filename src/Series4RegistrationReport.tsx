@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useState} from 'react';
 import {supabase} from './supabase';
+import {resolveCurrentPlatoIds} from './playerIdDisplay';
 
 type Registration={id:string;plato_id:string;rules_accepted:boolean;created_at:string;registration_status:'main'|'waitlist'|'withdrawn'};
 const fa=(n:number)=>n.toLocaleString('fa-IR');
@@ -32,6 +33,7 @@ export default function Series4RegistrationReport(){
    ]);
    if(list.error)throw list.error;
    if(status.error)throw status.error;
+   const currentIds=await resolveCurrentPlatoIds(supabase,(list.data||[]).map((r:any)=>String(r.plato_id||'')));
    const settings=status.data as {registration_open:boolean;capacity:number;public_enabled:boolean};
    setIsOpen(settings.registration_open);
    setCapacity(settings.capacity);
@@ -39,7 +41,7 @@ export default function Series4RegistrationReport(){
    const readinessState=readiness.data as {can_open:boolean;active_rule_slides:number}|null;
    setCanOpen(!readiness.error&&readinessState?.can_open===true);
    setActiveRuleSlides(readiness.error?null:readinessState?.active_rule_slides??null);
-   setRows((list.data||[]).map((r:any)=>({id:String(r.id),plato_id:String(r.plato_id||''),rules_accepted:r.rules_accepted===true,created_at:String(r.created_at||''),registration_status:r.registration_status})));
+   setRows((list.data||[]).map((r:any)=>{const submitted=String(r.plato_id||'');return {id:String(r.id),plato_id:currentIds.get(submitted.trim().toLocaleLowerCase())||submitted,rules_accepted:r.rules_accepted===true,created_at:String(r.created_at||''),registration_status:r.registration_status};}));
   }catch(e){console.error('Series 4 owner report load failed',e);setError(e instanceof Error?e.message:'خطای ناشناخته در دریافت گزارش');}
   finally{setLoading(false);}
  },[]);
