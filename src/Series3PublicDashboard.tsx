@@ -223,6 +223,7 @@ export default function Series3PublicDashboard({ archived = false, activeStatus,
   })),
  ];
  return <div id="series3-archive">
+  <p><a className="text-link" href="/predictions">آرشیو پیش‌بینی‌های سری سوم</a></p>
   <PublicTournamentArchive title="آرشیو سری سوم تخته‌نرد" prefix="series3" showHeader={false}
    matches={loading ? null : archiveMatches} failed={Boolean(error && !archiveMatches.length)}
    podium={podiumFromMatches(archiveMatches)} />
