@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from './supabase';
+import { resolveCurrentPlatoIds } from './playerIdDisplay';
 import { buildSeries4Knockout, selectSeries4Qualifiers, Series4PlayoffRequired, series4KnockoutStages, type Series4Playoff } from './series4Knockout';
 type ResultStatus = 'pending' | 'completed' | 'double_no_show';
 type MatchResult = {
@@ -88,7 +89,19 @@ export default function Series4GroupResultsManager() {
       .select('match_id,match_date,round_no,group_name,match_no,player_a_registration_id,player_a_plato_id,player_b_registration_id,player_b_plato_id,result_status,score_a,score_b,version,updated_at')
       .order('match_date').order('group_name').order('match_no');
     if(readError){setError('دریافت نتایج سری چهارم ناموفق بود: '+readError.message);setLoading(false);return;}
-    const next=(data||[]) as MatchResult[];
+    const stored=(data||[]) as MatchResult[];
+    let next=stored;
+    try{
+      const currentIds=await resolveCurrentPlatoIds(supabase,stored.flatMap(row=>[row.player_a_plato_id,row.player_b_plato_id]));
+      next=stored.map(row=>({
+        ...row,
+        player_a_plato_id:currentIds.get(row.player_a_plato_id.trim().toLocaleLowerCase())||row.player_a_plato_id,
+        player_b_plato_id:currentIds.get(row.player_b_plato_id.trim().toLocaleLowerCase())||row.player_b_plato_id,
+      }));
+    }catch(error){
+      console.error('Series 4 current player ID lookup failed:',error);
+      setError('نمایش آیدی فعلی بازیکنان دریافت نشد؛ فهرست ثبت‌شده بارگذاری شد.');
+    }
     setRows(next);
     setKnockout(previous=>lockedRef.current?previous:null);
     setDay(current=>current || next[0]?.match_date || 'ALL');
