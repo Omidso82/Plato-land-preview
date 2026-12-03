@@ -1,6 +1,6 @@
 # PLATO LAND – Player ID change
 
-**Version:** 1.1  
+**Version:** 1.2  
 **Updated:** 3 December 2026  
 **Transfer code:** `PLATO-PLAYER-ID-CHANGE-20261203`  
 **Scope:** Temporary Projects player bank in the owner panel at `/series2-slides-manager/`. The Main Website database and identity records are outside this change.
@@ -48,3 +48,9 @@ Both migrations are applied to `dfrppbapaaydbjeflozw` and recorded in Supabase m
 ## Remaining issues
 
 No implementation or data-integrity issue was found. The owner-only interface requires a signed-in owner account to use the change form.
+
+## Series 4 display correction (follow-up)
+
+The saved registration and group-result rows retain the Plato ID entered at the time of registration. Series 4 owner-facing lists must display the player's current ID from the player bank while leaving those source records unchanged. A follow-up code change resolves the submitted ID through the alias history for the registration report, seeding/draw snapshots, and group schedule/results/standings. It changes display data in the application only; it does not rewrite registration, draw, or match-result source rows.
+
+The follow-up passed local TypeScript typechecking. Its production release remains pending review and explicit release authorization.
