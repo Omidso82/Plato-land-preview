@@ -1,3 +1,4 @@
+import {GroupInviteManager} from './GroupInvite';
 import React, { Component, useEffect, useState } from 'react';
 import './temporaryAdminStandard.css';
 import { supabase } from './supabase';
@@ -54,7 +55,7 @@ export default function Series2SlidesManager() {
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
   const [scannerOpen,setScannerOpen] = useState(false);
-  const [managerPage,setManagerPage] = useState<'home'|'series3'|'series4'|'series2'|'predictions'|'players'|'activeIds'|'blackFriday'|'suspensions'|'siteVisits'|'avatarAudit'|'upcomingAnnouncements'|'futureSeries'>('home');
+  const [managerPage,setManagerPage] = useState<'groupInvite'|'home'|'series3'|'series4'|'series2'|'predictions'|'players'|'activeIds'|'blackFriday'|'suspensions'|'siteVisits'|'avatarAudit'|'upcomingAnnouncements'|'futureSeries'>('home');
 
   async function verifyOwner() {
     if (!supabase) { setMessage('اتصال به سرویس اصلی برقرار نیست.'); setChecking(false); return; }
@@ -255,6 +256,7 @@ export default function Series2SlidesManager() {
         <div><h2>{adminGroups.flatMap(group=>group.items).find(item=>item.page===managerPage)?.title}</h2><p>{adminGroups.flatMap(group=>group.items).find(item=>item.page===managerPage)?.description}</p></div>
       </header>
       <div className="temporary-admin-page-content">
+    {managerPage==='groupInvite'&&<GroupInviteManager/>}
     {managerPage==='upcomingAnnouncements'&&<UpcomingAnnouncementsManager/>}
     {managerPage==='futureSeries'&&<>
       
@@ -406,7 +408,7 @@ const muted:React.CSSProperties={color:'#c9c4b8',fontSize:13,lineHeight:1.9};
 const field:React.CSSProperties={display:'block',boxSizing:'border-box',width:'100%',marginTop:7,background:'#101113',border:'1px solid #6a5a37',borderRadius:8,color:'#fff',padding:12};
 const primary:React.CSSProperties={background:'linear-gradient(120deg,#a98239,#e4c77e)',border:'1px solid #e3c77d',borderRadius:9,color:'#17130b',padding:'12px 18px',fontWeight:700,cursor:'pointer'};
 const secondary:React.CSSProperties={background:'#252525',border:'1px solid #555',color:'#ddd',borderRadius:9,padding:'10px 14px',cursor:'pointer'};
-type AdminPage = 'upcomingAnnouncements'|'futureSeries'|'avatarAudit'|'siteVisits'|'suspensions'|'blackFriday'|'series3'|'series4'|'predictions'|'series2'|'players'|'activeIds';
+type AdminPage = 'groupInvite'|'upcomingAnnouncements'|'futureSeries'|'avatarAudit'|'siteVisits'|'suspensions'|'blackFriday'|'series3'|'series4'|'predictions'|'series2'|'players'|'activeIds';
 const adminGroups: {title:string;items:{page:AdminPage;title:string;description:string}[]}[] = [
  {title:'مسابقات و رویدادها',items:[
  {page:'series4',title:'سری چهارم تخته‌نرد',description:'ثبت‌نام، تصاویر، قرعه‌کشی و نتایج'},
@@ -421,6 +423,7 @@ const adminGroups: {title:string;items:{page:AdminPage;title:string;description:
  {page:'suspensions',title:'مدیریت محرومیت‌ها',description:'بررسی و مدیریت محرومیت بازیکنان'},
  {page:'predictions',title:'مدیریت پیش‌بینی‌ها',description:'تنظیم و انتشار پیش‌بینی‌ها'}]},
  {title:'ابزارهای مدیریتی',items:[
+ {page:'groupInvite',title:'مدیریت لینک دعوت گروه',description:'تغییر لینک عضویت گروه Plato'},
  {page:'avatarAudit',title:'تصاویر پروفایل',description:'مدیریت تصاویر کاربران'},
  {page:'siteVisits',title:'آمار بازدید سایت',description:'مشاهده گزارش بازدیدها'}]}
 ];
