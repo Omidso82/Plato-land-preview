@@ -273,7 +273,8 @@ export default function Series2SlidesManager() {
     </>}
     {managerPage==='predictions'&&<>
       
-      <PredictionCampaignManager />
+      <Series3SectionBoundary title="مدیریت پیش‌بینی‌های سری سوم"><PredictionCampaignManager /></Series3SectionBoundary>
+      <Series3SectionBoundary title="مدیریت پیش‌بینی‌های سری چهارم"><PredictionCampaignManager series4 /></Series3SectionBoundary>
     </>}
     {managerPage==='series3'&&<>
       
