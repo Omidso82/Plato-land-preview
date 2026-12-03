@@ -1,3 +1,4 @@
+import {GroupInviteLink} from './GroupInvite';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Crown, Menu, UserRound, X } from 'lucide-react';
 import './publicSiteHeader.css';
@@ -103,4 +104,4 @@ export default function PublicSiteHeader({ current, showSlogan = false, profileA
   </>;
 }
 
-export function PublicSiteFooter(){return <footer className="public-common-footer" dir="rtl"><a href="https://platoapp.com/link/1bao48w6u4m4x" style={{color:"#d6b46d",display:"block",marginBottom:8}}>عضویت در گروه رسمی پلاتولند</a>© 2026 PLATO LAND · تمامی حقوق محفوظ است.</footer>}
+export function PublicSiteFooter(){return <footer className="public-common-footer" dir="rtl"><GroupInviteLink style={{color:"#d6b46d",display:"block",marginBottom:8}}>عضویت در گروه رسمی پلاتولند</GroupInviteLink>© 2026 PLATO LAND · تمامی حقوق محفوظ است.</footer>}
