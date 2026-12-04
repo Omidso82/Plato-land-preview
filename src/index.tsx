@@ -37,8 +37,9 @@ if((path==='/' || path==='/index.html') && page==='black-friday') { root.render(
   root.render(<React.StrictMode><Series4PublicArchive/><PublicSiteFooter/></React.StrictMode>);
 } else if(path==='/predictions') {
   root.render(<React.StrictMode><PublicPredictions/><PublicSiteFooter/></React.StrictMode>);
-} else if(path==='/series4-predictions') {
-  root.render(<React.StrictMode><PublicPredictions series={4}/><PublicSiteFooter/></React.StrictMode>);
+} else if(/^\/series[1-9][0-9]*-predictions$/.test(path)) {
+  const seriesNumber=Number(path.match(/^\/series([1-9][0-9]*)-predictions$/)?.[1]||3);
+  root.render(<React.StrictMode><PublicPredictions series={seriesNumber}/><PublicSiteFooter/></React.StrictMode>);
 } else if(path==='/series3') {
   root.render(<React.StrictMode><Series3Gallery/><PublicSiteFooter/></React.StrictMode>);
 } else if(path==='/series3-registration') {
