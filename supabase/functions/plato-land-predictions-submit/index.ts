@@ -38,10 +38,22 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
     const { data: campaign, error: campaignError } = await admin
       .from("plato_land_prediction_campaigns")
-      .select("id,status,is_open,opens_at,closes_at,questions")
+      .select("id,event_key,status,is_open,opens_at,closes_at,questions")
       .eq("id", campaignId).maybeSingle();
     if (campaignError) throw campaignError;
     if (!campaign || campaign.status !== "published") return reply({ error: "این پیش‌بینی در دسترس نیست." }, 404);
+
+    if (!/^series[1-9][0-9]*$/.test(campaign.event_key)) {
+      return reply({ error: "این پیش‌بینی به یک سری رسمی متصل نیست." }, 409);
+    }
+    const { data: series, error: seriesError } = await admin.rpc(
+      "plato_public_prediction_series_status",
+      { p_event_key: campaign.event_key },
+    );
+    if (seriesError) throw seriesError;
+    if (!series || series.lifecycle_status === "archived") {
+      return reply({ error: "سری این پیش‌بینی بایگانی شده یا در فهرست رسمی نیست." }, 409);
+    }
 
     const now = Date.now();
     if (!campaign.is_open || (campaign.opens_at && now < Date.parse(campaign.opens_at)) ||
@@ -76,6 +88,7 @@ Deno.serve(async (req: Request) => {
       response,
     });
     if (insertError?.code === "23505") return reply({ error: "این Plato ID قبلاً در این پیش‌بینی شرکت کرده است." }, 409);
+    if (insertError?.code === "55000") return reply({ error: "مهلت ثبت پاسخ پایان یافته یا سری بایگانی شده است." }, 409);
     if (insertError) throw insertError;
     return reply({ saved: true, message: "پیش‌بینی شما با موفقیت ثبت شد." }, 201);
   } catch (error) {

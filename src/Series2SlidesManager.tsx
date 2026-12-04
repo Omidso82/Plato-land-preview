@@ -18,7 +18,7 @@ import Series4SeedingManager from './Series4SeedingManager';
 import Series4RegistrationReport from './Series4RegistrationReport';
 import Series3SeedingManager from './Series3SeedingManager';
 import Series3TelegramManager from './Series3TelegramManager';
-import PredictionCampaignManager from './PredictionCampaignManager';
+import PredictionCampaignSeriesList from './PredictionCampaignSeriesList';
 import SiteVisitDashboard from './SiteVisitDashboard';
 import ProfileAvatarAudit from './ProfileAvatarAudit';
 import UpcomingAnnouncementsManager from './UpcomingAnnouncementsManager';
@@ -273,8 +273,7 @@ export default function Series2SlidesManager() {
     </>}
     {managerPage==='predictions'&&<>
       
-      <Series3SectionBoundary title="مدیریت پیش‌بینی‌های سری سوم"><PredictionCampaignManager /></Series3SectionBoundary>
-      <Series3SectionBoundary title="مدیریت پیش‌بینی‌های سری چهارم"><PredictionCampaignManager series4 /></Series3SectionBoundary>
+      <Series3SectionBoundary title="مدیریت پیش‌بینی‌ها"><PredictionCampaignSeriesList /></Series3SectionBoundary>
     </>}
     {managerPage==='series3'&&<>
       
@@ -290,7 +289,6 @@ export default function Series2SlidesManager() {
       
       
       <Series3SectionBoundary title="آرشیو هوشمند"><TemporaryLifecycleOwnerPanel seriesNumber={4} /></Series3SectionBoundary>
-      <Series3SectionBoundary title="مدیریت پیش‌بینی‌های سری چهارم"><PredictionCampaignManager series4 /></Series3SectionBoundary>
       <Series3SectionBoundary title="تصاویر و تیزر سری چهارم"><Series4MediaManager /></Series3SectionBoundary>
       <Series3SectionBoundary title="ویدیوی قوانین سری چهارم"><Series4MediaManager rulesOnly /></Series3SectionBoundary>
       <Series3SectionBoundary title="گزارش ثبت‌نام سری چهارم"><Series4RegistrationReport /></Series3SectionBoundary>
