@@ -1,3 +1,4 @@
+import PredictionArchiveCard from './PredictionArchiveCard';
 import { useEffect, useState } from 'react';
 import { resolveSeries4Matches } from './series4Knockout';
 import { supabase } from './supabase';
@@ -72,5 +73,5 @@ export default function Series4PublicArchive() {
 
   const matches = archive ? archiveMatches(archive) : archive === undefined ? null : [];
   return <main><PublicTournamentArchive title="آرشیو سری چهارم تخته‌نرد" prefix="series4"
-    matches={matches} failed={failed} podium={matches ? podiumFromMatches(matches) : []} />{archive&&<a href="/series4-predictions/" style={{display:'block',margin:'16px 0',padding:18,border:'1px solid #b18b45',borderRadius:14,background:'#211c14',color:'#f0d99f',textDecoration:'none'}}><strong style={{fontSize:18}}>آرشیو پیش‌بینی‌های سری چهارم</strong><div style={{marginTop:8,fontSize:13}}>مشاهده پیش‌بینی‌ها و نتایج منتشرشده ←</div></a>}</main>;
+    matches={matches} failed={failed} podium={matches ? podiumFromMatches(matches) : []} />{archive&&<PredictionArchiveCard eventKey="series4" href="/series4-predictions/" seriesLabel="سری چهارم" />}</main>;
 }
