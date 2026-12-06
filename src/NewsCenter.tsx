@@ -3,6 +3,7 @@ import { supabase } from './supabase';
 import { formatIranDateTime, formatIranJalaliDateInput, formatIranClockInput, iranJalaliDateTimeToIso } from './iranDate';
 import { FileText, Newspaper, Pencil, RefreshCw, Save, Trash2 } from 'lucide-react';
 import JalaliDatePicker from './JalaliDatePicker';
+import {invalidatePublicRead,peekPublicRead,requestPublicRead,trackDataRead} from './publicReadCache';
 
 type NewsItem = {
   id: string;
@@ -31,8 +32,8 @@ function isPubliclyVisible(item: NewsItem, now: number) {
 const emptyForm = { title: '', summary: '', body: '', image_url: '', status: 'draft' as 'draft' | 'published', featured: false, featured_start_date: '', featured_start_time: '', featured_end_date: '', featured_end_time: '', publish_date: '', publish_time: '', expiry_date: '', expiry_time: '' };
 
 export default function NewsCenter({ owner = false, featuredOnly = false }: { owner?: boolean; featuredOnly?: boolean }) {
-  const [items, setItems] = useState<NewsItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [items, setItems] = useState<NewsItem[]>(()=>owner?[]:peekPublicRead<NewsItem[]>('public:site-news:published')?.value||[]);
+  const [loading, setLoading] = useState(()=>owner||!peekPublicRead<NewsItem[]>('public:site-news:published'));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [editingId, setEditingId] = useState('');
@@ -41,16 +42,22 @@ export default function NewsCenter({ owner = false, featuredOnly = false }: { ow
   const [archiveSearch, setArchiveSearch] = useState('');
   const [archiveYear, setArchiveYear] = useState('all');
   const [versions, setVersions] = useState<any[]>([]);
-
-  const load = useCallback(async () => {
+  const load = useCallback(async (force=false) => {
     if (!supabase) { setError('اتصال به پایگاه داده برقرار نیست.'); setLoading(false); return; }
-    setLoading(true); setError('');
+    const key='public:site-news:published';
+    const cached=!owner?peekPublicRead<NewsItem[]>(key):undefined;
+    if(cached){setItems(cached.value);setLoading(false)}else setLoading(true);
+    setError('');
     try {
-      let query = supabase.from('site_news').select('id,title,summary,body,image_url,status,featured,featured_starts_at,featured_ends_at,published_at,publish_at,expires_at,created_at,updated_at');
-      if (!owner) query = query.eq('status', 'published');
-      const { data, error: loadError } = await query.order('published_at', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false });
-      if (loadError) throw loadError;
-      setItems((data || []) as NewsItem[]);
+      const read=async()=>{
+        let query = supabase!.from('site_news').select('id,title,summary,body,image_url,status,featured,featured_starts_at,featured_ends_at,published_at,publish_at,expires_at,created_at,updated_at');
+        if (!owner) query = query.eq('status', 'published');
+        const { data, error: loadError } = await query.order('published_at', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false });
+        if (loadError) throw loadError;
+        return (data || []) as NewsItem[];
+      };
+      const rows=owner?await trackDataRead(read):await requestPublicRead(key,20_000,read,force);
+      setItems(rows);
     } catch (e: any) {
       setError(e?.message || 'بارگذاری اخبار ناموفق بود.');
     } finally {
@@ -58,12 +65,12 @@ export default function NewsCenter({ owner = false, featuredOnly = false }: { ow
     }
   }, [owner]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load();if(owner)return;const onFocus=()=>void load();window.addEventListener('focus',onFocus);return()=>window.removeEventListener('focus',onFocus); }, [load,owner]);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(timer); }, []);
   useEffect(() => {
     if (!supabase) return;
     const channel = supabase.channel('site-news-publication')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'site_news' }, () => void load())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'site_news' }, () => {invalidatePublicRead('public:site-news:published');void load(true)})
       .subscribe();
     return () => { void supabase?.removeChannel(channel); };
   }, [load]);
@@ -75,7 +82,9 @@ export default function NewsCenter({ owner = false, featuredOnly = false }: { ow
   ), [items, now]);
   const archiveYears = useMemo(() => [...new Set(items.filter(item => item.status === 'published' && item.published_at).map(item => formatIranJalaliDateInput(item.published_at!).slice(0,4)))].filter(Boolean).sort((a,b)=>b.localeCompare(a)), [items]);
   const archive = useMemo(() => items.filter(item => isPubliclyVisible(item, now) && (archiveYear === 'all' || (item.published_at && formatIranJalaliDateInput(item.published_at).startsWith(archiveYear))) && (!archiveSearch.trim() || [item.title,item.summary,item.body].join(' ').toLocaleLowerCase('fa').includes(archiveSearch.trim().toLocaleLowerCase('fa')))), [items, archiveSearch, archiveYear, now]);
-  if (featuredOnly && (loading || error || featured.length === 0)) return null;
+  if (featuredOnly && loading&&!items.length) return <div aria-busy="true" style={{minHeight:170}}/>;
+  if (featuredOnly && error&&!items.length) return <p className="auth-inline-error" role="alert">{error} <button type="button" className="outline-button" onClick={()=>void load(true)} disabled={loading}>تلاش دوباره</button></p>;
+  if (featuredOnly && featured.length === 0) return null;
 
   async function loadVersions(newsId:string) {
     if (!owner || !supabase) { setVersions([]); return; }
@@ -95,6 +104,7 @@ export default function NewsCenter({ owner = false, featuredOnly = false }: { ow
       }).eq('id',editingId);
       if (restoreError) throw restoreError;
       resetForm();
+      invalidatePublicRead('public:site-news:published');
       await load();
     } catch(e:any) { setError(e?.message || 'بازیابی نسخه ناموفق بود.'); }
     finally { setBusy(false); }
@@ -158,6 +168,7 @@ export default function NewsCenter({ owner = false, featuredOnly = false }: { ow
         : await supabase.from('site_news').insert(payload).select('id').single();
       if (result.error) throw result.error;
       resetForm();
+      invalidatePublicRead('public:site-news:published');
       await load();
     } catch (e: any) {
       setError(e?.message || 'ذخیره خبر ناموفق بود.');
@@ -173,6 +184,7 @@ export default function NewsCenter({ owner = false, featuredOnly = false }: { ow
       const { error: deleteError } = await supabase.from('site_news').delete().eq('id', item.id);
       if (deleteError) throw deleteError;
       if (editingId === item.id) resetForm();
+      invalidatePublicRead('public:site-news:published');
       await load();
     } catch (e: any) {
       setError(e?.message || 'حذف خبر ناموفق بود.');
@@ -199,8 +211,9 @@ export default function NewsCenter({ owner = false, featuredOnly = false }: { ow
       </form>
       {editingId && versions.length > 0 && <section className="news-version-history"><div className="section-heading"><div><span className="section-kicker">تاریخچه خبر</span><h3>نسخه‌های قبلی</h3></div></div>{versions.map(version=><article className="site-page-version" key={version.id}><div><strong>نسخه {version.version_number.toLocaleString('fa-IR')} · {version.title}</strong><small>{formatIranDateTime(version.created_at)} · {version.status==='draft'?'پیش‌نویس':'منتشرشده'}</small></div><button type="button" className="outline-button" onClick={()=>void restoreVersion(version)} disabled={busy}>بازیابی نسخه</button></article>)}</section>}
     </section>}
-    {!featuredOnly && <div className="news-list-heading"><div><span className="section-kicker">تازه‌های PLATO LAND</span><h2>اخبار و اطلاعیه‌ها</h2></div><button type="button" className="outline-button" onClick={() => void load()} disabled={loading}><RefreshCw size={15}/> بروزرسانی</button></div>}
-    {loading ? <p className="panel empty-state">در حال دریافت خبرها…</p> : error ? <p className="auth-inline-error" role="alert">{error}</p> : <>
+    {!featuredOnly && <div className="news-list-heading"><div><span className="section-kicker">تازه‌های PLATO LAND</span><h2>اخبار و اطلاعیه‌ها</h2></div><button type="button" className="outline-button" onClick={() => void load(true)} disabled={loading}><RefreshCw size={15}/> بروزرسانی</button></div>}
+    {loading&&!items.length ? <div className="panel empty-state" aria-busy="true" style={{minHeight:180}}/> : <>
+      {error&&<p className="auth-inline-error" role="alert">{error} <button type="button" className="outline-button" onClick={()=>void load(true)} disabled={loading}>تلاش دوباره</button></p>}
       {featured.length > 0 && <section className="news-featured-section"><div className="section-heading"><div><span className="section-kicker">منتخب</span><h2>خبرهای ویژه</h2></div></div><div className="news-featured-grid">{featured.map(item => <article className="panel news-card news-featured-card" key={item.id}>{item.image_url && <img src={item.image_url} alt="" loading="lazy"/>}<div className="news-card-copy"><small>{item.published_at ? formatIranDateTime(item.published_at) : ''}</small><h3>{item.title}</h3>{item.summary && <p>{item.summary}</p>}{item.body && <details><summary>ادامه خبر</summary><p className="news-body">{item.body}</p></details>}</div></article>)}</div></section>}
       {!featuredOnly && <section className="news-archive-section"><div className="section-heading"><div><span className="section-kicker">آرشیو</span><h2>همه خبرها</h2></div></div><div className="news-archive-filters"><label>جست‌وجوی خبر<input type="search" value={archiveSearch} onChange={e=>setArchiveSearch(e.target.value)} placeholder="عنوان یا متن خبر"/></label><label>سال شمسی<select value={archiveYear} onChange={e=>setArchiveYear(e.target.value)}><option value="all">همه سال‌ها</option>{archiveYears.map(year=><option key={year} value={year}>{year}</option>)}</select></label></div>{archive.length ? <div className="news-archive-list">{archive.map(item => <article className="panel news-card news-archive-card" key={item.id}>{item.image_url && <img src={item.image_url} alt="" loading="lazy"/>}<div className="news-card-copy"><small>{item.published_at ? formatIranDateTime(item.published_at) : ''}</small><h3>{item.title}</h3>{item.summary && <p>{item.summary}</p>}{item.body && <details><summary>متن کامل</summary><p className="news-body">{item.body}</p></details>}</div>{owner && <div className="news-admin-actions"><button type="button" className="outline-button" onClick={() => startEdit(item)} disabled={busy}><Pencil size={14}/> ویرایش</button><button type="button" className="reject-button" onClick={() => void remove(item)} disabled={busy}><Trash2 size={14}/> حذف</button></div>}</article>)}</div> : <div className="panel empty-state"><FileText size={28}/><strong>خبری برای نمایش پیدا نشد</strong><span>عبارت جست‌وجو یا فیلتر سال را تغییر بده.</span></div>}</section>}
     </>}

@@ -3,6 +3,7 @@ import {Crown,ChevronLeft,ChevronRight,CheckCircle2,Clock} from 'lucide-react';
 import {supabase} from './supabase';
 import TemporaryPageHeader from './TemporaryPageHeader';
 import Series4PublicFeatures from './Series4PublicFeatures';
+import {trackDataRead} from './publicReadCache';
 
 type Slide={number:number,url:string,updated_at:string};
 type RegistrationResult={status:'main'|'waitlist'|'duplicate';queue_position?:number;main_count?:number};
@@ -33,11 +34,11 @@ export default function Series3Registration({series=3}:{series?:3|4}={}){
   async function load(){
    if(!supabase){setLoadError('اتصال به سرویس ثبت‌نام در دسترس نیست.');setLoading(false);return;}
    if(isSeries4){
-    const status=await supabase.rpc('series4_registration_status');
+    const status=await trackDataRead(()=>supabase!.rpc('series4_registration_status'));
     if(!active)return;
     if(status.error){setLoadError('دریافت وضعیت ثبت‌نام ناموفق بود. صفحه را دوباره بارگذاری کن.');setLoading(false);return;}
     if(status.data!==true){setLoading(false);return;}
-    const rules=await supabase.rpc('series4_registration_rule_slides');
+    const rules=await trackDataRead(()=>supabase!.rpc('series4_registration_rule_slides'));
     if(!active)return;
     if(rules.error){setLoadError('دریافت قوانین ثبت‌نام ناموفق بود. صفحه را دوباره بارگذاری کن.');setLoading(false);return;}
     setSlides((rules.data??[]).map((item:{slot:string})=>({
@@ -50,7 +51,7 @@ export default function Series3Registration({series=3}:{series?:3|4}={}){
     return;
    }
    const storage=supabase.storage.from('series3-slides');
-   const [slideResult,statusResult]=await Promise.all([storage.list('slides',{limit:60,sortBy:{column:'name',order:'asc'}}),supabase.rpc('series3_registration_status')]);
+   const [slideResult,statusResult]=await trackDataRead(()=>Promise.all([storage.list('slides',{limit:60,sortBy:{column:'name',order:'asc'}}),supabase!.rpc('series3_registration_status')]));
    const {data,error}=slideResult;
    if(statusResult.error){setLoadError('دریافت وضعیت ثبت‌نام ناموفق بود. لطفاً صفحه را دوباره بارگذاری کن.');setLoading(false);return;}
    setRegistrationOpen(statusResult.data===true);
@@ -109,7 +110,7 @@ export default function Series3Registration({series=3}:{series?:3|4}={}){
    </header>
    {isSeries4&&<Series4PublicFeatures/>}
    <section style={panel}>
-    {loading?<p style={{...muted,textAlign:'center'}}>در حال دریافت تصاویر قوانین…</p>:loadError?<p role="alert" style={{...muted,color:'#f0aaaa'}}>{loadError}</p>:!registrationOpen?<div style={{textAlign:'center',padding:'34px 10px'}}><Clock size={46} color='#e4c77e'/><h2 style={{color:'#f3d995'}}>ثبت‌نام فعلاً بسته است</h2><p style={muted}>زمان بازگشایی ثبت‌نام توسط مدیریت اعلام خواهد شد.</p></div>:done?
+    {loading?<div aria-busy="true" aria-label="در حال دریافت اطلاعات" style={{minHeight:210}}/>:loadError?<p role="alert" style={{...muted,color:'#f0aaaa'}}>{loadError}</p>:!registrationOpen?<div style={{textAlign:'center',padding:'34px 10px'}}><Clock size={46} color='#e4c77e'/><h2 style={{color:'#f3d995'}}>ثبت‌نام فعلاً بسته است</h2><p style={muted}>زمان بازگشایی ثبت‌نام توسط مدیریت اعلام خواهد شد.</p></div>:done?
       <div style={{textAlign:'center',padding:'28px 8px'}}>
        {resultStatus==='waitlist'?<Clock size={48} color="#e4c77e"/>:<CheckCircle2 size={48} color="#9ed6a3"/>}
        <h2 style={{color:'#f3d995'}}>{resultStatus==='waitlist'?'ثبت درخواست در فهرست انتظار':'ثبت‌نام در فهرست اصلی'}</h2>

@@ -4,6 +4,7 @@ import {supabase} from './supabase';
 import ActiveTournamentSchedule, { type ScheduledStage } from './ActiveTournamentSchedule';
 import PublicTournamentArchive, { podiumFromMatches, type ArchiveMatch } from './PublicTournamentArchive';
 import {resolveLockedGroupPlacements,resolveSeries3BracketSlots} from './series3BracketProgression';
+import {invalidatePublicRead,peekPublicRead,requestPublicRead} from './publicReadCache';
 
 type Player={plato_id:string;games_played:number|null;games_won:number|null};
 type Group={name:string;players:Player[]};
@@ -14,6 +15,8 @@ type Match={id:string;a:Token;b:Token};
 type Bracket={tokens:Token[];round32:Match[];round16:Match[];quarterfinals:Match[];semifinals:Match[];final:Match[];thirdPlace?:Match[]};
 type KnockoutResult={match_id:string;stage_key:keyof Bracket;updated_at:string;player_a_plato_id:string;player_b_plato_id:string;score_a:number|null;score_b:number|null;result_status:'pending'|'completed'};
 type Standing={plato_id:string;played:number;wins:number;losses:number;points:number;for:number;against:number;diff:number};
+type PublicDashboardData={draw:Draw|null;fixtures:Fixture[];bracket:Bracket|null;knockoutResults:KnockoutResult[]};
+const publicDashboardKey='public:series3:dashboard';
 const fa=(n:number)=>n.toLocaleString('fa-IR');
 const groups='ABCDEFGHIJKL'.split('');
 const panel:React.CSSProperties={marginTop:18,padding:14,border:'1px solid #8c6a34',borderRadius:15,background:'linear-gradient(145deg,rgba(36,29,18,.97),rgba(15,16,18,.98))',color:'#f4ead2'};
@@ -58,39 +61,43 @@ export default function Series3PublicDashboard({ archived = false, activeStatus,
  activeStatus?: boolean;
  officialStages?: {key: string; starts_at: string}[];
 }){
- const [draw,setDraw]=useState<Draw|null>(null);
- const [fixtures,setFixtures]=useState<Fixture[]>([]);
- const [bracket,setBracket]=useState<Bracket|null>(null);
- const [knockoutResults,setKnockoutResults]=useState<KnockoutResult[]>([]);
+ const cachedDashboard=peekPublicRead<PublicDashboardData>(publicDashboardKey)?.value;
+ const [draw,setDraw]=useState<Draw|null>(cachedDashboard?.draw??null);
+ const [fixtures,setFixtures]=useState<Fixture[]>(cachedDashboard?.fixtures??[]);
+ const [bracket,setBracket]=useState<Bracket|null>(cachedDashboard?.bracket??null);
+ const [knockoutResults,setKnockoutResults]=useState<KnockoutResult[]>(cachedDashboard?.knockoutResults??[]);
  const [tab,setTab]=useState<'overview'|'ranking'|'groups'|'bracket'>('overview');
  const sectionButtons = useRef<Partial<Record<typeof tab, HTMLButtonElement>>>({});
- const [loading,setLoading]=useState(true);
+ const [loading,setLoading]=useState(!cachedDashboard);
  const [refreshTick,setRefreshTick]=useState(0);
  const [error,setError]=useState('');
  useEffect(()=>{let active=true;(async()=>{
   if(!supabase){setError('اتصال به اطلاعات مسابقات در دسترس نیست.');setLoading(false);return;}
-  const [d,f,b,k]=await Promise.all([
-   supabase.from('plato_land_series3_public_draw').select('ranking_snapshot,pots_snapshot,groups_snapshot').eq('event_key','series3').maybeSingle(),
-   supabase.from('plato_land_series3_public_fixtures').select('match_id,match_date,round_no,group_name,match_no,player_a_plato_id,player_b_plato_id,result_status,score_a,score_b,updated_at').eq('event_key','series3').order('match_date').order('group_name').order('match_no'),
-   supabase.from('plato_land_series3_public_bracket').select('bracket_snapshot,created_at').eq('event_key','series3').maybeSingle(),
-   supabase.from('plato_land_series3_public_knockout_results').select('match_id,stage_key,player_a_plato_id,player_b_plato_id,score_a,score_b,result_status,updated_at').eq('event_key','series3').order('stage_key').order('match_no')
-  ]);
-  if(!active)return;
-  const failure=d.error||f.error||b.error||(k.error&&k.error.code!=='42P01'?k.error:null);
-  if(failure){setError('بارگذاری اطلاعات مسابقات ناموفق بود. لطفاً کمی بعد دوباره تلاش کنید.');}
-  else{
-   setDraw(d.data as Draw|null);setFixtures((f.data||[]) as Fixture[]);
-   setBracket((b.data?.bracket_snapshot||null) as Bracket|null);
-   setKnockoutResults((k.data||[]) as KnockoutResult[]);
-   setError(!d.data||!b.data ? 'اطلاعات قرعه‌کشی هنوز کامل در دسترس نیست.' : '');
-  }
-  setLoading(false);
+  if(cachedDashboard){setLoading(false)}
+  else setLoading(true);
+  try{
+   const data=await requestPublicRead(publicDashboardKey,15_000,async()=>{
+    const [d,f,b,k]=await Promise.all([
+     supabase!.from('plato_land_series3_public_draw').select('ranking_snapshot,pots_snapshot,groups_snapshot').eq('event_key','series3').maybeSingle(),
+     supabase!.from('plato_land_series3_public_fixtures').select('match_id,match_date,round_no,group_name,match_no,player_a_plato_id,player_b_plato_id,result_status,score_a,score_b,updated_at').eq('event_key','series3').order('match_date').order('group_name').order('match_no'),
+     supabase!.from('plato_land_series3_public_bracket').select('bracket_snapshot,created_at').eq('event_key','series3').maybeSingle(),
+     supabase!.from('plato_land_series3_public_knockout_results').select('match_id,stage_key,player_a_plato_id,player_b_plato_id,score_a,score_b,result_status,updated_at').eq('event_key','series3').order('stage_key').order('match_no')
+    ]);
+    const failure=d.error||f.error||b.error||(k.error&&k.error.code!=='42P01'?k.error:null);
+    if(failure)throw failure;
+    return {draw:d.data as Draw|null,fixtures:(f.data||[]) as Fixture[],bracket:(b.data?.bracket_snapshot||null) as Bracket|null,knockoutResults:(k.data||[]) as KnockoutResult[]};
+   },refreshTick>0);
+   if(!active)return;
+   setDraw(data.draw);setFixtures(data.fixtures);setBracket(data.bracket);setKnockoutResults(data.knockoutResults);
+   setError(!data.draw||!data.bracket?'اطلاعات قرعه‌کشی هنوز کامل در دسترس نیست.':'');
+  }catch{if(active)setError('بارگذاری اطلاعات مسابقات ناموفق بود. لطفاً کمی بعد دوباره تلاش کنید.');}
+  if(active)setLoading(false);
  })();return()=>{active=false}},[refreshTick]);
  useEffect(()=>{
   if(!supabase)return;
   const channel=supabase.channel('series3-public-bracket-live')
-   .on('postgres_changes',{event:'*',schema:'public',table:'plato_land_series3_public_fixtures'},()=>setRefreshTick(value=>value+1))
-   .on('postgres_changes',{event:'*',schema:'public',table:'plato_land_series3_public_knockout_results'},()=>setRefreshTick(value=>value+1))
+   .on('postgres_changes',{event:'*',schema:'public',table:'plato_land_series3_public_fixtures'},()=>{invalidatePublicRead(publicDashboardKey);setRefreshTick(value=>value+1)})
+   .on('postgres_changes',{event:'*',schema:'public',table:'plato_land_series3_public_knockout_results'},()=>{invalidatePublicRead(publicDashboardKey);setRefreshTick(value=>value+1)})
    .subscribe();
   return()=>{void supabase.removeChannel(channel)};
  },[]);
@@ -153,7 +160,7 @@ export default function Series3PublicDashboard({ archived = false, activeStatus,
   <nav aria-label="بخش‌های داشبورد" style={{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:5,marginTop:14}}>
    {tabs.map(([key,label])=><button key={key} ref={node => { if (node) sectionButtons.current[key] = node; else delete sectionButtons.current[key]; }} type="button" aria-pressed={tab === key} onClick={()=>setTab(key)} style={{minWidth:0,padding:'9px 3px',borderRadius:8,border:'1px solid '+(tab===key?'#e4c77e':'#57472d'),background:tab===key?'linear-gradient(120deg,#a98239,#e4c77e)':'#151515',color:tab===key?'#17130b':'#e8d8b6',fontWeight:800,fontSize:11,cursor:'pointer'}}>{label}</button>)}
   </nav>
-  {loading?<p style={muted}>در حال دریافت اطلاعات رسمی مسابقات…</p>:error?<p role="status" style={{color:'#e9c98a',fontSize:12,lineHeight:1.9}}>{error}</p>:<>
+  {loading&&!cachedDashboard?<div aria-busy="true" style={{minHeight:220}}/>:error&&!draw&&!bracket&&!fixtures.length&&!knockoutResults.length?<p role="alert" style={{color:'#e9c98a',fontSize:12,lineHeight:1.9}}>{error} <button type="button" onClick={()=>setRefreshTick(value=>value+1)} style={{marginInlineStart:8}}>تلاش دوباره</button></p>:<>{error&&<p role="status" style={{color:'#e9c98a',fontSize:12,lineHeight:1.9}}>{error} <button type="button" onClick={()=>setRefreshTick(value=>value+1)} style={{marginInlineStart:8}}>تلاش دوباره</button></p>}
    {tab==='overview'&&<div style={{display:'grid',gap:9,marginTop:12}}>
     {!archived && <>
      <section aria-labelledby="series3-recent-results" style={card}>

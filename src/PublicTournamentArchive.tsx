@@ -96,7 +96,7 @@ export default function PublicTournamentArchive({
       </p>}
     </div>
     {failed && <p role="alert">دریافت آرشیو ممکن نشد. لطفاً صفحه را دوباره بارگذاری کنید.</p>}
-    {!failed && matches === null && <p role="status">در حال دریافت نتایج…</p>}
+    {!failed && matches === null && <div role="status" aria-busy="true" aria-label="در حال دریافت نتایج" style={{minHeight:180}}/>}
     {matches?.length === 0 && <p role="status">نتایج آرشیو فعلاً در دسترس نیست.</p>}
     {!!matches?.length && <>
       <nav className="tarchive-jump" aria-label="بخش‌های آرشیو">

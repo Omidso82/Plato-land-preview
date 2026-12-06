@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import { formatIranDateTime } from './iranDate';
 import { BookOpen, Crown, FileText, Medal, Pencil, Plus, Save, ShieldCheck, Trash2, Trophy, Users } from 'lucide-react';
+import {invalidatePublicRead,peekPublicRead,requestPublicRead,trackDataRead} from './publicReadCache';
 
 type PageSection = { heading: string; body: string };
 type PageContent = { intro: string; sections: PageSection[] };
@@ -40,36 +41,37 @@ const sectionIcons = [Crown, Trophy, Users, Medal, BookOpen, ShieldCheck];
 
 export default function SitePages({ slug, owner = false }: { slug: PageSlug; owner?: boolean }) {
   const fallback = defaults[slug];
-  const [title, setTitle] = useState(fallback.title);
-  const [intro, setIntro] = useState(fallback.content.intro);
-  const [sections, setSections] = useState<PageSection[]>(fallback.content.sections);
+  const publicKey='public:site-page:'+slug;
+  const initialPublic=owner?undefined:peekPublicRead<any>(publicKey);
+  const [title, setTitle] = useState(initialPublic?.value?.published_title||fallback.title);
+  const [intro, setIntro] = useState(initialPublic?.value?.published_content?.intro||fallback.content.intro);
+  const [sections, setSections] = useState<PageSection[]>(initialPublic?.value?.published_content?.sections||fallback.content.sections);
   const [status, setStatus] = useState<'draft' | 'published'>('published');
   const [updatedAt, setUpdatedAt] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(()=>owner||!initialPublic);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState('');
   const [versions, setVersions] = useState<any[]>([]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force=false) => {
     if (!supabase) { setLoading(false); setError('اتصال به پایگاه داده برقرار نیست.'); return; }
-    setLoading(true); setError('');
+    const cached=!owner?peekPublicRead<any>(publicKey):undefined;
+    if(cached){setLoading(false)}else setLoading(true);
+    setError('');
     try {
-      let data: any = null;
-      if (owner) {
-        const result = await supabase.from('site_pages').select('slug,title,content,status,updated_at,published_title,published_content,published_at').eq('slug', slug).maybeSingle();
-        if (result.error) throw result.error;
-        data = result.data;
-      } else {
-        const result = await supabase.from('site_pages').select('slug,published_title,published_content,published_at,updated_at').eq('slug', slug).maybeSingle();
-        if (result.error) throw result.error;
-        data = result.data;
-      }
-      if (owner) {
-        const { data: versionRows, error: versionsError } = await supabase.from('site_page_versions').select('id,version_number,title,content,status,published_title,published_content,published_at,created_at').eq('slug', slug).order('version_number', { ascending: false }).limit(20);
-        if (versionsError) throw versionsError;
-        setVersions(versionRows || []);
-      } else setVersions([]);
+      const read=async()=>{
+        const result=owner
+          ? await supabase!.from('site_pages').select('slug,title,content,status,updated_at,published_title,published_content,published_at').eq('slug',slug).maybeSingle()
+          : await supabase!.from('site_pages').select('slug,published_title,published_content,published_at,updated_at').eq('slug',slug).maybeSingle();
+        if(result.error)throw result.error;
+        let versionRows:any[]=[];
+        if(owner){const versionsResult=await supabase!.from('site_page_versions').select('id,version_number,title,content,status,published_title,published_content,published_at,created_at').eq('slug',slug).order('version_number',{ascending:false}).limit(20);if(versionsResult.error)throw versionsResult.error;versionRows=versionsResult.data||[]}
+        return {data:result.data,versionRows};
+      };
+      const result=owner?await trackDataRead(read):await requestPublicRead(publicKey,60_000,read,force);
+      const {data,versionRows}=result as {data:any;versionRows:any[]};
+      setVersions(owner?versionRows:[]);
       if (data) {
         const workingContent = owner ? data.content as Partial<PageContent> : data.published_content as Partial<PageContent>;
         setTitle((owner ? data.title : data.published_title) || fallback.title);
@@ -89,9 +91,9 @@ export default function SitePages({ slug, owner = false }: { slug: PageSlug; own
     } finally {
       setLoading(false);
     }
-  }, [slug, fallback]);
+  }, [slug, fallback, owner, publicKey]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load();const onFocus=()=>void load();window.addEventListener('focus',onFocus);return()=>window.removeEventListener('focus',onFocus); }, [load]);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -117,7 +119,7 @@ export default function SitePages({ slug, owner = false }: { slug: PageSlug; own
       }, { onConflict: 'slug' });
       if (saveError) throw saveError;
       setEditing(false);
-      await load();
+      invalidatePublicRead(publicKey);await load(true);
     } catch (e: any) {
       setError(e?.message || 'ذخیره محتوای صفحه ناموفق بود.');
     } finally {
@@ -125,7 +127,7 @@ export default function SitePages({ slug, owner = false }: { slug: PageSlug; own
     }
   }
 
-  function cancelEdit() { setEditing(false); void load(); }
+  function cancelEdit() { setEditing(false); void load(true); }
   async function restoreVersion(version: any) {
     if (!owner || !supabase || !window.confirm('نسخهٔ '+version.version_number+' جایگزین محتوای فعلی شود؟ نسخهٔ فعلی نیز در تاریخچه حفظ می‌شود.')) return;
     setBusy(true); setError('');
@@ -140,7 +142,7 @@ export default function SitePages({ slug, owner = false }: { slug: PageSlug; own
       }, { onConflict: 'slug' });
       if (restoreError) throw restoreError;
       setEditing(false);
-      await load();
+      invalidatePublicRead(publicKey);await load(true);
     } catch (e: any) { setError(e?.message || 'بازیابی نسخه ناموفق بود.'); }
     finally { setBusy(false); }
   }
@@ -151,7 +153,7 @@ export default function SitePages({ slug, owner = false }: { slug: PageSlug; own
       const { error: deleteError } = await supabase.from('site_pages').delete().eq('slug', slug);
       if (deleteError) throw deleteError;
       setEditing(false);
-      await load();
+      invalidatePublicRead(publicKey);await load(true);
     } catch (e: any) {
       setError(e?.message || 'حذف محتوای ذخیره‌شده ناموفق بود.');
     } finally {
@@ -160,12 +162,12 @@ export default function SitePages({ slug, owner = false }: { slug: PageSlug; own
   }
 
   const pageTitle = slug === 'about' ? 'دربارهٔ PLATO LAND' : 'راهنمای PLATO LAND';
-  if (loading) return <div className="page inner-page"><p className="panel empty-state">در حال دریافت محتوای صفحه…</p></div>;
+  if (loading) return <div className="page inner-page" aria-busy="true" style={{minHeight:320}}/>;
   if (!owner && status === 'draft') return <div className="page inner-page"><p className="panel empty-state">این صفحه در حال به‌روزرسانی است.</p></div>;
 
   return <div className="page inner-page site-page-editor">
     <div className="site-page-heading"><div><span className="section-kicker">{pageTitle}</span><h1>{title}</h1><p>{intro}</p>{updatedAt && <small>آخرین ویرایش: {formatIranDateTime(updatedAt)}</small>}</div>{owner && <button type="button" className="outline-button" onClick={() => setEditing(value => !value)}><Pencil size={15}/>{editing ? 'بستن ویرایش' : 'ویرایش محتوا'}</button>}</div>
-    {error && <p className="auth-inline-error" role="alert">{error}</p>}
+    {error && <p className="auth-inline-error" role="alert">{error} <button type="button" className="outline-button" onClick={()=>void load(true)} disabled={loading}>تلاش دوباره</button></p>}
     {owner && editing && <section className="panel site-page-admin"><div className="admin-toolbar"><div><span className="section-kicker">ویرایش صفحه</span><h2>{slug === 'about' ? 'محتوای درباره ما' : 'مراحل راهنما'}</h2><p>تغییرات در دیتابیس اصلی ذخیره می‌شوند؛ پیش‌نویس فقط برای مالک قابل مشاهده است.</p></div><FileText size={22}/></div><form className="form-panel" onSubmit={save}>
       <label>عنوان صفحه<input maxLength={160} required value={title} onChange={e => setTitle(e.target.value)}/></label>
       <label>مقدمه<textarea rows={3} required value={intro} onChange={e => setIntro(e.target.value)}/></label>

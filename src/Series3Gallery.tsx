@@ -9,6 +9,7 @@ import {isSeries3TeaserKey,series3TeaserUrl} from './series3TeaserClient';
 import {isSeries3PosterKey,series3PosterUrl} from './series3PosterClient';
 import Series3PublicDashboard from './Series3PublicDashboard';
 import {TournamentDirectoryEntry,type PublicTournamentEntry} from './PublicTournamentDirectory';
+import {trackDataRead} from './publicReadCache';
 
 const backgammonArchiveEntries: readonly PublicTournamentEntry[] = [
  {id:'series1',title:'آرشیو مسابقات سری اول',game:'تخته‌نرد',state:'archive',href:'/series1-archive/'},
@@ -22,12 +23,13 @@ export default function Series3Gallery({tournamentEntries = [], showTournamentEn
  showTournamentEntry?: boolean;
 } = {}){
  const [bfArchived,setBfArchived]=useState<boolean|null>(null);
- useEffect(()=>{let alive=true;async function refresh(){try{const r=await fetch('https://dfrppbapaaydbjeflozw.supabase.co/functions/v1/plato-land-black-friday-registration',{cache:'no-store'});const d=await r.json();if(alive&&r.ok&&typeof d.archived==='boolean')setBfArchived(d.archived);}catch{}}void refresh();window.addEventListener('focus',refresh);return()=>{alive=false;window.removeEventListener('focus',refresh)}},[]);
+ useEffect(()=>{let alive=true;async function refresh(){try{const d=await trackDataRead(async()=>{const r=await fetch('https://dfrppbapaaydbjeflozw.supabase.co/functions/v1/plato-land-black-friday-registration',{cache:'no-store'});if(!r.ok)throw new Error('Public event status unavailable');return r.json()});if(alive&&typeof d.archived==='boolean')setBfArchived(d.archived);}catch{}}void refresh();window.addEventListener('focus',refresh);return()=>{alive=false;window.removeEventListener('focus',refresh)}},[]);
  const [series3StatusPending,setSeries3StatusPending]=useState(true);
  const [series3Status,setSeries3Status]=useState<PublicSeries3Status | null>(null);
  const [archiveStatus,setArchiveStatus]=useState({series3:false,series4:false});
+ const [archiveStatusReady,setArchiveStatusReady]=useState(false);
  const [predictionSeries,setPredictionSeries]=useState<number[]>([]);
- useEffect(()=>{let alive=true;async function refresh(){if(!supabase)return;const [a,b,c]=await Promise.all([supabase.rpc('plato_temp_public_archive_status'),supabase.from('plato_land_prediction_campaigns').select('id').eq('event_key','series3').in('status',['published','closed']).limit(1),supabase.rpc('series4_public_prediction_campaigns')]);if(alive)setPredictionSeries(a.error?[]:[...(!a.data?.series3&&!b.error&&b.data?.length?[3]:[]),...(!a.data?.series4&&!c.error&&c.data?.length?[4]:[])]);}void refresh();window.addEventListener('focus',refresh);return()=>{alive=false;window.removeEventListener('focus',refresh)}},[]);
+ useEffect(()=>{if(!supabase||!archiveStatusReady)return;let alive=true;async function refresh(){try{const [b,c]=await trackDataRead(()=>Promise.all([supabase!.from('plato_land_prediction_campaigns').select('id').eq('event_key','series3').in('status',['published','closed']).limit(1),supabase!.rpc('series4_public_prediction_campaigns')]));if(alive)setPredictionSeries([...(!archiveStatus.series3&&!b.error&&b.data?.length?[3]:[]),...(!archiveStatus.series4&&!c.error&&c.data?.length?[4]:[])]);}catch{if(alive)setPredictionSeries([])}}void refresh();window.addEventListener('focus',refresh);return()=>{alive=false;window.removeEventListener('focus',refresh)}},[archiveStatusReady,archiveStatus.series3,archiveStatus.series4]);
  useEffect(()=>{
   let active=true;
   let request=0;
@@ -35,7 +37,7 @@ export default function Series3Gallery({tournamentEntries = [], showTournamentEn
    const seq=++request;
    async function readActiveStatus(){
     try {
-     const response=await supabase?.rpc('plato_temp_public_series3_active');
+     const response=await trackDataRead(()=>supabase!.rpc('plato_temp_public_series3_active'));
      if(!active||seq!==request)return;
      const data=response?.data;
      setSeries3Status(!response?.error && data && typeof data.active === 'boolean' && Array.isArray(data.stages) ? data : null);
@@ -47,9 +49,9 @@ export default function Series3Gallery({tournamentEntries = [], showTournamentEn
    }
    void readActiveStatus();
    try {
-    const response=await supabase?.rpc('plato_temp_public_archive_status');
+    const response=await trackDataRead(()=>supabase!.rpc('plato_temp_public_archive_status'));
     if(!active||seq!==request)return;
-    setArchiveStatus({series3:response?.data?.series3===true,series4:response?.data?.series4===true});
+    if(!response?.error&&response?.data){setArchiveStatus({series3:response.data.series3===true,series4:response.data.series4===true});setArchiveStatusReady(true)}
    } catch {
     if(active&&seq===request)setArchiveStatus({series3:false,series4:false});
    }
@@ -84,7 +86,7 @@ export default function Series3Gallery({tournamentEntries = [], showTournamentEn
   let active=true;
   async function load(){
    if(!supabase)return;
-   const {data:homeSettings,error:homeSettingsError}=await supabase.from('plato_land_series3_home_media_settings').select('media_mode,storage_path,poster_storage_path').eq('id',1).maybeSingle();
+   const {data:homeSettings,error:homeSettingsError}=await trackDataRead(()=>supabase!.from('plato_land_series3_home_media_settings').select('media_mode,storage_path,poster_storage_path').eq('id',1).maybeSingle());
    if(!active)return;
    if(homeSettingsError||!homeSettings||!['poster','video'].includes(homeSettings.media_mode)){
     setHeroMode(null);
@@ -96,7 +98,7 @@ export default function Series3Gallery({tournamentEntries = [], showTournamentEn
     if(isSeries3TeaserKey(teaserKey)){
      try{
       const url=series3TeaserUrl(teaserKey);
-      const response=await fetch(url,{method:'HEAD',mode:'cors',cache:'no-store'});
+      const response=await trackDataRead(()=>fetch(url,{method:'HEAD',mode:'cors',cache:'no-store'}));
       const size=Number(response.headers.get('Content-Length')||'0');
       const type=(response.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase();
       if(active&&response.ok&&size>0&&type==='video/mp4')setTeaserVideo(url);
@@ -109,7 +111,7 @@ export default function Series3Gallery({tournamentEntries = [], showTournamentEn
     if(isSeries3PosterKey(posterKey)){
      try{
       const url=series3PosterUrl();
-      const response=await fetch(url,{method:'HEAD',mode:'cors',cache:'no-store'});
+      const response=await trackDataRead(()=>fetch(url,{method:'HEAD',mode:'cors',cache:'no-store'}));
       const size=Number(response.headers.get('Content-Length')||'0');
       const type=(response.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase();
       if(active&&response.ok&&size>0&&['image/jpeg','image/png','image/webp'].includes(type))setPoster(url+'&v='+encodeURIComponent(String(size)));
@@ -117,18 +119,18 @@ export default function Series3Gallery({tournamentEntries = [], showTournamentEn
     }else if(!posterKey){
      // Transitional legacy read only: keep the current Supabase poster visible until an R2 upload is verified and referenced.
      const imageStorage=supabase.storage.from('series3-slides');
-     const {data:posterItems,error:posterError}=await imageStorage.list('poster',{limit:10});
+     const {data:posterItems,error:posterError}=await trackDataRead(()=>imageStorage.list('poster',{limit:10}));
      if(active&&!posterError){
       const item=(posterItems||[]).find(x=>x.name==='series3-main-poster');
       if(item){const url=imageStorage.getPublicUrl('poster/series3-main-poster').data.publicUrl;setPoster(url+'?v='+encodeURIComponent(item.updated_at||item.created_at||''));}
      }
     }
    }
-    const {data:settings,error:settingsError}=await supabase.from('plato_land_series3_video_settings').select('storage_path,is_active').eq('id',1).maybeSingle();
+    const {data:settings,error:settingsError}=await trackDataRead(()=>supabase!.from('plato_land_series3_video_settings').select('storage_path,is_active').eq('id',1).maybeSingle());
    if(active&&!settingsError&&settings?.is_active&&typeof settings.storage_path==='string'&&isSeries3RulesVideoKey(settings.storage_path)){
     try{
      const url=series3RulesVideoUrl(settings.storage_path);
-     const response=await fetch(url,{method:'HEAD',mode:'cors',cache:'no-store'});
+     const response=await trackDataRead(()=>fetch(url,{method:'HEAD',mode:'cors',cache:'no-store'}));
      const size=Number(response.headers.get('Content-Length')||'0');
      const type=(response.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase();
      if(active&&response.ok&&size>0&&type==='video/mp4')setRulesVideo(url);
@@ -160,8 +162,8 @@ export default function Series3Gallery({tournamentEntries = [], showTournamentEn
  const [upcoming,setUpcoming]=useState<{id:string;title:string}[]>([]);
  const [upcomingLoaded,setUpcomingLoaded]=useState(false);
  const upcomingId=showTournamentEntry?new URLSearchParams(window.location.search).get('upcoming'):null;
- useEffect(()=>{if(!showTournamentEntry)return;let alive=true;async function load(){try{const r=await supabase?.from('plato_temp_upcoming_announcements').select('id,title').eq('visible',true).order('created_at',{ascending:false});if(alive&&r&&!r.error){setUpcoming(r.data);setUpcomingLoaded(true)}}catch{}}void load();return()=>{alive=false}},[showTournamentEntry]);
- if(upcomingId){const item=upcoming.find(x=>x.id===upcomingId);return <main dir="rtl" style={{minHeight:'100vh',background:'#111113',color:'#f0d99f',padding:20}}><TemporaryPageHeader backHref="/#temporary-upcoming" backLabel="بازگشت به مسابقات"/><section style={{textAlign:'center',padding:'48px 16px'}}>{item?<><Crown size={48}/><h1>{item.title}</h1><h2>به‌زودی...</h2><p>اطلاعات تکمیلی به‌زودی اعلام خواهد شد.</p></>:<p>{upcomingLoaded?'این مسابقه در دسترس نیست.':'در حال دریافت اطلاعات…'}</p>}</section><PublicSiteFooter/></main>}
+ useEffect(()=>{if(!showTournamentEntry)return;let alive=true;async function load(){try{const r=await trackDataRead(()=>supabase?.from('plato_temp_upcoming_announcements').select('id,title').eq('visible',true).order('created_at',{ascending:false}));if(alive&&r&&!r.error){setUpcoming(r.data);setUpcomingLoaded(true)}}catch{}}void load();return()=>{alive=false}},[showTournamentEntry]);
+ if(upcomingId){const item=upcoming.find(x=>x.id===upcomingId);return <main dir="rtl" style={{minHeight:'100vh',background:'#111113',color:'#f0d99f',padding:20}}><TemporaryPageHeader backHref="/#temporary-upcoming" backLabel="بازگشت به مسابقات"/><section style={{textAlign:'center',padding:'48px 16px'}}>{item?<><Crown size={48}/><h1>{item.title}</h1><h2>به‌زودی...</h2><p>اطلاعات تکمیلی به‌زودی اعلام خواهد شد.</p></>:<p>{upcomingLoaded?'این مسابقه در دسترس نیست.':<span aria-busy="true" aria-label="در حال دریافت اطلاعات" style={{display:'block',minHeight:36}}/>}</p>}</section><PublicSiteFooter/></main>}
  entries.push(...upcoming.map(x=>({id:'announcement-'+x.id,title:x.title,game:'',state:'upcoming' as const,href:'/?upcoming='+x.id})));
  const activeContent = <>
    {!showTournamentEntry&&(heroMode==='video'&&teaserVideo&&!heroVideoFailed?<section style={{position:'relative',marginBottom:16}}><video ref={teaserElement} key={teaserVideo} src={teaserVideo} crossOrigin="anonymous" autoPlay muted={teaserMuted} loop playsInline preload="auto" onCanPlay={()=>{if(teaserElement.current){teaserElement.current.muted=teaserMuted;void teaserElement.current.play().catch(()=>{});}}} onError={()=>setHeroVideoFailed(true)} aria-label="تیزر مسابقات سری سوم" style={{width:'100%',maxHeight:420,objectFit:'contain',display:'block',background:'#08090b'}}/><button type="button" onClick={()=>{const nextMuted=!teaserMuted;setTeaserMuted(nextMuted);if(teaserElement.current){teaserElement.current.muted=nextMuted;if(!nextMuted){teaserElement.current.volume=1;void teaserElement.current.play().catch(()=>{});}}}} aria-label={teaserMuted?'فعال‌کردن صدای تیزر':'قطع صدای تیزر'} style={{position:'absolute',bottom:12,right:12,zIndex:2,display:'inline-flex',alignItems:'center',justifyContent:'center',padding:6,border:0,borderRadius:6,background:'rgba(0,0,0,.28)',color:'#f4dfad',cursor:'pointer',boxShadow:'none'}}>{teaserMuted?<VolumeX size={16}/>:<Volume2 size={16}/>}</button></section>:heroMode==='poster'&&poster?<section style={{background:'transparent',border:0,borderRadius:0,padding:0,marginBottom:16}}><img src={poster} alt="پوستر اصلی سری سوم" style={{width:'100%',maxHeight:420,objectFit:'contain',display:'block',borderRadius:10}}/></section>:null)}

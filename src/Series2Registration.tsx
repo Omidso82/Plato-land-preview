@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Crown, Trophy, Sparkles } from 'lucide-react';
 import { supabase } from './supabase';
+import {trackDataRead} from './publicReadCache';
 import PublicTournamentArchive, { podiumFromMatches, type ArchiveMatch } from './PublicTournamentArchive';
 import Series2Prediction from './Series2Prediction';
 import Series2FinalistPrediction from './Series2FinalistPrediction';
@@ -180,10 +181,10 @@ export default function Series2Registration({ showSeries3Entry = true, showSerie
       try {
         // Public, read-only endpoint. A plain GET avoids SDK invoke/auth-header issues
         // on the static GitHub Pages site.
-        const response = await fetch(
+        const response = await trackDataRead(()=>fetch(
           'https://dfrppbapaaydbjeflozw.supabase.co/functions/v1/plato-land-series2-public-leaderboard',
           { method: 'GET', headers: { Accept: 'application/json' }, cache: 'no-store' },
-        );
+        ));
         if (!response.ok) throw new Error(`Leaderboard request failed (${response.status})`);
         const data = await response.json();
         if (!Array.isArray(data?.players)) throw new Error('Invalid leaderboard response');
@@ -207,9 +208,9 @@ export default function Series2Registration({ showSeries3Entry = true, showSerie
     let loadingFirstSnapshot = true;
     const loadProgression = async () => {
       try {
-        const response = await fetch('https://dfrppbapaaydbjeflozw.supabase.co/functions/v1/plato-land-series2-progression', {
+        const response = await trackDataRead(()=>fetch('https://dfrppbapaaydbjeflozw.supabase.co/functions/v1/plato-land-series2-progression', {
           method: 'GET', headers: { Accept: 'application/json' }, cache: 'no-store',
-        });
+        }));
         if (!response.ok) throw new Error(`Progression request failed (${response.status})`);
         const data = await response.json();
         if (active) {
@@ -234,7 +235,7 @@ export default function Series2Registration({ showSeries3Entry = true, showSerie
     let active = true;
     const loadPoster = async () => {
       if (!supabase) return;
-      const response = await fetch('https://plato-land-media-pages.pages.dev/api/series3-media?asset=series2-poster', { method: 'HEAD', credentials: 'omit', mode: 'cors', cache: 'no-store' });
+      const response = await trackDataRead(()=>fetch('https://plato-land-media-pages.pages.dev/api/series3-media?asset=series2-poster', { method: 'HEAD', credentials: 'omit', mode: 'cors', cache: 'no-store' }));
       if (!active) return;
       if (response.status === 404) {
         setFixedPosterUrl('');
@@ -366,7 +367,7 @@ export default function Series2Registration({ showSeries3Entry = true, showSerie
                 </nav>
                 <div className="s2stage-content">
                   {activeStage === 'ranking' ? (
-                    loading ? <p className="s2leaderboard-state">در حال دریافت جدول رتبه‌بندی…</p> : error ? <p className="s2leaderboard-error" role="alert">{error}</p> : (
+                    loading ? <div className="s2leaderboard-state" aria-busy="true" style={{minHeight:180}}/> : error ? <p className="s2leaderboard-error" role="alert">{error}</p> : (
                       <>
                       <p className="s2leaderboard-note">
                         <span className="s2note-mark">i</span>
@@ -389,7 +390,7 @@ export default function Series2Registration({ showSeries3Entry = true, showSerie
                       </tbody></table></div>
                     </div>
                   ) : activeStage === 'standings' ? (
-                    progressionLoading ? <p className="s2leaderboard-state">در حال دریافت جدول گروه‌ها…</p> : !progression ? (
+                    progressionLoading ? <div className="s2leaderboard-state" aria-busy="true" style={{minHeight:180}}/> : !progression ? (
                       <div className="s2stage-empty"><Trophy size={28}/><strong>اطلاعات گروه‌ها در دسترس نیست</strong><p>پس از دریافت اطلاعات مسابقات، جدول رده‌بندی اینجا نمایش داده می‌شود.</p></div>
                     ) : (
                       <section className="s2group-standings" aria-label="جدول رده‌بندی گروه‌ها">
@@ -424,7 +425,7 @@ export default function Series2Registration({ showSeries3Entry = true, showSerie
                         <p className="s2standings-tie-note">اگر دو بازیکن پس از سه معیار اول برابر باشند، نتیجه رودررو فقط پس از انجام بازی مستقیم قابل اعمال است؛ تا آن زمان رتبه مشترک نمایش داده می‌شود. در تساوی چندنفره‌ای که بازی رودررو آن را حل نکند نیز رتبه مشترک حفظ می‌شود.</p>
                       </section>
                     )
-                  ) : progressionLoading ? <p className="s2leaderboard-state">در حال دریافت اطلاعات مراحل مسابقات…</p> : !progression ? (
+                  ) : progressionLoading ? <div className="s2leaderboard-state" aria-busy="true" style={{minHeight:180}}/> : !progression ? (
                     <div className="s2stage-empty"><Trophy size={28}/><strong>قرعه‌کشی هنوز ثبت نشده است</strong><p>پس از انجام و تأیید قرعه‌کشی توسط مدیریت، گروه‌ها و جدول مسابقات در همین بخش نمایش داده می‌شوند.</p></div>
                   ) : activeStage === 'groups' ? (
                     <>
