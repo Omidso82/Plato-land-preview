@@ -416,7 +416,7 @@ const secondary:React.CSSProperties={background:'#252525',border:'1px solid #555
 type AdminPage = 'groupInvite'|'upcomingAnnouncements'|'futureSeries'|'avatarAudit'|'siteVisits'|'suspensions'|'blackFriday'|'series3'|'series4'|'predictions'|'series2'|'players'|'activeIds';
 const adminGroups: {title:string;items:{page:AdminPage;title:string;description:string}[]}[] = [
  {title:'مسابقات و رویدادها',items:[
- {page:'series4',title:'سری چهارم تخته‌نرد',description:'ثبت‌نام، تصاویر، قرعه‌کشی و نتایج'},
+ {page:'series4',title:'سری چهارم تخته‌نرد',description:'ثبت‌نام و فهرست بازیکنان، رتبه‌بندی، سیدبندی، گروه‌بندی، نتایج و گزارش تلگرام'},
  {page:'series3',title:'سری سوم تخته‌نرد',description:'مدیریت مسابقات، رسانه و گزارش‌ها'},
  {page:'series2',title:'سری دوم و ابزارهای دیگر',description:'نتایج، پوستر، اپراتورها و اسکنر'},
  {page:'blackFriday',title:'تورنمنت بلک فرایدی',description:'مدیریت رویداد'},

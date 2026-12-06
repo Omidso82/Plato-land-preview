@@ -316,7 +316,7 @@ export default function Series4GroupResultsManager() {
     setMessage('نتیجه '+row.match_id+' ذخیره شد. نسخه '+fa(data.version)+'؛ سابقه اصلاحات حفظ شده است.');
     await load();setSaving(null);
   }
-  return <details dir="rtl" style={panel}>
+  return <details dir="rtl" open style={panel}>
     <summary style={{cursor:'pointer',color:'#f3dfad',fontSize:17,fontWeight:800}}>ثبت نتایج بازی‌های گروهی سری چهارم</summary>
     <div style={{marginTop:10}}>
     <div style={{display:'flex',justifyContent:'flex-end',alignItems:'center',gap:8,flexWrap:'wrap'}}>

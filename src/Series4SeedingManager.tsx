@@ -72,9 +72,9 @@ export default function Series4SeedingManager() {
   const [players, setPlayers] = useState<Player[]>([]);
   const [drafts, setDrafts] = useState<Record<string, { played: string; won: string }>>({});
   const [search, setSearch] = useState('');
-  const [statsExpanded, setStatsExpanded] = useState(false);
+  const [statsExpanded, setStatsExpanded] = useState(true);
   const [rankingExpanded, setRankingExpanded] = useState(true);
-  const [potsExpanded, setPotsExpanded] = useState(false);
+  const [potsExpanded, setPotsExpanded] = useState(true);
   const [drawExpanded, setDrawExpanded] = useState(true);
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -268,7 +268,7 @@ export default function Series4SeedingManager() {
   const displayedPots = savedDraw?.pots_snapshot || currentPots;
   const displayedGroups = savedDraw?.groups_snapshot || [];
 
-  return <details dir="rtl" style={{...panel,padding:0}}>
+  return <details dir="rtl" open style={{...panel,padding:0}}>
     <summary style={{cursor:'pointer',padding:16,color:'#f6e8c5',fontSize:20,fontWeight:800}}>مدیریت رتبه‌بندی و قرعه‌کشی سری چهارم</summary>
     <div style={{padding:'0 16px 16px'}}>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>

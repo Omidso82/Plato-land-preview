@@ -15,7 +15,7 @@ export default function Series4RegistrationReport(){
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [message,setMessage]=useState('');
- const [expanded,setExpanded]=useState(false);
+ const [expanded,setExpanded]=useState(true);
  const [isOpen,setIsOpen]=useState(false);
  const [capacity,setCapacity]=useState(32);
  const [canOpen,setCanOpen]=useState(false);
@@ -93,7 +93,7 @@ export default function Series4RegistrationReport(){
  const withdrawn=rows.filter(r=>r.registration_status==='withdrawn');
  const date=(v:string)=>{const d=new Date(v);return Number.isNaN(d.getTime())?'—':d.toLocaleString('fa-IR',{timeZone:'Europe/Copenhagen'});};
  const label=(s:Registration['registration_status'])=>s==='main'?'فهرست اصلی':s==='waitlist'?'فهرست انتظار':'خارج‌شده از فهرست';
- const roster=(items:Registration[],kind:'main'|'waitlist'|'withdrawn')=><details style={{marginTop:12,border:'1px solid #66512d',borderRadius:10,padding:10,background:'#151515'}}>
+ const roster=(items:Registration[],kind:'main'|'waitlist'|'withdrawn')=><details open={expanded} style={{marginTop:12,border:'1px solid #66512d',borderRadius:10,padding:10,background:'#151515'}}>
   <summary style={{cursor:'pointer',color:'#e4c77e',fontSize:16,fontWeight:800}}> {kind==='main'?'بازیکنان اصلی':kind==='waitlist'?'صف انتظار / رزرو':'سوابق خارج‌شده'} · {fa(items.length)} نفر</summary>
   {items.length===0?<p style={muted}>موردی وجود ندارد.</p>:<div style={{overflowX:'auto'}}>
    <table style={{width:'100%',minWidth:560,borderCollapse:'collapse',color:'#f2ead8'}}>
@@ -112,7 +112,7 @@ export default function Series4RegistrationReport(){
   </div>}
  </details>;
 
- return <details dir="rtl" style={{...panel,padding:0}}>
+ return <details dir="rtl" open style={{...panel,padding:0}}>
   <summary style={{cursor:'pointer',padding:16,color:'#f6e8c5',fontSize:20,fontWeight:800}}>مدیریت ثبت‌نام سری چهارم</summary>
   <div style={{padding:'0 16px 16px'}}>
    <p style={{...muted,margin:'0 0 10px'}}>ظرفیت اصلی {fa(capacity)} نفر · صف انتظار به ترتیب زمان ثبت · عملیات فقط برای مالک</p>
