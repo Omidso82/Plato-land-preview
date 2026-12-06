@@ -63,7 +63,7 @@ export default function SitePages({ slug, owner = false }: { slug: PageSlug; own
       const read=async()=>{
         const result=owner
           ? await supabase!.from('site_pages').select('slug,title,content,status,updated_at,published_title,published_content,published_at').eq('slug',slug).maybeSingle()
-          : await supabase!.from('site_pages').select('slug,published_title,published_content,published_at,updated_at').eq('slug',slug).maybeSingle();
+          : await supabase!.from('site_pages').select('slug,published_title,published_content,published_at').eq('slug',slug).maybeSingle();
         if(result.error)throw result.error;
         let versionRows:any[]=[];
         if(owner){const versionsResult=await supabase!.from('site_page_versions').select('id,version_number,title,content,status,published_title,published_content,published_at,created_at').eq('slug',slug).order('version_number',{ascending:false}).limit(20);if(versionsResult.error)throw versionsResult.error;versionRows=versionsResult.data||[]}
@@ -78,7 +78,7 @@ export default function SitePages({ slug, owner = false }: { slug: PageSlug; own
         setIntro(typeof workingContent?.intro === 'string' ? workingContent.intro : fallback.content.intro);
         setSections(Array.isArray(workingContent?.sections) ? workingContent.sections.filter((item: any) => item && typeof item.heading === 'string' && typeof item.body === 'string') : fallback.content.sections);
         setStatus(owner && data.status === 'draft' ? 'draft' : 'published');
-        setUpdatedAt(data.updated_at || data.published_at || '');
+        setUpdatedAt(owner ? (data.updated_at || data.published_at || '') : (data.published_at || ''));
       } else {
         setTitle(fallback.title);
         setIntro(fallback.content.intro);
