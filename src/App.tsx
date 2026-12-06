@@ -22,6 +22,8 @@ import NotificationBell from './NotificationBell';
 import PlayerTournamentHub from './PlayerTournamentHub';
 import { supabase, supabaseConfigured } from './supabase';
 import React, { useEffect, useMemo, useState } from 'react';
+import {useAuthProfile} from './AuthProfileContext';
+import {navigateInternal} from './clientNavigation';
 import * as Lucide from 'lucide-react';
 const FallbackIcon = (props: any) => <span aria-hidden="true" style={{display:'inline-block',width:props.size||18,height:props.size||18,verticalAlign:'middle'}} />;
 const { Crown=FallbackIcon, Trophy=FallbackIcon, Gamepad2=FallbackIcon, Users=FallbackIcon, Calendar=FallbackIcon, CalendarClock=FallbackIcon, ChevronLeft=FallbackIcon, Menu=FallbackIcon, X=FallbackIcon, ShieldCheck=FallbackIcon, Search=FallbackIcon, User=FallbackIcon, Medal=FallbackIcon, HelpCircle=FallbackIcon, CheckCircle2=FallbackIcon, Clock=FallbackIcon, Lock=FallbackIcon, Sparkles=FallbackIcon, ClipboardList=FallbackIcon, Plus=FallbackIcon, Pencil=FallbackIcon, Trash2=FallbackIcon, Eye=FallbackIcon, LogIn=FallbackIcon, LogOut=FallbackIcon, Settings=FallbackIcon, Download=FallbackIcon, ExternalLink=FallbackIcon, Settings2=FallbackIcon, Save=FallbackIcon, Camera=FallbackIcon } = Lucide as any;
@@ -75,17 +77,17 @@ function App({publicAccountEntry=false}:{publicAccountEntry?:boolean}={}){
  const [registrationCount,setRegistrationCount]=useState(0),[profileCount,setProfileCount]=useState(0);
  const [bans,setBans]=useState<any[]>([]);
  const [banId,setBanId]=useState(''),[banReason,setBanReason]=useState(''),[banStart,setBanStart]=useState(iranDateInputValue()),[banEnd,setBanEnd]=useState(''),[banScope,setBanScope]=useState('all'),[banTournament,setBanTournament]=useState('');
- const [profile,setProfile]=useState<Profile>({...blankProfile,loggedIn:false});
+ const {profile,setProfile,authenticated,setAuthenticated,role,setRole,roleLoading,setRoleLoading,sessionResolved,sessionStatus,recovering,setRecovering,authNotice,accountEmail:sessionEmail}=useAuthProfile();
  const [invite,setInvite]=useState(''),[inviteSaving,setInviteSaving]=useState(false),[editing,setEditing]=useState('');
- const [notice,setNotice]=useState(''),[preview,setPreview]=useState(false),[authenticated,setAuthenticated]=useState(false),[role,setRole]=useState<'مالک کل'|'مدیر مسابقات'>('مدیر مسابقات'),[roleLoading,setRoleLoading]=useState(false),[sessionResolved,setSessionResolved]=useState(false),[sessionStatus,setSessionStatus]=useState<'checking'|'signed-in'|'signed-out'|'error'>('checking'),[avatarBusy,setAvatarBusy]=useState(false);
+ const [notice,setNotice]=useState(''),[preview,setPreview]=useState(false),[avatarBusy,setAvatarBusy]=useState(false);
  useEffect(()=>{if(notice!=='اطلاعات پروفایل با موفقیت ذخیره شد.'&&notice!=='تصویر پروفایل با موفقیت به‌روزرسانی شد.')return;const timer=window.setTimeout(()=>setNotice(current=>current===notice?'':current),3000);return()=>window.clearTimeout(timer)},[notice]);
  const [form,setForm]=useState<Tournament>(blankTournament());
  const [regTournament,setRegTournament]=useState(''),[regName,setRegName]=useState(''),[regId,setRegId]=useState(''),[regRules,setRegRules]=useState(false),[regImage,setRegImage]=useState(''),[regImageFile,setRegImageFile]=useState<File|null>(null),[regParticipation,setRegParticipation]=useState<'individual'|'team'>('individual'),[regTeamName,setRegTeamName]=useState(''),[regTeammates,setRegTeammates]=useState<{name:string;platoId:string}[]>([]);
  const [accountName,setAccountName]=useState(profile.name),[accountId,setAccountId]=useState(profile.platoId),[accountEmail,setAccountEmail]=useState(''),[accountPassword,setAccountPassword]=useState(''),[authMode,setAuthMode]=useState<'login'|'register'>('login'),[authBusy,setAuthBusy]=useState(false);
  const [avatar,setAvatar]=useState(profile.avatar);
- useEffect(()=>()=>{if(avatar.startsWith('blob:'))URL.revokeObjectURL(avatar)},[avatar]);
+ useEffect(()=>{setAvatar(profile.avatar);if(profile.loggedIn){setAccountName(profile.name);setAccountId(profile.platoId)}},[profile.name,profile.platoId,profile.avatar,profile.loggedIn]);
+ useEffect(()=>{if(sessionEmail)setAccountEmail(sessionEmail)},[sessionEmail]);
  const [authDebug,setAuthDebug]=useState('');
- const [recovering,setRecovering]=useState(false);
  const [resetRequest,setResetRequest]=useState(false),[showPassword,setShowPassword]=useState(false);
  const authTextLink:React.CSSProperties={background:'transparent',border:0,color:'#d9b65b',padding:'8px 0',fontSize:14,cursor:'pointer',textAlign:'right'};
  const [newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState('');
@@ -134,7 +136,7 @@ function App({publicAccountEntry=false}:{publicAccountEntry?:boolean}={}){
    return ()=>{alive=false};
   },[tab,authenticated,siteUsersRefresh]);
  useEffect(()=>{
-  if(!supabase)return;
+  if(!supabase||!['home','admin'].includes(tab))return;
   let alive=true;
   supabase.from('site_settings').select('value').eq('key','group_invite').maybeSingle().then(({data,error}:any)=>{
    if(!alive)return;
@@ -142,9 +144,9 @@ function App({publicAccountEntry=false}:{publicAccountEntry?:boolean}={}){
    setInvite(typeof data?.value?.url==='string'?data.value.url:'');
   });
   return ()=>{alive=false};
- },[]);
+ },[tab]);
  useEffect(()=>{
-  if(!profile.loggedIn||!supabase){setSiteAnnouncement(null);setAnnouncementVideoUrl('');return}
+  if(!profile.loggedIn||!supabase||!['home','admin'].includes(tab)){setSiteAnnouncement(null);setAnnouncementVideoUrl('');return}
   let alive=true;
   (async()=>{
    const {data,error}=await supabase.from('site_announcements').select('id,title,video_path,enabled,updated_at').eq('id','main').maybeSingle();
@@ -156,79 +158,8 @@ function App({publicAccountEntry=false}:{publicAccountEntry?:boolean}={}){
    setSiteAnnouncement(data);setAnnouncementVideoUrl(signed.signedUrl);setAnnouncementTitle(data.title);setAnnouncementEnabled(data.enabled);
   })();
   return ()=>{alive=false};
- },[profile.loggedIn]);
- useEffect(()=>{if(!supabase||!sessionResolved)return;let alive=true;setTournamentsLoading(true);setTournamentsError('');(async()=>{const {data,error}=await supabase.from('tournaments').select('id,title,game_type,series_name,description,rules,status,registration_open,capacity,prize_details,registration_starts_at,registration_ends_at,starts_at,completed_at,platform_settings,created_at,updated_at').order('created_at',{ascending:false});if(!alive)return;if(error){setTournaments([]);setTournamentsError('دریافت مسابقات از پایگاه داده ناموفق بود: '+error.message);setTournamentsLoaded(true);setTournamentsLoading(false);return;}const shared=(data||[]).map(tournamentFromDb);setTournaments(shared);setTournamentsLoaded(true);setTournamentsLoading(false);})();return()=>{alive=false};},[sessionResolved,profile.loggedIn,authenticated,role,roleLoading]);
- useEffect(()=>{
-  if(!supabase){setSessionStatus('error');setSessionResolved(true);return}
-  let alive=true;
-  let sessionVersion=0;
-  let currentUserId:string|null=null;
-  const applySession=async(user:any,accessToken:string|undefined,version:number)=>{
-   const current=()=>alive&&version===sessionVersion;
-   if(!current())return;
-   if(!user){if(current()){setSessionStatus('signed-out');setProfile({...blankProfile,loggedIn:false});setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(false);setAvatar('');setSessionResolved(true)}return}
-   if(current())setSessionStatus('signed-in');
-   // Fail closed while this session's server-side role is being resolved.
-   if(current()){setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(true);setSessionResolved(false);}
-   try{
-    let {data:prof,error:profErr}=await supabase.from('profiles').select('display_name,plato_id,avatar_url').eq('id',user.id).maybeSingle();
-    if(!current())return;
-    if(profErr) throw profErr;
-    if(!prof && user.user_metadata?.display_name && user.user_metadata?.plato_id){
-     const saved=await supabase.from('profiles').upsert({id:user.id,display_name:user.user_metadata.display_name,plato_id:user.user_metadata.plato_id,avatar_url:null,updated_at:new Date().toISOString()},{onConflict:'id'}).select('display_name,plato_id,avatar_url').single();
-     if(!current())return;
-     if(saved.error) throw saved.error; prof=saved.data;
-    }
-    if(!prof){if(current()){setNotice('ورود انجام شد، اما پروفایل پیدا نشد. لطفاً با مدیر سایت تماس بگیر.');setRoleLoading(false);setSessionResolved(true);}return}
-    const p={name:prof.display_name,platoId:prof.plato_id,avatar:'',loggedIn:true};
-    if(current()){setProfile(p);setAccountName(p.name);setAccountId(p.platoId);setAvatar('');setAccountEmail(user.email||'');setSessionResolved(true);}
-
-    // Profile identity renders as soon as its row is known. Avatar delivery and
-    // privileged role verification continue independently; role access stays fail-closed.
-    if(prof.avatar_url){
-     void getPrivateAvatarUrl(prof.avatar_url,user.id,accessToken).then(resolvedAvatar=>{
-      if(!current()){if(resolvedAvatar.startsWith('blob:'))URL.revokeObjectURL(resolvedAvatar);return}
-      setProfile(old=>old.loggedIn?{...old,avatar:resolvedAvatar}:old);
-      setAvatar(resolvedAvatar);
-     }).catch(()=>{if(current()){setProfile(old=>old.loggedIn?{...old,avatar:''}:old);setAvatar('')}});
-    }
-    void supabase.rpc('current_user_role').then(({data:roleValue,error:roleErr}:any)=>{
-     if(!current())return;
-     if(roleErr){setRole('مدیر مسابقات');setAuthenticated(false);setNotice('پروفایل بارگذاری شد، اما خواندن نقش مدیریت از دیتابیس مجاز نبود: '+roleErr.message+' — سیاست SELECT جدول user_roles را بررسی کن.');}
-     else if(roleValue==='owner'||roleValue==='مالک کل'){setRole('مالک کل');setAuthenticated(true)}
-     else if(roleValue==='tournament_admin'||roleValue==='admin'||roleValue==='مدیر مسابقات'){setRole('مدیر مسابقات');setAuthenticated(true)}
-     else {setRole('مدیر مسابقات');setAuthenticated(false)}
-     setRoleLoading(false);
-    },(err:any)=>{
-     if(!current())return;
-     setRole('مدیر مسابقات');setAuthenticated(false);setRoleLoading(false);
-     setNotice('پروفایل بارگذاری شد، اما خواندن نقش مدیریت ناموفق بود: '+(err?.message||'خطای ناشناخته'));
-    });
-   }catch(err:any){if(current()){setSessionStatus('signed-in');setRoleLoading(false);setAuthenticated(false);setSessionResolved(true);setNotice('خطا در دریافت اطلاعات حساب از Supabase: '+(err?.message||'خطای ناشناخته'));}}
-  };
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
-   if(event==='PASSWORD_RECOVERY'&&session?.user){setRecovering(true);setNotice('');setAuthDebug('')}
-   if(event==='SIGNED_OUT')setRecovering(false);
-   if(event==='TOKEN_REFRESHED')return;
-   if(session?.user){
-    if(currentUserId!==session.user.id){
-     currentUserId=session.user.id;
-     setProfile({...blankProfile,loggedIn:false});setAccountName('');setAccountId('');setAccountEmail('');setAvatar('');
-     setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(true);setSessionResolved(false);
-    }
-    setSessionStatus('signed-in');
-   }else{
-    currentUserId=null;
-    if(event==='SIGNED_OUT'){
-     setSessionStatus('checking');setProfile({...blankProfile,loggedIn:false});setAccountName('');setAccountId('');setAccountEmail('');setAvatar('');
-     setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(false);setSessionResolved(false);
-    }
-   }
-   const version=++sessionVersion;
-   setTimeout(()=>{if(alive&&version===sessionVersion)void applySession(session?.user,session?.access_token,version)},0);
-  });
-  return ()=>{alive=false;subscription.unsubscribe()};
- },[]);
+ },[profile.loggedIn,tab]);
+ useEffect(()=>{if(!supabase||!sessionResolved||!['home','tournaments','admin','admin-users','register'].includes(tab))return;let alive=true;setTournamentsLoading(true);setTournamentsError('');(async()=>{const {data,error}=await supabase.from('tournaments').select('id,title,game_type,series_name,description,rules,status,registration_open,capacity,prize_details,registration_starts_at,registration_ends_at,starts_at,completed_at,platform_settings,created_at,updated_at').order('created_at',{ascending:false});if(!alive)return;if(error){setTournaments([]);setTournamentsError('دریافت مسابقات از پایگاه داده ناموفق بود: '+error.message);setTournamentsLoaded(true);setTournamentsLoading(false);return;}const shared=(data||[]).map(tournamentFromDb);setTournaments(shared);setTournamentsLoaded(true);setTournamentsLoading(false);})();return()=>{alive=false};},[sessionResolved,tab]);
  const active=tournaments.filter(t=>t.published&&t.status==='در حال برگزاری'&&!isSeriesOne(t.series));
  const publishedTournaments=tournaments.filter(t=>t.published&&t.status!=='پیش‌نویس'&&!isSeriesOne(t.series));
  const filtered=publishedTournaments.filter(t=>t.game.toLowerCase().includes(search.toLowerCase())||t.title.toLowerCase().includes(search.toLowerCase()));
@@ -299,7 +230,7 @@ function App({publicAccountEntry=false}:{publicAccountEntry?:boolean}={}){
  const nav=[['home','صفحه اصلی'],['tournaments','مسابقات'],['news','اخبار و اطلاعیه‌ها'],['guide','راهنما']];
  useEffect(()=>{const onPopState=()=>{const value=new URLSearchParams(window.location.search).get('page');const next=value&&['home','tournaments','news','guide','about','profile','login','signup','register','admin','admin-users'].includes(value)?value:publicAccountEntry?'login':'home';setTab(next);setMobileMenu(false);};window.addEventListener('popstate',onPopState);return()=>window.removeEventListener('popstate',onPopState);},[publicAccountEntry]);
  useEffect(()=>{const url=new URL(window.location.href);const current=url.searchParams.get('page')||'home';if(current!==tab){if(tab==='home')url.searchParams.delete('page');else url.searchParams.set('page',tab);window.history.replaceState({page:tab},'',url);}},[tab]);
- function go(next:string){if(next==='home'||next==='tournaments'||next==='news'||next==='guide'||next==='about'){window.location.assign(next==='home'?'/':next==='tournaments'?'/#temporary-competition-entry':'/?page='+next);return;}if((next==='profile'||next==='register')&&sessionStatus==='signed-out'&&!profile.loggedIn){setNotice(next==='register'?'برای ثبت‌نام در مسابقه ابتدا وارد حساب کاربری شو.':'برای مشاهدهٔ پروفایل ابتدا وارد حساب کاربری شو.');next='login';}if(next==='login')setAuthMode('login');if(next==='signup'){setAuthMode('register');next='login';}const url=new URL(window.location.href);if(next==='home')url.searchParams.delete('page');else url.searchParams.set('page',next);window.history.pushState({page:next},'',url);setTab(next);setMobileMenu(false);if(next!=='login')setNotice('');window.scrollTo({top:0,behavior:'smooth'})}
+ function go(next:string){if(next==='home'||next==='tournaments'||next==='news'||next==='guide'||next==='about'){if(next==='home'&&preview){const url=new URL(window.location.href);url.searchParams.set('page','home');window.history.pushState({page:'home'},'',url);setTab('home');setMobileMenu(false);return;}navigateInternal(next==='home'?'/':next==='tournaments'?'/#temporary-competition-entry':'/?page='+next);return;}if((next==='profile'||next==='register')&&sessionStatus==='signed-out'&&!profile.loggedIn){setNotice(next==='register'?'برای ثبت‌نام در مسابقه ابتدا وارد حساب کاربری شو.':'برای مشاهدهٔ پروفایل ابتدا وارد حساب کاربری شو.');next='login';}if(next==='login')setAuthMode('login');if(next==='signup'){setAuthMode('register');next='login';}const url=new URL(window.location.href);if(next==='home')url.searchParams.delete('page');else url.searchParams.set('page',next);window.history.pushState({page:next},'',url);setTab(next);setMobileMenu(false);if(next!=='login')setNotice('');window.scrollTo({top:0,behavior:'smooth'})}
  async function saveTournament(e:React.FormEvent){e.preventDefault();if(!canManage||!supabase){setNotice('فقط مالک کل با اتصال معتبر به پایگاه داده می‌تواند مسابقه را ذخیره کند.');return}if(!form.title.trim()||!form.rules.trim()){setNotice('عنوان مسابقه و قوانین الزامی است.');return}
   if(form.startTime&&!form.date){setNotice('برای وارد کردن ساعت شروع، ابتدا تاریخ شمسی مسابقه را مشخص کن.');return}
   if(form.date&&form.startTime&&!iranJalaliDateTimeToIso(formatIranJalaliDateInput(form.date),form.startTime)){setNotice('تاریخ یا ساعت شروع مسابقه معتبر نیست.');return}
@@ -450,14 +381,14 @@ function App({publicAccountEntry=false}:{publicAccountEntry?:boolean}={}){
    setSiteUsersError('حذف حساب انجام نشد: '+(err?.message||'خطای ناشناخته'));
   }finally{setDeletingSiteUser('')}
  }
- async function loginPlayer(e:React.FormEvent){e.preventDefault();setAuthDebug('درخواست ورود دریافت شد؛ در حال بررسی اتصال…');if(!supabaseConfigured||!supabase){setNotice('اتصال به سامانه برقرار نیست. لطفاً بعداً تلاش کنید.');setAuthDebug('اتصال به سامانه برقرار نیست.');return}if(!accountEmail.trim()||!accountPassword){setNotice('ایمیل و رمز عبور را وارد کن.');return}setAuthBusy(true);try{const {error}=await supabase.auth.signInWithPassword({email:accountEmail.trim(),password:accountPassword});if(error)throw error;setAuthDebug('ورود پذیرفته شد؛ در حال دریافت پروفایل…');setNotice('ورود موفق بود؛ اطلاعات حساب در حال بارگذاری است.');window.location.replace('/')}catch(err:any){const raw=err?.message||'';const msg=/invalid login credentials/i.test(raw)?'اطلاعات ورود صحیح نیست. اگر هنوز در PLATO LAND حساب نساخته‌ای، ابتدا از گزینهٔ «حساب نداری؟ ثبت‌نام کن» ثبت‌نام کن. اگر قبلاً ثبت‌نام کرده‌ای، ایمیل و رمز عبورت را بررسی کن.':/email not confirmed/i.test(raw)?'ایمیل شما هنوز تأیید نشده است. ابتدا ایمیل تأیید ارسال‌شده را باز کن و روی لینک تأیید بزن.':'ورود انجام نشد. لطفاً دوباره تلاش کنید.';setAuthDebug('ورود ناموفق؛ اطلاعات حساب را بررسی کن یا ابتدا ثبت‌نام کن.');setNotice(msg)}finally{setAuthBusy(false)}}
+ async function loginPlayer(e:React.FormEvent){e.preventDefault();setAuthDebug('درخواست ورود دریافت شد؛ در حال بررسی اتصال…');if(!supabaseConfigured||!supabase){setNotice('اتصال به سامانه برقرار نیست. لطفاً بعداً تلاش کنید.');setAuthDebug('اتصال به سامانه برقرار نیست.');return}if(!accountEmail.trim()||!accountPassword){setNotice('ایمیل و رمز عبور را وارد کن.');return}setAuthBusy(true);try{const {error}=await supabase.auth.signInWithPassword({email:accountEmail.trim(),password:accountPassword});if(error)throw error;setAuthDebug('ورود پذیرفته شد؛ در حال دریافت پروفایل…');setNotice('ورود موفق بود؛ اطلاعات حساب در حال بارگذاری است.');navigateInternal('/')}catch(err:any){const raw=err?.message||'';const msg=/invalid login credentials/i.test(raw)?'اطلاعات ورود صحیح نیست. اگر هنوز در PLATO LAND حساب نساخته‌ای، ابتدا از گزینهٔ «حساب نداری؟ ثبت‌نام کن» ثبت‌نام کن. اگر قبلاً ثبت‌نام کرده‌ای، ایمیل و رمز عبورت را بررسی کن.':/email not confirmed/i.test(raw)?'ایمیل شما هنوز تأیید نشده است. ابتدا ایمیل تأیید ارسال‌شده را باز کن و روی لینک تأیید بزن.':'ورود انجام نشد. لطفاً دوباره تلاش کنید.';setAuthDebug('ورود ناموفق؛ اطلاعات حساب را بررسی کن یا ابتدا ثبت‌نام کن.');setNotice(msg)}finally{setAuthBusy(false)}}
  async function requestPasswordReset(){if(!supabase||authBusy)return;const email=accountEmail.trim();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){setNotice('ابتدا ایمیل معتبر خود را وارد کن.');return}setAuthBusy(true);setAuthDebug('');try{const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:(window.location.origin==='https://platoland.xyz'?'https://platoland.xyz/account/':'https://platoland.org/account/')});if(error)throw error;setNotice('اگر حسابی با این ایمیل وجود داشته باشد، لینک بازیابی ارسال می‌شود. پوشه اسپم را هم بررسی کن.')}catch{setNotice('درخواست بازیابی انجام نشد. کمی بعد دوباره تلاش کن.')}finally{setAuthBusy(false)}}
  async function completePasswordReset(e:React.FormEvent){e.preventDefault();if(!supabase||authBusy||!recovering)return;if(newPassword.length<8||newPassword!==confirmPassword){setNotice('رمز جدید باید حداقل ۸ کاراکتر باشد و با تکرار آن یکسان باشد.');return}setAuthBusy(true);try{const {data:{user},error:sessionError}=await supabase.auth.getUser();if(sessionError||!user)throw new Error('invalid session');const {error}=await supabase.auth.updateUser({password:newPassword});if(error)throw error;setNewPassword('');setConfirmPassword('');setAccountPassword('');setRecovering(false);setNotice('رمز عبور با موفقیت تغییر کرد.')}catch{setNotice('تغییر رمز انجام نشد. اعتبار لینک بازیابی را بررسی کن و دوباره تلاش کن.')}finally{setAuthBusy(false)}}
  async function resendConfirmation(){if(!supabase||authBusy)return;const email=accountEmail.trim();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){setNotice('ابتدا ایمیل معتبر خود را وارد کن.');return}setAuthBusy(true);setAuthDebug('');try{const {error}=await supabase.auth.resend({type:'signup',email});if(error)throw error;setNotice('اگر حساب در انتظار تأیید باشد، ایمیل تأیید ارسال می‌شود. پوشه اسپم را هم بررسی کن.')}catch{setNotice('ارسال مجدد انجام نشد. کمی بعد دوباره تلاش کن.')}finally{setAuthBusy(false)}}
  async function registerPlayer(e:React.FormEvent){e.preventDefault();if(!supabaseConfigured||!supabase){setNotice('اتصال به سامانه برقرار نیست. لطفاً بعداً تلاش کنید.');return}if(!accountName.trim()||!accountId.trim()||!accountEmail.trim()||accountPassword.length<8){setNotice('نام، Plato ID، ایمیل و رمز حداقل ۸ کاراکتری لازم است.');return}if(!isValidPlatoId(accountId)){setNotice('Plato ID باید فقط با حروف انگلیسی، عدد، خط تیره یا زیرخط وارد شود.');return}setAuthBusy(true);try{const {data,error}=await supabase.auth.signUp({email:accountEmail.trim(),password:accountPassword,options:{emailRedirectTo:window.location.origin==='https://platoland.xyz'?'https://platoland.xyz/account/':'https://platoland.org/',data:{display_name:accountName.trim(),plato_id:accountId.trim()}}});if(error){if(error.code==='user_already_exists'||error.code==='email_exists'){setAuthMode('login');setNotice('اگر این ایمیل قبلاً ثبت شده، وارد حساب شوید یا از گزینه «رمز عبور را فراموش کرده‌ام» استفاده کنید. در غیر این صورت، صندوق ایمیل و پوشه اسپم را برای پیام تأیید بررسی کنید.');return}throw error}if(data.session?.user){const {error:profileError}=await supabase.from('profiles').upsert({id:data.session.user.id,display_name:accountName.trim(),plato_id:accountId.trim(),avatar_url:null,updated_at:new Date().toISOString()},{onConflict:'id'});if(profileError)throw profileError;setNotice('حساب ساخته شد. در حال ورود به PLATO LAND هستی.')}else{setAuthMode('login');setNotice('اگر این ایمیل قبلاً ثبت شده، وارد حساب شوید یا از گزینه «رمز عبور را فراموش کرده‌ام» استفاده کنید. در غیر این صورت، صندوق ایمیل و پوشه اسپم را برای پیام تأیید بررسی کنید.')}}catch(err:any){setNotice('ثبت‌نام انجام نشد. اطلاعات را بررسی کنید و دوباره تلاش کنید.')}finally{setAuthBusy(false)}}
  if(recovering)return <div className="app-shell login-only-shell"><main className="login-screen"><PublicSiteHeader current="account"/><section className="panel form-panel login-card"><h1>تعیین رمز عبور جدید</h1><form onSubmit={completePasswordReset}><label>رمز جدید<input type="password" autoComplete="new-password" minLength={8} required value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label><label>تکرار رمز جدید<input type="password" autoComplete="new-password" minLength={8} required value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)}/></label><button className="gold-button full-button" disabled={authBusy||!sessionResolved} type="submit">ذخیره رمز جدید</button></form>{notice&&<div role="status">{notice}</div>}<a href="/account/">بازگشت به حساب کاربری</a></section><PublicSiteFooter/></main></div>;
  const accountTab=tab==='login'||tab==='signup'||tab==='profile';
- if(accountTab&&!profile.loggedIn&&sessionStatus!=='signed-out')return <div className="app-shell login-only-shell"><main className="login-screen"><PublicSiteHeader current="account"/><section className="panel form-panel login-card"><div className="auth-lock"><Crown size={30}/></div><h1>{sessionStatus==='error'?'اتصال به سامانه برقرار نیست.':sessionStatus==='checking'?'در حال بررسی نشست حساب':'در حال دریافت اطلاعات حساب'}</h1><p role={sessionStatus==='error'?'alert':'status'}>{notice|| (sessionStatus==='error'?'برای ورود، کمی بعد دوباره تلاش کن.':'اطلاعات حساب پس از تأیید نشست نمایش داده می‌شود.')}</p></section><PublicSiteFooter/></main></div>;
+ if(accountTab&&!profile.loggedIn&&sessionStatus!=='signed-out')return <div className="app-shell login-only-shell"><main className="login-screen"><PublicSiteHeader current="account"/><section className="panel form-panel login-card"><div className="auth-lock"><Crown size={30}/></div><h1>{sessionStatus==='error'?'اتصال به سامانه برقرار نیست.':sessionStatus==='checking'?'در حال بررسی نشست حساب':'در حال دریافت اطلاعات حساب'}</h1><p role={sessionStatus==='error'?'alert':'status'}>{notice||authNotice|| (sessionStatus==='error'?'برای ورود، کمی بعد دوباره تلاش کن.':'اطلاعات حساب پس از تأیید نشست نمایش داده می‌شود.')}</p></section><PublicSiteFooter/></main></div>;
  if(!profile.loggedIn&&sessionStatus==='signed-out'&&(tab==='login'||tab==='signup'||tab==='profile')) return <div className="app-shell login-only-shell"><main className="login-screen">{publicAccountEntry ? <PublicSiteHeader current="account"/> : <div className="login-brand"><span className="brand-mark"><Crown size={38}/></span><strong>PLATO <em>LAND</em></strong><small>بازی، رقابت، قهرمانی</small></div>}<section className={`panel form-panel login-card auth-mode-${authMode}`}><div className="auth-lock"><Crown size={30}/></div><h1>{resetRequest?'بازیابی رمز عبور':authMode==='login'?'خوش آمدید':'ساخت حساب کاربری'}</h1><p>{resetRequest?'ایمیل حساب خود را وارد کنید تا لینک بازیابی ارسال شود.':authMode==='login'?'وارد حساب کاربری خود شوید.':'اطلاعات حساب جدید خود را وارد کنید.'}</p><form onSubmit={resetRequest?e=>{e.preventDefault();void requestPasswordReset()}:authMode==='login'?loginPlayer:registerPlayer}>{!resetRequest&&authMode==='register'&&<><label>نام نمایشی<input value={accountName} onChange={e=>setAccountName(e.target.value)} required maxLength={60} placeholder="نام بازیکن"/></label><label>Plato ID<input value={accountId} onChange={e=>setAccountId(e.target.value)} required maxLength={80} placeholder="Plato ID"/></label></>}<label>ایمیل<input type="email" value={accountEmail} onChange={e=>setAccountEmail(e.target.value)} required autoComplete="email" placeholder="name@example.com"/></label>{!resetRequest&&<><label>رمز عبور<div style={{position:"relative"}}><input style={{paddingLeft:48}} type={showPassword?"text":"password"} value={accountPassword} onChange={e=>setAccountPassword(e.target.value)} required minLength={8} autoComplete={authMode==='login'?'current-password':'new-password'} placeholder={authMode==="login"?"رمز عبور خود را وارد کنید":"حداقل ۸ کاراکتر"}/><button type="button" aria-label={showPassword?"پنهان کردن رمز":"نمایش رمز"} onClick={()=>setShowPassword(v=>!v)} style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",background:"transparent",border:0,color:"#d9b65b",padding:6}}><Eye size={20}/></button></div></label>{authMode==="login"&&<button type="button" style={authTextLink} onClick={()=>{setResetRequest(true);setNotice("");setAuthDebug("")}}>رمز عبور را فراموش کرده‌اید؟</button>}</>}<button className="gold-button full-button" type="submit" disabled={authBusy}>{authBusy?'لطفاً صبر کنید…':resetRequest?'ارسال لینک بازیابی':authMode==='login'?<><LogIn size={17}/> ورود به حساب کاربری</>:<>ثبت‌نام و ساخت حساب</>}</button></form>{notice&&(notice==='با موفقیت از حساب کاربری خارج شدی.'?<div role="status" style={{padding:14,border:"1px solid #43845a",borderRadius:12,color:"#a7e4b7",background:"rgba(45,130,75,.12)"}}>{notice}</div>:/^(اگر این ایمیل|اگر حساب|حساب ساخته شد|ورود موفق|رمز عبور با موفقیت)/.test(notice)?<div role="status" style={{padding:14,border:'1px solid #8e793d',borderRadius:12,color:'#f0d58b',background:'rgba(180,150,60,.08)'}}>{notice}</div>:<div className="auth-inline-error" role="alert">{notice}</div>)}{!resetRequest&&authMode==='login'&&notice.startsWith('ایمیل شما هنوز تأیید نشده')&&<button type="button" style={authTextLink} disabled={authBusy} onClick={()=>void resendConfirmation()}>ارسال مجدد ایمیل تأیید</button>}{resetRequest?<button type="button" style={authTextLink} onClick={()=>{setResetRequest(false);setNotice('')}}>بازگشت به ورود</button>:<div style={{borderTop:'1px solid #393123',paddingTop:18,textAlign:'center',marginTop:8}}><span>{authMode==='login'?'هنوز حساب کاربری ندارید؟ ':'قبلاً حساب ساخته‌اید؟ '}</span><button type="button" style={authTextLink} onClick={()=>{setAuthMode(authMode==='login'?'register':'login');setNotice('');setAuthDebug('');setShowPassword(false)}}>{authMode==='login'?'ثبت‌نام کنید':'وارد شوید'}</button></div>}<p className="form-footnote"><ShieldCheck size={14}/> ورود امن به PLATO LAND</p></section></main></div>;
  const shownTab=publicAccountEntry&&profile.loggedIn&&(tab==='login'||tab==='signup')?'profile':preview&&tab==='admin'?'home':tab;
  return <div className="app-shell">
