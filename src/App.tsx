@@ -206,7 +206,7 @@ function App({publicAccountEntry=false,initialPage,initialAdminSection}:{publicA
  const archiveForSelected=publishedTournaments.filter(t=>matchesSelectedGame(t)&&(t.status==='پایان‌یافته'||t.status==='لغو شده')&&(archiveYear==='all'||formatIranJalaliDateInput(t.date).startsWith(archiveYear))&&(t.game.toLowerCase().includes(search.toLowerCase())||t.title.toLowerCase().includes(search.toLowerCase())));
  const selected=tournaments.find(t=>t.id===regTournament);
  const canManage=authenticated&&!roleLoading&&role==='مالک کل';
-  useEffect(()=>{if(canManage&&adminSection==='requests')setAdminSection('overview');else if(authenticated&&!roleLoading&&role==='مدیر مسابقات')setAdminSection('requests')},[canManage,authenticated,role,roleLoading,adminSection]);
+  useEffect(()=>{if(canManage)setAdminSection(current=>current==='temporary'?'temporary':'overview');else if(authenticated&&!roleLoading&&role==='مدیر مسابقات')setAdminSection('requests')},[canManage,authenticated,role,roleLoading]);
  useEffect(()=>{
   if(!canManage||!supabase){setRegistrationCount(0);setProfileCount(0);return;}
   let alive=true;
