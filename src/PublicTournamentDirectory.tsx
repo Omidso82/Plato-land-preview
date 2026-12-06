@@ -92,7 +92,7 @@ export function TournamentDirectoryEntry({ entries, activePending, activeContent
 
   const lists: Record<DirectoryView, readonly PublicTournamentEntry[]> = { active, upcoming, archive };
   const empty: Record<DirectoryView, string> = {
-    active: activePending ? 'در حال دریافت وضعیت مسابقات…' : 'فعلاً مسابقهٔ فعالی در این فهرست نمایش داده نمی‌شود.',
+    active: 'فعلاً مسابقهٔ فعالی در این فهرست نمایش داده نمی‌شود.',
     upcoming: 'فعلاً مسابقه‌ای برای این بخش اعلام نشده است.',
     archive: 'فعلاً مسابقه‌ای در آرشیو نمایش داده نمی‌شود.',
   };
@@ -121,7 +121,9 @@ export function TournamentDirectoryEntry({ entries, activePending, activeContent
       hidden={view !== key}
       tabIndex={0}
     >
-      {lists[key].length > 0 ? <TournamentCards entries={lists[key]} /> : <p>{empty[key]}</p>}
+      {lists[key].length > 0 ? <TournamentCards entries={lists[key]} /> : key === 'active' && activePending
+        ? <div aria-hidden="true" style={{minHeight:48}} />
+        : <p>{empty[key]}</p>}
       {key === 'active' && view === 'active' && activeContent}
     </section>)}
   </section>;

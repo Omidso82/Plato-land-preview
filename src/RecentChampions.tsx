@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import { formatIranDate } from './iranDate';
 import { Crown, Medal } from 'lucide-react';
+import {peekPublicRead,requestPublicRead} from './publicReadCache';
 
 type Champion = {
   tournament_id: string;
@@ -15,27 +16,36 @@ type Champion = {
   public_avatar_path: string | null;
 };
 
+const publicKey='public:recent-champions';
 export default function RecentChampions() {
-  const [items, setItems] = useState<Champion[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cached=peekPublicRead<Champion[]>(publicKey);
+  const [items, setItems] = useState<Champion[]>(cached?.value||[]);
+  const [loading, setLoading] = useState(!cached);
+  const [error,setError]=useState('');
+  const [retry,setRetry]=useState(0);
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
     let alive = true;
-    supabase.from('recent_tournament_champions')
-      .select('tournament_id,tournament_title,game_type,series_name,prize_text,completed_at,display_name,plato_id,public_avatar_path')
-      .order('completed_at', { ascending: false })
-      .limit(3)
-      .then(({ data, error }) => {
+    requestPublicRead(publicKey,20_000,async()=>{
+      const {data,error}=await supabase!.from('recent_tournament_champions')
+       .select('tournament_id,tournament_title,game_type,series_name,prize_text,completed_at,display_name,plato_id,public_avatar_path')
+       .order('completed_at', { ascending: false }).limit(3);
+      if(error)throw error;
+      return (data||[]) as Champion[];
+    }).then(data => {
         if (!alive) return;
-        if (!error) setItems((data || []) as Champion[]);
+        setItems(data);
+        setError('');
         setLoading(false);
-      });
+      }).catch(()=>{if(alive){setError('به‌روزرسانی قهرمانان ناموفق بود.');setLoading(false)}});
     return () => { alive = false; };
-  }, []);
-  if (loading || items.length === 0) return null;
+  }, [retry]);
+  if(loading&&!items.length)return <section className="recent-champions-section" aria-busy="true" style={{minHeight:220}}/>;
+  if(error&&!items.length)return <section className="recent-champions-section" role="alert" style={{minHeight:80}}>{error} <button type="button" className="outline-button" onClick={()=>setRetry(value=>value+1)}>تلاش دوباره</button></section>;
+  if (items.length === 0) return null;
   return <section className="recent-champions-section">
     <div className="section-heading"><div><span className="section-kicker">افتخارآفرینان</span><h2>قهرمانان اخیر</h2><p>قهرمان سه مسابقهٔ اخیر PLATO LAND</p></div><Medal size={25}/></div>
-    <div className="recent-champions-grid">{items.map(item => <article className="panel recent-champion-card" key={item.tournament_id}>
+    {error&&<p role="alert">{error} <button type="button" className="outline-button" onClick={()=>setRetry(value=>value+1)}>تلاش دوباره</button></p>}<div className="recent-champions-grid">{items.map(item => <article className="panel recent-champion-card" key={item.tournament_id}>
       <div className="champion-avatar">{item.public_avatar_path&&supabase?<img src={supabase.storage.from('public-profile-avatars').getPublicUrl(item.public_avatar_path).data.publicUrl} alt={item.display_name} loading="lazy"/>:<Crown size={25}/>}</div>
       <div className="champion-player"><h3>{item.display_name}</h3><span>Plato ID: {item.plato_id}</span></div>
       <div className="champion-tournament"><strong>{item.tournament_title}</strong><span>{item.game_type}{item.series_name ? ' · ' + item.series_name : ''}</span></div>

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { resolveSeries4Matches } from './series4Knockout';
 import { supabase } from './supabase';
 import PublicTournamentArchive, { podiumFromMatches, type ArchiveMatch } from './PublicTournamentArchive';
+import {trackDataRead} from './publicReadCache';
 
 type GroupMatch = {
   match_id: string;
@@ -51,7 +52,7 @@ export default function Series4PublicArchive() {
     async function load() {
       const seq = ++request;
       try {
-        const response = await supabase?.rpc('plato_temp_public_series4_archive');
+        const response = await trackDataRead(()=>supabase?.rpc('plato_temp_public_series4_archive'));
         if (!active || seq !== request) return;
         if (!response || response.error) throw new Error('Archive unavailable');
         setArchive(response.data as Archive | null);

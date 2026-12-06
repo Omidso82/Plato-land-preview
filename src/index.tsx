@@ -18,6 +18,7 @@ import './styles.css';
 import './Series2Registration.css';
 import {AuthProfileProvider} from './AuthProfileContext';
 import {navigateInternal} from './clientNavigation';
+import PublicRequestStatus from './PublicRequestStatus';
 
 const root=createRoot(document.getElementById('root')!);
 const path=window.location.pathname.replace(/\/+$/,'')||'/';
@@ -65,7 +66,7 @@ function RoutedPage(){
  if(path==='/'||path==='/index.html'||retiredPaths.has(path)||retiredResultsQuery){if(retiredPaths.has(path)||retiredResultsQuery)window.history.replaceState(null,'','/');return <React.StrictMode><Series3Home/></React.StrictMode>}
  return null;
 }
-root.render(<AuthProfileProvider><RoutedPage/></AuthProfileProvider>);
+root.render(<AuthProfileProvider><RoutedPage/><PublicRequestStatus/></AuthProfileProvider>);
 import './typography-overrides.css';
 
  // Public page views only; never transmit query strings, account IDs or IP addresses.

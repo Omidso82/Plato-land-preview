@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import PublicTournamentArchive, { type ArchiveMatch } from './PublicTournamentArchive';
 import { supabase } from './supabase';
+import {trackDataRead} from './publicReadCache';
 
 // Series 1 Offline Staging v0.38, owner-confirmed ranking and official prize rows.
 const podium = [
@@ -16,7 +17,7 @@ export default function Series1PublicArchive() {
     let active = true;
     async function load() {
       try {
-        const response = await supabase?.rpc('plato_temp_public_series1_archive');
+        const response = await trackDataRead(()=>supabase?.rpc('plato_temp_public_series1_archive'));
         if (!response || response.error || !Array.isArray(response.data)) throw new Error('Archive unavailable');
         if (active) setMatches(response.data as ArchiveMatch[]);
       } catch {
