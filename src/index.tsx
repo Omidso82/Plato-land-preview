@@ -16,54 +16,56 @@ import NewsCenter from './NewsCenter';
 import SitePages from './SitePages';
 import './styles.css';
 import './Series2Registration.css';
+import {AuthProfileProvider} from './AuthProfileContext';
+import {navigateInternal} from './clientNavigation';
 
 const root=createRoot(document.getElementById('root')!);
-const path=window.location.pathname.replace(/\/+$/,'') || '/';
-const page=new URLSearchParams(window.location.search).get('page');
-
-const retiredPaths = new Set([
+const path=window.location.pathname.replace(/\/+$/,'')||'/';
+const retiredPaths=new Set([
   '/series2-results-manager',
   '/prediction-admin',
   '/series2-registration',
   '/semifinal-prediction'
 ]);
-const retiredResultsQuery = (path==='/' || path==='/index.html') && page==='series2-results-manager';
-
-if((path==='/' || path==='/index.html') && page==='black-friday') { root.render(<><BlackFridayRegistration/><PublicSiteFooter/></>); } else if(path==='/series2-archive' || ((path==='/' || path==='/index.html') && page==='series2-archive')) {
-  root.render(<React.StrictMode><Series2Archive/><PublicSiteFooter/></React.StrictMode>);
-} else if(path==='/series1-archive') {
-  root.render(<React.StrictMode><Series1PublicArchive/><PublicSiteFooter/></React.StrictMode>);
-} else if(path==='/series4-archive') {
-  root.render(<React.StrictMode><Series4PublicArchive/><PublicSiteFooter/></React.StrictMode>);
-} else if(path==='/predictions') {
-  root.render(<React.StrictMode><PublicPredictions/><PublicSiteFooter/></React.StrictMode>);
-} else if(/^\/series[1-9][0-9]*-predictions$/.test(path)) {
-  const seriesNumber=Number(path.match(/^\/series([1-9][0-9]*)-predictions$/)?.[1]||3);
-  root.render(<React.StrictMode><PublicPredictions series={seriesNumber}/><PublicSiteFooter/></React.StrictMode>);
-} else if(path==='/series3') {
-  root.render(<React.StrictMode><Series3Gallery/><PublicSiteFooter/></React.StrictMode>);
-} else if(path==='/series3-registration') {
-  root.render(<React.StrictMode><Series3Registration/><PublicSiteFooter/></React.StrictMode>);
-} else if(path==='/series4-registration') {
-  root.render(<React.StrictMode><Series3Registration series={4}/><PublicSiteFooter/></React.StrictMode>);
-} else if(path==='/series2-slides-manager') {
-  root.render(<React.StrictMode><Series2SlidesManager/></React.StrictMode>);
-} else if((path==='/' || path==='/index.html') && (page==='news' || page==='guide' || page==='about')) {
-  root.render(<React.StrictMode><main className="public-site-content" dir="rtl">
-    <PublicSiteHeader current={page}/>
-    {page==='news' ? <NewsCenter/> : <SitePages slug={page}/>}
-    <PublicSiteFooter/>
-  </main></React.StrictMode>);
-} else if(path==='/account' && (page==='home'||page==='tournaments'||page==='news'||page==='guide'||page==='about')) {
-  window.location.replace(page==='home'?'/':page==='tournaments'?'/#temporary-competition-entry':'/?page='+page);
-} else if(path==='/account') {
-  root.render(<React.StrictMode><App publicAccountEntry/></React.StrictMode>);
-} else if(path==='/' || path==='/index.html' || retiredPaths.has(path) || retiredResultsQuery) {
-  if(retiredPaths.has(path) || retiredResultsQuery) window.history.replaceState(null,'','/');
-  root.render(<React.StrictMode><Series3Home/></React.StrictMode>);
-} else {
-  window.location.replace('/');
+function currentPath(){return window.location.pathname.replace(/\/+$/,'')||'/'}
+function RoutedPage(){
+ const [,setRoute]=React.useState(0);
+ React.useEffect(()=>{
+  const update=()=>setRoute(value=>value+1);
+  const click=(event:MouseEvent)=>{
+   if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+   const anchor=(event.target as Element|null)?.closest('a[href]') as HTMLAnchorElement|null;
+   if(!anchor||anchor.target||anchor.hasAttribute('download'))return;
+   const target=new URL(anchor.href,window.location.href);
+   if(target.origin!==window.location.origin||!['/','/account','/account/'].includes(target.pathname))return;
+   event.preventDefault();navigateInternal(target.pathname+target.search+target.hash);
+  };
+  window.addEventListener('popstate',update);document.addEventListener('click',click);
+  return()=>{window.removeEventListener('popstate',update);document.removeEventListener('click',click)};
+ },[]);
+ const path=currentPath();
+ const page=new URLSearchParams(window.location.search).get('page');
+ const retiredResultsQuery=(path==='/'||path==='/index.html')&&page==='series2-results-manager';
+ const redirectAccountPage=path==='/account'&&!!page&&['home','tournaments','news','guide','about'].includes(page);
+ const unsupported=!(path==='/account'||path==='/'||path==='/index.html'||path==='/series2-archive'||path==='/series1-archive'||path==='/series4-archive'||path==='/predictions'||/^\/series[1-9][0-9]*-predictions$/.test(path)||path==='/series3'||path==='/series3-registration'||path==='/series4-registration'||path==='/series2-slides-manager'||retiredPaths.has(path)||retiredResultsQuery);
+ React.useEffect(()=>{if(redirectAccountPage)navigateInternal(page==='home'?'/':page==='tournaments'?'/#temporary-competition-entry':'/?page='+page,true);else if(unsupported)window.location.replace('/')},[redirectAccountPage,unsupported,page]);
+ if((path==='/'||path==='/index.html')&&page==='black-friday')return <><BlackFridayRegistration/><PublicSiteFooter/></>;
+ if(path==='/series2-archive'||((path==='/'||path==='/index.html')&&page==='series2-archive'))return <React.StrictMode><Series2Archive/><PublicSiteFooter/></React.StrictMode>;
+ if(path==='/series1-archive')return <React.StrictMode><Series1PublicArchive/><PublicSiteFooter/></React.StrictMode>;
+ if(path==='/series4-archive')return <React.StrictMode><Series4PublicArchive/><PublicSiteFooter/></React.StrictMode>;
+ if(path==='/predictions')return <React.StrictMode><PublicPredictions/><PublicSiteFooter/></React.StrictMode>;
+ if(/^\/series[1-9][0-9]*-predictions$/.test(path)){const seriesNumber=Number(path.match(/^\/series([1-9][0-9]*)-predictions$/)?.[1]||3);return <React.StrictMode><PublicPredictions series={seriesNumber}/><PublicSiteFooter/></React.StrictMode>}
+ if(path==='/series3')return <React.StrictMode><Series3Gallery/><PublicSiteFooter/></React.StrictMode>;
+ if(path==='/series3-registration')return <React.StrictMode><Series3Registration/><PublicSiteFooter/></React.StrictMode>;
+ if(path==='/series4-registration')return <React.StrictMode><Series3Registration series={4}/><PublicSiteFooter/></React.StrictMode>;
+ if(path==='/series2-slides-manager')return <React.StrictMode><Series2SlidesManager/></React.StrictMode>;
+ if((path==='/'||path==='/index.html')&&(page==='news'||page==='guide'||page==='about'))return <React.StrictMode><main className="public-site-content" dir="rtl"><PublicSiteHeader current={page}/>{page==='news'?<NewsCenter/>:<SitePages slug={page}/>}<PublicSiteFooter/></main></React.StrictMode>;
+ if(redirectAccountPage)return null;
+ if(path==='/account')return <React.StrictMode><App publicAccountEntry/></React.StrictMode>;
+ if(path==='/'||path==='/index.html'||retiredPaths.has(path)||retiredResultsQuery){if(retiredPaths.has(path)||retiredResultsQuery)window.history.replaceState(null,'','/');return <React.StrictMode><Series3Home/></React.StrictMode>}
+ return null;
 }
+root.render(<AuthProfileProvider><RoutedPage/></AuthProfileProvider>);
 import './typography-overrides.css';
 
  // Public page views only; never transmit query strings, account IDs or IP addresses.
