@@ -36,7 +36,7 @@ const BUCKET = 'series2-slides';
 const SHOW_SLIDE_EDITOR = false;
 type SlideFile = { name: string; url: string; updated_at?: string };
 
-export default function Series2SlidesManager() {
+export default function Series2SlidesManager({embedded=false}:{embedded?:boolean}={}) {
   const [email,setEmail] = useState('');
   const [password,setPassword] = useState('');
   const [signedIn,setSignedIn] = useState(false);
@@ -222,7 +222,10 @@ export default function Series2SlidesManager() {
 
   async function signOut() { await supabase?.auth.signOut(); setSignedIn(false); setOwner(false); setOperators([]); setFiles([]); setMessage(''); }
 
-  if (checking) return <main dir="rtl" className="temporary-admin-standard" style={shell}><section style={panel}>در حال بررسی دسترسی مالک…</section></main>;
+  if (checking) return embedded
+    ? <section dir="rtl" className="panel form-panel auth-gate">در حال بررسی دسترسی مالک…</section>
+    : <main dir="rtl" className="temporary-admin-standard" style={shell}><section style={panel}>در حال بررسی دسترسی مالک…</section></main>;
+  if (embedded && !signedIn) return <section dir="rtl" className="panel form-panel auth-gate"><h2>نشست مالک تأیید نشد</h2><p>برای استفاده از امکانات مسابقات موقت، ابتدا از پنل اصلی مالک وارد شوید.</p></section>;
   if (!signedIn) return <main dir="rtl" className="temporary-admin-standard" style={shell}><section style={panel}>    <h1 style={heading}>ورود به پنل مدیریت موقت PLATO LAND</h1>
     <p style={muted}>مالک با حساب فعلی وارد می‌شود؛ اپراتور جدید می‌تواند از همین صفحه درخواست دسترسی ثبت کند.</p>
     <form onSubmit={login} style={{display:'grid',gap:12}}>
@@ -231,12 +234,14 @@ export default function Series2SlidesManager() {
       <button style={primary} disabled={busy}>{busy?'لطفاً صبر کن…':signup?'ساخت حساب اپراتور':'ورود امن'}</button>
     </form><button type="button" style={secondary} onClick={()=>{setSignup(!signup);setMessage('')}}>{signup?'بازگشت به ورود':'ثبت‌نام اپراتور جدید'}</button>{message&&<p role="alert" style={muted}>{message}</p>}
   </section></main>;
-  if (!owner) return <PlatoIdScannerApp embedded />;
+  if (!owner) return embedded
+    ? <section dir="rtl" className="panel form-panel auth-gate"><h2>دسترسی مالک تأیید نشد</h2><p>این بخش فقط برای حساب مالک سایت در دسترس است.</p></section>
+    : <PlatoIdScannerApp embedded />;
 
-  return <main dir="rtl" className="temporary-admin-standard" style={shell}><section style={panel}>
+  return <div dir="rtl" className="temporary-admin-standard" style={embedded?{...shell,minHeight:'auto',background:'transparent',padding:0}:shell}><section style={embedded?{...panel,maxWidth:'none',margin:'0 auto'}:panel}>
     <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}>
       <div><h1 style={heading}>پنل مدیریت موقت PLATO LAND</h1><p style={muted}>بخش موردنظر را انتخاب کن تا ابزارهای هر سری جداگانه نمایش داده شوند.</p></div>
-      <button style={secondary} onClick={signOut}>خروج از پنل</button>
+      {!embedded&&<button style={secondary} onClick={signOut}>خروج از پنل</button>}
     </div>
     {managerPage==='home'&&<div style={{display:'grid',gap:24,marginTop:24}}>
       {adminGroups.map(group=><section key={group.title} aria-label={group.title}>
@@ -369,7 +374,7 @@ export default function Series2SlidesManager() {
     </>}
       </div>
     </div>}
-  </section></main>;
+  </section></div>;
 }
 
 type Series3SectionBoundaryProps = { title: string; children: React.ReactNode };
@@ -411,7 +416,7 @@ const secondary:React.CSSProperties={background:'#252525',border:'1px solid #555
 type AdminPage = 'groupInvite'|'upcomingAnnouncements'|'futureSeries'|'avatarAudit'|'siteVisits'|'suspensions'|'blackFriday'|'series3'|'series4'|'predictions'|'series2'|'players'|'activeIds';
 const adminGroups: {title:string;items:{page:AdminPage;title:string;description:string}[]}[] = [
  {title:'مسابقات و رویدادها',items:[
- {page:'series4',title:'سری چهارم تخته‌نرد',description:'ثبت‌نام، تصاویر، قرعه‌کشی و نتایج'},
+ {page:'series4',title:'سری چهارم تخته‌نرد',description:'ثبت‌نام و فهرست بازیکنان، رتبه‌بندی، سیدبندی، گروه‌بندی، نتایج و گزارش تلگرام'},
  {page:'series3',title:'سری سوم تخته‌نرد',description:'مدیریت مسابقات، رسانه و گزارش‌ها'},
  {page:'series2',title:'سری دوم و ابزارهای دیگر',description:'نتایج، پوستر، اپراتورها و اسکنر'},
  {page:'blackFriday',title:'تورنمنت بلک فرایدی',description:'مدیریت رویداد'},

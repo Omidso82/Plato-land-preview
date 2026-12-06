@@ -3,7 +3,6 @@ import {createRoot} from 'react-dom/client';
 import App from './App';
 import {supabase} from './supabase';
 import BlackFridayRegistration from './BlackFridayRegistration';
-import Series2SlidesManager from './Series2SlidesManager';
 import Series3Gallery from './Series3Gallery';
 import Series3Registration from './Series3Registration';
 import Series3Home from './Series3Home';
@@ -16,11 +15,12 @@ import NewsCenter from './NewsCenter';
 import SitePages from './SitePages';
 import './styles.css';
 import './Series2Registration.css';
-import {AuthProfileProvider} from './AuthProfileContext';
+import {AuthProfileProvider,useAuthProfile} from './AuthProfileContext';
 import {navigateInternal} from './clientNavigation';
 import PublicRequestStatus from './PublicRequestStatus';
 
 const root=createRoot(document.getElementById('root')!);
+const Series2SlidesManager=React.lazy(()=>import('./Series2SlidesManager'));
 const path=window.location.pathname.replace(/\/+$/,'')||'/';
 const retiredPaths=new Set([
   '/series2-results-manager',
@@ -29,6 +29,14 @@ const retiredPaths=new Set([
   '/semifinal-prediction'
 ]);
 function currentPath(){return window.location.pathname.replace(/\/+$/,'')||'/'}
+function TemporaryAdminEntry(){
+ const {authenticated,role,roleLoading}=useAuthProfile();
+ const owner=authenticated&&!roleLoading&&role==='مالک کل';
+ React.useEffect(()=>{if(owner)window.history.replaceState(null,'','/?page=admin&section=temporary')},[owner]);
+ if(roleLoading)return <main dir="rtl" className="temporary-admin-standard"><section style={{maxWidth:680,margin:'12vh auto',padding:24,textAlign:'center',border:'1px solid #705b31',borderRadius:16,background:'#171819',color:'#f4f0e8'}}>در حال بررسی نشست حساب…</section></main>;
+ if(owner)return <React.StrictMode><App initialPage="admin" initialAdminSection="temporary"/></React.StrictMode>;
+ return <React.StrictMode><React.Suspense fallback={<main dir="rtl">در حال بارگذاری ابزار اسکنر…</main>}><Series2SlidesManager/></React.Suspense></React.StrictMode>;
+}
 function RoutedPage(){
  const [,setRoute]=React.useState(0);
  React.useEffect(()=>{
@@ -59,7 +67,7 @@ function RoutedPage(){
  if(path==='/series3')return <React.StrictMode><Series3Gallery/><PublicSiteFooter/></React.StrictMode>;
  if(path==='/series3-registration')return <React.StrictMode><Series3Registration/><PublicSiteFooter/></React.StrictMode>;
  if(path==='/series4-registration')return <React.StrictMode><Series3Registration series={4}/><PublicSiteFooter/></React.StrictMode>;
- if(path==='/series2-slides-manager')return <React.StrictMode><Series2SlidesManager/></React.StrictMode>;
+ if(path==='/series2-slides-manager')return <TemporaryAdminEntry/>;
  if((path==='/'||path==='/index.html')&&(page==='news'||page==='guide'||page==='about'))return <React.StrictMode><main className="public-site-content" dir="rtl"><PublicSiteHeader current={page}/>{page==='news'?<NewsCenter/>:<SitePages slug={page}/>}<PublicSiteFooter/></main></React.StrictMode>;
  if(redirectAccountPage)return null;
  if(path==='/account')return <React.StrictMode><App publicAccountEntry/></React.StrictMode>;
