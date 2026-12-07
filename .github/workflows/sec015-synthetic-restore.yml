@@ -19,7 +19,7 @@ jobs:
           POSTGRES_PASSWORD: synthetic-source-password
         ports:
           - 5432:5432
-        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+        options: --health-cmd "pg_isready -U sec015_source_admin" --health-interval 5s --health-timeout 5s --health-retries 10
       target:
         image: postgres:17
         env:
@@ -27,7 +27,7 @@ jobs:
           POSTGRES_PASSWORD: synthetic-target-password
         ports:
           - 5433:5432
-        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+        options: --health-cmd "pg_isready -U sec015_restore_admin" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       PGPASSWORD: synthetic-source-password
     steps:
@@ -64,7 +64,7 @@ jobs:
           age-keygen -o "$d/key" 2>/dev/null
           recipient="$(age-keygen -y "$d/key")"
           pg_dump --dbname=sec015_source --format=custom --no-password | age -r "$recipient" -o "$d/database.dump.age"
-          pg_dumpall --dbname=sec015_source --globals-only --no-role-passwords --no-password | age -r "$recipient" -o "$d/globals.sql.age"
+          pg_dumpall --dbname="host=127.0.0.1 port=5432 user=sec015_source_admin dbname=sec015_source" --globals-only --no-role-passwords --no-password | age -r "$recipient" -o "$d/globals.sql.age"
           (cd "$d"; sha256sum database.dump.age globals.sql.age > SHA256SUMS; sha256sum -c SHA256SUMS)
           age -d -i "$d/key" "$d/globals.sql.age" > "$d/globals.sql"
           export PGUSER=sec015_restore_admin
