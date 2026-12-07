@@ -58,7 +58,10 @@ jobs:
         run: |
           set -euo pipefail
           export PATH=/usr/lib/postgresql/17/bin:$PATH
-          result="$(psql --dbname="$PGURI" --no-password -XAt -F '|' -v ON_ERROR_STOP=1 -c "SELECT current_user, ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()")"
+          if ! result="$(psql --dbname="$PGURI" --no-password -XAt -F '|' -v ON_ERROR_STOP=1 -c "SELECT current_user, ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()" 2>/dev/null)"; then
+            echo SEC015_CONNECTION_CHECK_FAILED
+            exit 1
+          fi
           test "$result" = 'sec015_backup_reader|t'
           echo SEC015_CONNECTION_TLS_VERIFY_FULL_PASS
       - name: Stream encrypted logical backups
