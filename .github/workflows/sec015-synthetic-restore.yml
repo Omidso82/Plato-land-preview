@@ -1,0 +1,61 @@
+name: SEC015 synthetic encrypted restore
+on:
+  push:
+    branches: [security/sec015-backup]
+    paths: ['.github/workflows/sec015-synthetic-restore.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    if: github.ref == 'refs/heads/security/sec015-backup'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: synthetic-only
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: synthetic-only
+    steps:
+      - name: Install client and encryption
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y age postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Encrypted synthetic backup and restore
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export PATH=/usr/lib/postgresql/17/bin:$PATH
+          d=$(mktemp -d)
+          trap 'rm -rf "$d"' EXIT
+          createdb sec015_source
+          createdb sec015_target
+          psql -X -v ON_ERROR_STOP=1 sec015_source <<'SQL'
+          CREATE ROLE sec015_reader NOLOGIN;
+          CREATE SCHEMA sample;
+          CREATE TABLE sample.items(id integer PRIMARY KEY, payload text NOT NULL);
+          INSERT INTO sample.items VALUES (1,'synthetic'),(2,'restore');
+          ALTER TABLE sample.items ENABLE ROW LEVEL SECURITY;
+          CREATE POLICY reader_policy ON sample.items FOR SELECT TO sec015_reader USING (id=1);
+          GRANT USAGE ON SCHEMA sample TO sec015_reader;
+          GRANT SELECT ON sample.items TO sec015_reader;
+          SQL
+          age-keygen -o "$d/key" 2>/dev/null
+          recipient=$(age-keygen -y "$d/key")
+          pg_dump -Fc sec015_source | age -r "$recipient" -o "$d/db.age"
+          (cd "$d"; sha256sum db.age > SHA256SUMS; sha256sum -c SHA256SUMS)
+          age -d -i "$d/key" "$d/db.age" | pg_restore --exit-on-error -d sec015_target
+          test "$(psql -XAt sec015_target -c 'SELECT count(*) FROM sample.items')" = 2
+          test "$(psql -XAt sec015_target -c 'SET ROLE sec015_reader; SELECT count(*) FROM sample.items' | tail -1)" = 1
+          test "$(psql -XAt sec015_target -c "SELECT has_table_privilege('sec015_reader','sample.items','INSERT')")" = f
+          echo SYNTHETIC_RESTORE_PASS
