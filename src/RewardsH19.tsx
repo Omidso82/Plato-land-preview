@@ -13,12 +13,12 @@ const adminTabs:Array<{id:AdminTab;label:string;permission?:string}>= [
  {id:'reviews',label:'بررسی فعالیت',permission:'activity.review'},
  {id:'jobs',label:'پردازش گزارش‌ها',permission:'activity.review'},
  {id:'permissions',label:'دسترسی مدیران',permission:'settings.manage'},
- {id:'members',label:'اعضا و هویت',permission:'identity.review'},
+ {id:'members',label:'اعضا و هویت',permission:'identity.verify'},
  {id:'identity',label:'تأیید هویت',permission:'identity.verify'},
  {id:'tiers',label:'سطوح عضویت',permission:'rules.manage'},
  {id:'security',label:'گزارش امنیتی',permission:'audit.view'},
 ];
-const permissionKeys=['settings.manage','identity.review','identity.verify','rules.manage','budget.manage','catalog.manage','requests.review','requests.deliver','activity.review','audit.view'];
+const permissionKeys=['settings.manage','identity.verify','rules.manage','budget.manage','catalog.manage','requests.review','requests.deliver','activity.review','audit.view'];
 const labels:Record<string,string>={mode:'وضعیت باشگاه',verified_plato_id:'Plato ID تأییدشده',lifetime_earned:'امتیاز کل کسب‌شده',available:'قابل‌استفاده',reserved:'رزروشده',spent:'مصرف‌شده',transaction_id:'تراکنش',earned:'کسب‌شده',available_change:'تغییر قابل‌استفاده',reserved_change:'تغییر رزروشده',spent_change:'تغییر مصرف‌شده',created_at:'زمان',reward_id:'شناسه جایزه',name:'نام جایزه',description:'توضیحات',image_ref:'تصویر',points_required:'امتیاز لازم',stock_remaining:'موجودی',request_id:'شناسه درخواست',status:'وضعیت',points:'امتیاز',delivered_at:'زمان تحویل',budget_id:'شناسه بودجه',period_start:'شروع دوره',period_end:'پایان دوره',currency:'واحد پول',limit_amount:'سقف بودجه',committed:'تعهدشده',remaining:'باقی‌مانده',rule_id:'شناسه قانون',version_id:'نسخه',rule_key:'کلید فعالیت',enabled:'فعال',version:'شماره نسخه',daily_cap:'سقف روزانه',weekly_cap:'سقف هفتگی',monthly_cap:'سقف ماهانه',effective_from:'شروع اعتبار',effective_until:'پایان اعتبار',stock_total:'موجودی کل',delivered:'تحویل‌شده',per_player_limit:'سقف هر بازیکن',starts_at:'شروع نمایش',ends_at:'پایان نمایش',delivery_method:'روش تحویل',unit_cost:'هزینه واحد',plato_id:'Plato ID',report_id:'شناسه گزارش',attempts:'تلاش‌ها',last_run_at:'آخرین اجرا',error_state:'وضعیت خطا',review_type:'نوع بررسی',event_id:'رویداد',normalized_id:'شناسه نرمال‌شده',activity_date:'تاریخ فعالیت',reason:'علت',permission_key:'مجوز',player_id:'شناسه داخلی بازیکن',auth_user_id:'شناسه حساب',member_status:'وضعیت عضو',identity_status:'وضعیت هویت',challenge_id:'شناسه درخواست هویت',requested_id:'Plato ID درخواستی',expires_at:'انقضا',reviewer_id:'بازبین',threshold:'آستانه سطح',tier_id:'شناسه سطح',actor_id:'مدیر',entity_type:'نوع رکورد',entity_id:'شناسه رکورد',action:'اقدام'};
 const shown=(v:unknown)=>v==null||v===''?'—':typeof v==='object'?JSON.stringify(v):String(v);
 const rowsOf=(v:unknown):Row[]=>Array.isArray(v)?v.filter((x):x is Row=>!!x&&typeof x==='object'):v&&typeof v==='object'?[v as Row]:[];
