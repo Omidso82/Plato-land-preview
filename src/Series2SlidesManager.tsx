@@ -36,7 +36,9 @@ const BUCKET = 'series2-slides';
 const SHOW_SLIDE_EDITOR = false;
 type SlideFile = { name: string; url: string; updated_at?: string };
 
-export default function Series2SlidesManager({embedded=false}:{embedded?:boolean}={}) {
+export type CentralAdminCategory='competitions'|'requests'|'schedule'|'results'|'exports'|'telegram'|'players'|'predictions'|'content'|'users'|'tools'|'analytics';
+
+export default function Series2SlidesManager({embedded=false,category}:{embedded?:boolean;category?:CentralAdminCategory}={}) {
   const [email,setEmail] = useState('');
   const [password,setPassword] = useState('');
   const [signedIn,setSignedIn] = useState(false);
@@ -56,6 +58,8 @@ export default function Series2SlidesManager({embedded=false}:{embedded?:boolean
   const [message,setMessage] = useState('');
   const [scannerOpen,setScannerOpen] = useState(false);
   const [managerPage,setManagerPage] = useState<'groupInvite'|'home'|'series3'|'series4'|'series2'|'predictions'|'players'|'activeIds'|'blackFriday'|'suspensions'|'siteVisits'|'avatarAudit'|'upcomingAnnouncements'|'futureSeries'>('home');
+  const allowedPages=category?categoryPages[category]:null;
+  const visibleAdminGroups=adminGroups.map(group=>({...group,items:group.items.filter(item=>!allowedPages||allowedPages.includes(item.page))})).filter(group=>group.items.length>0);
 
   async function verifyOwner() {
     if (!supabase) { setMessage('اتصال به سرویس اصلی برقرار نیست.'); setChecking(false); return; }
@@ -71,8 +75,8 @@ export default function Series2SlidesManager({embedded=false}:{embedded?:boolean
         .select('user_id,email,status,requested_at').order('requested_at',{ascending:false});
       if(rowsError) setMessage('خواندن فهرست اپراتورها ناموفق بود: '+rowsError.message);
       else setOperators((rows||[]) as ScannerAccess[]);
-      if (SHOW_SLIDE_EDITOR) await loadSlides();
-      await loadPoster();
+      if (SHOW_SLIDE_EDITOR && (!category || categoryPages[category]?.includes('series2'))) await loadSlides();
+      if (!category || categoryPages[category]?.includes('series2')) await loadPoster();
     } else {
       let {data:access,error:accessError}=await supabase.from('plato_id_scanner_access')
         .select('user_id,email,status,requested_at').eq('user_id',user.id).maybeSingle();
@@ -240,11 +244,12 @@ export default function Series2SlidesManager({embedded=false}:{embedded?:boolean
 
   return <div dir="rtl" className="temporary-admin-standard" style={embedded?{...shell,minHeight:'auto',background:'transparent',padding:0}:shell}><section style={embedded?{...panel,maxWidth:'none',margin:'0 auto'}:panel}>
     <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}>
-      <div><h1 style={heading}>پنل مدیریت موقت PLATO LAND</h1><p style={muted}>بخش موردنظر را انتخاب کن تا ابزارهای هر سری جداگانه نمایش داده شوند.</p></div>
+      <div><h1 style={heading}>{embedded?'ابزارهای مسابقات PLATO LAND':'پنل مدیریت موقت PLATO LAND'}</h1><p style={muted}>{embedded?'از کارت مرتبط پنل مالک، ابزارهای همان سری را باز کن؛ نشست فعلی مالک استفاده می‌شود.':'بخش موردنظر را انتخاب کن تا ابزارهای هر سری جداگانه نمایش داده شوند.'}</p></div>
       {!embedded&&<button style={secondary} onClick={signOut}>خروج از پنل</button>}
     </div>
     {managerPage==='home'&&<div style={{display:'grid',gap:24,marginTop:24}}>
-      {adminGroups.map(group=><section key={group.title} aria-label={group.title}>
+      {category&&<div><span style={{color:'#e4c77e',fontSize:12}}>بخش پنل اصلی</span><h2 style={{...heading,fontSize:19,marginTop:4}}>{categoryTitles[category]}</h2><p style={muted}>ابزارهای موجود همان سری انتخابی را باز می‌کنند؛ منطق و ذخیره‌سازی هر مسابقه حفظ می‌شود.</p></div>}
+      {visibleAdminGroups.map(group=><section key={group.title} aria-label={group.title}>
         <h2 style={{...heading,fontSize:17,marginBottom:12}}>{group.title}</h2>
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,240px),1fr))',gap:12}}>
           {group.items.map(item=><button key={item.page} type="button" onClick={()=>setManagerPage(item.page)} style={adminCard}>
@@ -257,7 +262,7 @@ export default function Series2SlidesManager({embedded=false}:{embedded?:boolean
     </div>}
     {managerPage!=='home'&&<div className="temporary-admin-interior">
       <header className="temporary-admin-page-header">
-        <button type="button" className="temporary-admin-back" onClick={()=>setManagerPage('home')}>بازگشت به داشبورد ←</button>
+        <button type="button" className="temporary-admin-back" onClick={()=>setManagerPage('home')}>{category?'بازگشت به '+categoryTitles[category]:'بازگشت به داشبورد'} ←</button>
         <div><h2>{adminGroups.flatMap(group=>group.items).find(item=>item.page===managerPage)?.title}</h2><p>{adminGroups.flatMap(group=>group.items).find(item=>item.page===managerPage)?.description}</p></div>
       </header>
       <div className="temporary-admin-page-content">
@@ -376,6 +381,22 @@ export default function Series2SlidesManager({embedded=false}:{embedded?:boolean
     </div>}
   </section></div>;
 }
+
+const categoryTitles:Record<CentralAdminCategory,string>={competitions:'مسابقات',requests:'ثبت‌نام و فهرست بازیکنان',schedule:'برنامه و زمان‌بندی',results:'نتایج و جدول‌ها',exports:'گزارش‌ها و خروجی‌ها',telegram:'گزارش‌ها و اطلاع‌رسانی تلگرام',players:'بازیکنان و سوابق',predictions:'پیش‌بینی‌ها',content:'رسانه و محتوای مسابقات',users:'کاربران و دسترسی اپراتورها',tools:'ابزارهای مدیریتی و Scanner',analytics:'آمار و بازدید'};
+const categoryPages:Record<CentralAdminCategory,AdminPage[]>={
+ competitions:['series4','series3','series2','blackFriday','upcomingAnnouncements','futureSeries'],
+ requests:['series4','series3','blackFriday'],
+ schedule:['upcomingAnnouncements','futureSeries','series4','series3'],
+ results:['series4','series3','series2','blackFriday'],
+ exports:['series4','series3','blackFriday'],
+ telegram:['series4','series3','activeIds','series2'],
+ players:['activeIds','players','suspensions'],
+ predictions:['predictions','series2'],
+ content:['series3','series4','series2'],
+ users:['avatarAudit','series2'],
+ tools:['groupInvite','series2'],
+ analytics:['siteVisits']
+};
 
 type Series3SectionBoundaryProps = { title: string; children: React.ReactNode };
 type Series3SectionBoundaryState = { error: Error | null };
