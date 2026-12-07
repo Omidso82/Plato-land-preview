@@ -1,6 +1,15 @@
 name: SEC015 encrypted backup candidate
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Run a connection/TLS check, or create the encrypted backup
+        required: true
+        type: choice
+        options:
+          - connection_check
+          - encrypted_backup
+        default: connection_check
 permissions:
   contents: read
 concurrency:
@@ -15,17 +24,27 @@ jobs:
     env:
       PGURI: ${{ secrets.SEC015_DATABASE_URL }}
       AGE_RECIPIENT: ${{ vars.SEC015_AGE_RECIPIENT }}
+      MODE: ${{ inputs.mode }}
       PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
       PGSSLMODE: verify-full
     steps:
-      - name: Validate prerequisites without printing credentials
+      - name: Validate inputs without printing credentials
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$PGURI" && test -n "$AGE_RECIPIENT"
+          test -n "$PGURI"
           [[ "$PGURI" == postgresql://* ]]
-          [[ "$PGURI" != *\?* ]]
-          [[ "$AGE_RECIPIENT" == age1* ]]
+          case "$PGURI" in
+            *\?*) [[ "$PGURI" == *'?sslmode=verify-full' ]] ;;
+          esac
+          case "$MODE" in
+            connection_check) ;;
+            encrypted_backup)
+              test -n "$AGE_RECIPIENT"
+              [[ "$AGE_RECIPIENT" == age1* ]]
+              ;;
+            *) exit 2 ;;
+          esac
       - name: Install PostgreSQL 17 client and age
         shell: bash
         run: |
@@ -34,15 +53,22 @@ jobs:
           sudo apt-get install -y age postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y postgresql-client-17
-      - name: Verify database TLS and stream encrypted logical backups
+      - name: Verify database login and full TLS verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH=/usr/lib/postgresql/17/bin:$PATH
+          result="$(psql --dbname="$PGURI" --no-password -XAt -F '|' -v ON_ERROR_STOP=1 -c "SELECT current_user, ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()")"
+          test "$result" = 'sec015_backup_reader|t'
+          echo SEC015_CONNECTION_TLS_VERIFY_FULL_PASS
+      - name: Stream encrypted logical backups
+        if: inputs.mode == 'encrypted_backup'
         shell: bash
         run: |
           set -euo pipefail
           umask 077
           export PATH=/usr/lib/postgresql/17/bin:$PATH
           mkdir -p "$RUNNER_TEMP/sec015"
-          ssl="$(psql --dbname="$PGURI" --no-password -XAt -v ON_ERROR_STOP=1 -c "SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()")"
-          test "$ssl" = "t"
           pg_dump --dbname="$PGURI" --format=custom --no-password --lock-wait-timeout=5000 2>/dev/null | age -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/sec015/database.dump.age"
           pg_dumpall --dbname="$PGURI" --globals-only --no-role-passwords --no-password 2>/dev/null | age -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/sec015/globals.sql.age"
           test -s "$RUNNER_TEMP/sec015/database.dump.age"
@@ -51,6 +77,7 @@ jobs:
           sha256sum database.dump.age globals.sql.age > SHA256SUMS
           sha256sum -c SHA256SUMS
       - name: Upload encrypted candidates only
+        if: inputs.mode == 'encrypted_backup'
         uses: actions/upload-artifact@v4
         with:
           name: sec015-encrypted-candidate
