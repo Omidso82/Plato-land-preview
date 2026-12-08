@@ -130,10 +130,43 @@ jobs:
           umask 077
           export PATH=/usr/lib/postgresql/17/bin:$PATH
           mkdir -p "$RUNNER_TEMP/sec015"
-          pg_dump --dbname="$PGURI" --format=custom --no-password --lock-wait-timeout=5000 2>/dev/null | age -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/sec015/database.dump.age"
-          pg_dumpall --dbname="$PGURI" --globals-only --no-role-passwords --no-password 2>/dev/null | age -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/sec015/globals.sql.age"
-          test -s "$RUNNER_TEMP/sec015/database.dump.age"
-          test -s "$RUNNER_TEMP/sec015/globals.sql.age"
+          mapfile -t recipients < <(printf '%s' "$AGE_RECIPIENT" | grep -oE 'age1[0-9a-z]+' || true)
+          if [[ "${#recipients[@]}" -ne 1 ]]; then
+            echo SEC015_AGE_RECIPIENT_FORMAT
+            exit 1
+          fi
+          recipient="${recipients[0]}"
+          encrypt_dump() {
+            local kind="$1" outfile="$2" srcerr="$3" ageerr="$4"
+            shift 4
+            local -a pipeline_status
+            set +e
+            "$@" 2>"$srcerr" | age -r "$recipient" -o "$outfile" 2>"$ageerr"
+            pipeline_status=("${PIPESTATUS[@]}")
+            set -e
+            if (( pipeline_status[0] != 0 )); then
+              category=BACKUP_FAILURE_UNCLASSIFIED
+              if grep -qiE 'permission denied|insufficient privilege|must be owner|not authorized' "$srcerr"; then category=DB_PRIVILEGE
+              elif grep -qiE 'connection timed out|connection refused|server closed the connection|ssl error|ssl syscall' "$srcerr"; then category=DB_CONNECTION
+              elif grep -qiE 'unsupported version|server version mismatch|incompatible server' "$srcerr"; then category=DB_CLIENT_COMPATIBILITY
+              fi
+              echo "SEC015_${kind}_FAILURE_CATEGORY=$category"
+              rm -f "$outfile"
+              return 1
+            fi
+            if (( pipeline_status[1] != 0 )); then
+              category=AGE_ENCRYPTION_FAILURE
+              if grep -qiE 'invalid recipient|malformed recipient|bad recipient' "$ageerr"; then category=AGE_RECIPIENT
+              elif grep -qiE 'no space left|cannot write|permission denied' "$ageerr"; then category=AGE_OUTPUT
+              fi
+              echo "SEC015_AGE_FAILURE_CATEGORY=$category"
+              rm -f "$outfile"
+              return 1
+            fi
+            test -s "$outfile"
+          }
+          encrypt_dump DATABASE "$RUNNER_TEMP/sec015/database.dump.age" "$RUNNER_TEMP/sec015/database.dump.err" "$RUNNER_TEMP/sec015/database.age.err" pg_dump --dbname="$PGURI" --format=custom --no-password --lock-wait-timeout=5000
+          encrypt_dump GLOBALS "$RUNNER_TEMP/sec015/globals.sql.age" "$RUNNER_TEMP/sec015/globals.dump.err" "$RUNNER_TEMP/sec015/globals.age.err" pg_dumpall --dbname="$PGURI" --globals-only --no-role-passwords --no-password
           cd "$RUNNER_TEMP/sec015"
           sha256sum database.dump.age globals.sql.age > SHA256SUMS
           sha256sum -c SHA256SUMS
