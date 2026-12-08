@@ -1,0 +1,59 @@
+name: SEC015 encrypted backup candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sec015-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/security/sec015-backup'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: sec015-backup
+    env:
+      PGURI: ${{ secrets.SEC015_DATABASE_URL }}
+      AGE_RECIPIENT: ${{ vars.SEC015_AGE_RECIPIENT }}
+      PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
+      PGSSLMODE: verify-full
+    steps:
+      - name: Validate prerequisites without printing credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$PGURI" && test -n "$AGE_RECIPIENT"
+          [[ "$PGURI" == postgresql://* ]]
+          [[ "$PGURI" != *\?* ]]
+          [[ "$AGE_RECIPIENT" == age1* ]]
+      - name: Install PostgreSQL 17 client and age
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y age postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+      - name: Verify database TLS and stream encrypted logical backups
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export PATH=/usr/lib/postgresql/17/bin:$PATH
+          mkdir -p "$RUNNER_TEMP/sec015"
+          ssl="$(psql --dbname="$PGURI" --no-password -XAt -v ON_ERROR_STOP=1 -c "SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()")"
+          test "$ssl" = "t"
+          pg_dump --dbname="$PGURI" --format=custom --no-password --lock-wait-timeout=5000 2>/dev/null | age -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/sec015/database.dump.age"
+          pg_dumpall --dbname="$PGURI" --globals-only --no-role-passwords --no-password 2>/dev/null | age -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/sec015/globals.sql.age"
+          test -s "$RUNNER_TEMP/sec015/database.dump.age"
+          test -s "$RUNNER_TEMP/sec015/globals.sql.age"
+          cd "$RUNNER_TEMP/sec015"
+          sha256sum database.dump.age globals.sql.age > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Upload encrypted candidates only
+        uses: actions/upload-artifact@v4
+        with:
+          name: sec015-encrypted-candidate
+          path: ${{ runner.temp }}/sec015/
+          retention-days: 1
+          if-no-files-found: error
