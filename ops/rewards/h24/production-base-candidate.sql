@@ -45,6 +45,12 @@ GRANT EXECUTE ON FUNCTION rewards.current_actor() TO authenticated,rewards_auth_
 CREATE TRIGGER rewards_auth_projection_sync AFTER INSERT OR UPDATE OF id,created_at,banned_until OR DELETE ON auth.users
 FOR EACH ROW EXECUTE FUNCTION rewards.sync_auth_account_projection();
 
+-- Populate minimal projection for existing production accounts; do not modify auth.users.
+INSERT INTO rewards.auth_account_projection(id,created_at,banned_until)
+SELECT id,created_at,banned_until FROM auth.users
+ON CONFLICT(id) DO NOTHING;
+
+
 
 REVOKE ALL ON SCHEMA rewards FROM PUBLIC, anon, authenticated;
 
