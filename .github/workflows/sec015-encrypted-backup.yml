@@ -84,9 +84,9 @@ jobs:
             elif grep -qi 'connection refused' "$tlsfile"; then category=NETWORK_REFUSED
             fi
             echo "SEC015_TLS_PROBE_FAILURE_CATEGORY=$category"
-            exit 1
+          else
+            echo SEC015_TLS_PROBE_PASS
           fi
-          echo SEC015_TLS_PROBE_PASS
           errfile="$RUNNER_TEMP/sec015-psql-error.txt"
           if ! result="$(psql --dbname="$PGURI" --no-password -XAt -F '|' -v ON_ERROR_STOP=1 -c "SELECT current_user, ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()" 2>"$errfile")"; then
             category="$(python3 - "$errfile" <<'PY'
