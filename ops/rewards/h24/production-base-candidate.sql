@@ -43,7 +43,7 @@ BEGIN
     RAISE EXCEPTION 'Receiver service_role grants differ from reviewed baseline';
   END IF;
   IF to_regnamespace('rewards') IS NOT NULL
-     OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname LIKE 'rewards\_%' ESCAPE '\\') THEN
+     OR EXISTS (SELECT 1 FROM pg_roles WHERE left(rolname,8)='rewards_') THEN
     RAISE EXCEPTION 'Rewards objects or roles already exist; refuse partial/repeated install';
   END IF;
   IF EXISTS (SELECT 1 FROM pg_policies
