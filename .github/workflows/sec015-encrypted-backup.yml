@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   backup:
-    if: github.ref == 'refs/heads/security/sec015-backup'
+    if: ${{ github.ref_name == 'security/sec015-backup' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: sec015-backup
