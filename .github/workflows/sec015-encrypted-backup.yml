@@ -144,22 +144,23 @@ jobs:
             "$@" 2>"$srcerr" | age -r "$recipient" -o "$outfile" 2>"$ageerr"
             pipeline_status=("${PIPESTATUS[@]}")
             set -e
-            if (( pipeline_status[0] != 0 )); then
-              category=BACKUP_FAILURE_UNCLASSIFIED
-              if grep -qiE 'permission denied|insufficient privilege|must be owner|not authorized' "$srcerr"; then category=DB_PRIVILEGE
-              elif grep -qiE 'connection timed out|connection refused|server closed the connection|ssl error|ssl syscall' "$srcerr"; then category=DB_CONNECTION
-              elif grep -qiE 'unsupported version|server version mismatch|incompatible server' "$srcerr"; then category=DB_CLIENT_COMPATIBILITY
-              fi
-              echo "SEC015_${kind}_FAILURE_CATEGORY=$category"
-              rm -f "$outfile"
-              return 1
-            fi
             if (( pipeline_status[1] != 0 )); then
               category=AGE_ENCRYPTION_FAILURE
-              if grep -qiE 'invalid recipient|malformed recipient|bad recipient' "$ageerr"; then category=AGE_RECIPIENT
+              if grep -qiE 'invalid recipient|malformed recipient|bad recipient|no recipients specified' "$ageerr"; then category=AGE_RECIPIENT
               elif grep -qiE 'no space left|cannot write|permission denied' "$ageerr"; then category=AGE_OUTPUT
               fi
               echo "SEC015_AGE_FAILURE_CATEGORY=$category"
+              rm -f "$outfile"
+              return 1
+            fi
+            if (( pipeline_status[0] != 0 )); then
+              category=BACKUP_FAILURE_UNCLASSIFIED
+              if grep -qiE 'permission denied|insufficient privilege|must be owner|not authorized|must be member' "$srcerr"; then category=DB_PRIVILEGE
+              elif grep -qiE 'connection timed out|connection refused|server closed the connection|ssl error|ssl syscall' "$srcerr"; then category=DB_CONNECTION
+              elif grep -qiE 'unsupported version|server version mismatch|incompatible server' "$srcerr"; then category=DB_CLIENT_COMPATIBILITY
+              elif grep -qiE 'role .+ does not exist|unknown role' "$srcerr"; then category=DB_ROLE
+              fi
+              echo "SEC015_${kind}_FAILURE_CATEGORY=$category"
               rm -f "$outfile"
               return 1
             fi
