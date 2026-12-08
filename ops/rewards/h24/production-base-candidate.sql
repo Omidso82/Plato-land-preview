@@ -51,6 +51,10 @@ BEGIN
                 AND policyname='rewards_worker_report_read') THEN
     RAISE EXCEPTION 'Rewards Receiver policy already exists';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.plato_land_active_ids_reports
+                   WHERE source_bot_id IS NOT NULL AND sender_telegram_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'No verified existing Receiver source pair is available to seed Rewards trust';
+  END IF;
   IF to_regnamespace('extensions') IS NULL
      OR NOT EXISTS (SELECT 1 FROM pg_available_extensions WHERE name='btree_gist') THEN
     RAISE EXCEPTION 'Required extensions schema or btree_gist is unavailable';
@@ -475,6 +479,13 @@ CREATE TABLE rewards.trusted_report_sources(bot_id bigint NOT NULL,sender_id big
 ALTER TABLE rewards.trusted_report_sources ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON rewards.trusted_report_sources FROM PUBLIC,anon,authenticated,service_role;
+
+-- Trust only source pairs already recorded by the existing authenticated Receiver.
+-- Do not read, print, or copy Telegram identifiers outside the private database.
+INSERT INTO rewards.trusted_report_sources(bot_id,sender_id,enabled)
+SELECT DISTINCT source_bot_id,sender_telegram_id,true
+  FROM public.plato_land_active_ids_reports
+ WHERE source_bot_id IS NOT NULL AND sender_telegram_id IS NOT NULL;
 
 CREATE FUNCTION rewards.validate_report_source(p_report uuid) RETURNS void LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $source$
 DECLARE r public.plato_land_active_ids_reports%ROWTYPE;
