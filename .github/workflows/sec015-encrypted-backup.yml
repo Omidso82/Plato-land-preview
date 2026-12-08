@@ -130,12 +130,20 @@ jobs:
           umask 077
           export PATH=/usr/lib/postgresql/17/bin:$PATH
           mkdir -p "$RUNNER_TEMP/sec015"
-          mapfile -t recipients < <(printf '%s' "$AGE_RECIPIENT" | grep -oE 'age1[0-9a-z]+' || true)
-          if [[ "${#recipients[@]}" -ne 1 ]]; then
+          normalized_recipient="$(printf '%s' "$AGE_RECIPIENT" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          if [[ ! "$normalized_recipient" =~ ^age1[0-9a-z]+$ ]]; then
             echo SEC015_AGE_RECIPIENT_FORMAT
             exit 1
           fi
-          recipient="${recipients[0]}"
+          ageerr="$RUNNER_TEMP/sec015-age-recipient.err"
+          agecheck="$RUNNER_TEMP/sec015-age-recipient-check.age"
+          if ! printf '' | age -r "$normalized_recipient" -o "$agecheck" 2>"$ageerr"; then
+            echo SEC015_AGE_FAILURE_CATEGORY=AGE_RECIPIENT
+            rm -f "$agecheck" "$ageerr"
+            exit 1
+          fi
+          rm -f "$agecheck" "$ageerr"
+          recipient="$normalized_recipient"
           encrypt_dump() {
             local kind="$1" outfile="$2" srcerr="$3" ageerr="$4"
             shift 4
