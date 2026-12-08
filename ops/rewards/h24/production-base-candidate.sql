@@ -159,6 +159,21 @@ CREATE TABLE rewards.system_settings (id integer PRIMARY KEY CHECK(id=1), mode t
 
 INSERT INTO rewards.system_settings(id,mode) VALUES(1,'paused');
 
+-- Shared active-mode gate for retries and the scheduled dispatcher.
+-- SECURITY DEFINER reads the private setting under a fixed search_path and serializes
+-- with the existing set_rewards_mode writer so a pause cannot race with an award.
+CREATE FUNCTION rewards.report_mode_is_active() RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $mode$
+DECLARE active boolean;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('rewards.system.mode',0));
+  SELECT (mode='active') INTO active FROM rewards.system_settings WHERE id=1;
+  RETURN coalesce(active,false);
+END;
+$mode$;
+REVOKE ALL ON FUNCTION rewards.report_mode_is_active() FROM PUBLIC,anon,authenticated,service_role;
+
+
 CREATE TABLE rewards.audit_logs (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), actor_id uuid, action text NOT NULL, entity_type text NOT NULL, entity_id uuid, reason text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), details jsonb NOT NULL DEFAULT '{}');
 
 DO $$ DECLARE t text; BEGIN FOR t IN SELECT tablename FROM pg_tables WHERE schemaname='rewards' LOOP EXECUTE format('ALTER TABLE rewards.%I ENABLE ROW LEVEL SECURITY',t); END LOOP; END $$;
@@ -1905,5 +1920,6 @@ CREATE POLICY rewards_worker_history_insert ON rewards.report_attempt_history FO
 
 
 GRANT EXECUTE ON FUNCTION rewards.execute_report_job_candidate(uuid),rewards.retry_report_candidate(uuid,integer,interval),rewards.run_daily_report_candidate(uuid),rewards.process_daily_report(uuid,date,text),rewards.validate_report_source(uuid),rewards.resolve_archive_date(text),rewards.ingest_daily_candidate(text,date,text),rewards.claim_daily_identity(text,date,uuid),rewards.queue_daily_review(uuid,text,date,text),rewards.score_event(uuid,uuid),rewards.award_daily_candidate(uuid),rewards.limit_daily_award(uuid,uuid,date),rewards.cap_remaining(uuid,uuid,date,date,bigint),rewards.guard_late_daily(uuid,date),rewards.post_delta(uuid,text,bigint,bigint,bigint,bigint,text,uuid,uuid,uuid) TO rewards_report_worker;
+GRANT EXECUTE ON FUNCTION rewards.report_mode_is_active() TO rewards_report_worker;
 
 COMMIT;
