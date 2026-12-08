@@ -63,6 +63,23 @@ jobs:
         run: |
           set -euo pipefail
           export PATH=/usr/lib/postgresql/17/bin:$PATH
+          target="$(python3 -c 'from urllib.parse import urlsplit; import sys; u=urlsplit(sys.argv[1]); print((u.hostname or "") + " " + str(u.port or 5432))' "$PGURI")"
+          read -r host port <<< "$target"
+          tlsfile="$RUNNER_TEMP/sec015-tls-error.txt"
+          if ! timeout 15s openssl s_client -brief -connect "$host:$port" -servername "$host" -verify_hostname "$host" -verify_return_error -CAfile "$PGSSLROOTCERT" </dev/null >/dev/null 2>"$tlsfile"; then
+            category=TLS_PROBE_UNCLASSIFIED
+            if grep -qiE 'hostname mismatch|does not match' "$tlsfile"; then category=TLS_HOSTNAME_MISMATCH
+            elif grep -qiE 'unable to get local issuer|unable to verify|self.signed|unknown ca' "$tlsfile"; then category=TLS_CA_TRUST
+            elif grep -qi 'certificate has expired' "$tlsfile"; then category=TLS_CERT_EXPIRED
+            elif grep -qi 'not yet valid' "$tlsfile"; then category=TLS_CERT_NOT_YET_VALID
+            elif grep -qi 'no peer certificate' "$tlsfile"; then category=TLS_NO_PEER_CERTIFICATE
+            elif grep -qi 'timed out' "$tlsfile"; then category=NETWORK_TIMEOUT
+            elif grep -qi 'connection refused' "$tlsfile"; then category=NETWORK_REFUSED
+            fi
+            echo "SEC015_TLS_PROBE_FAILURE_CATEGORY=$category"
+            exit 1
+          fi
+          echo SEC015_TLS_PROBE_PASS
           errfile="$RUNNER_TEMP/sec015-psql-error.txt"
           if ! result="$(psql --dbname="$PGURI" --no-password -XAt -F '|' -v ON_ERROR_STOP=1 -c "SELECT current_user, ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()" 2>"$errfile")"; then
             category="$(python3 - "$errfile" <<'PY'
