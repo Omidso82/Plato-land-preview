@@ -88,7 +88,7 @@ GRANT USAGE ON SCHEMA rewards TO rewards_auth_sync,rewards_auth_reader;
 GRANT SELECT ON rewards.auth_account_projection TO rewards_auth_reader;
 GRANT INSERT,UPDATE,DELETE ON rewards.auth_account_projection TO rewards_auth_sync;
 -- Needed by ON CONFLICT(id) and DELETE/UPDATE predicates in the sync trigger.
-GRANT SELECT (id) ON rewards.auth_account_projection TO rewards_auth_sync;
+GRANT SELECT (id,created_at,banned_until) ON rewards.auth_account_projection TO rewards_auth_sync;
 CREATE POLICY auth_projection_reader ON rewards.auth_account_projection FOR SELECT TO rewards_auth_reader USING (true);
 CREATE POLICY auth_projection_sync ON rewards.auth_account_projection FOR ALL TO rewards_auth_sync USING (true) WITH CHECK (true);
 GRANT CREATE ON SCHEMA rewards TO rewards_auth_sync;
