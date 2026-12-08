@@ -10,6 +10,11 @@ on:
           - connection_check
           - encrypted_backup
         default: connection_check
+  push:
+    branches:
+      - security/sec015-backup
+    paths:
+      - .github/workflows/sec015-encrypted-backup.yml
 permissions:
   contents: read
 concurrency:
@@ -24,7 +29,7 @@ jobs:
     env:
       PGURI: ${{ secrets.SEC015_DATABASE_URL }}
       AGE_RECIPIENT: ${{ vars.SEC015_AGE_RECIPIENT }}
-      MODE: ${{ inputs.mode }}
+      MODE: ${{ inputs.mode || 'connection_check' }}
       PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
       PGSSLMODE: verify-full
     steps:
