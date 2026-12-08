@@ -7,6 +7,7 @@
 BEGIN;
 
 DO $h25_schedule_preflight$
+DECLARE existing_rewards_jobs boolean := false;
 BEGIN
   IF current_user <> 'postgres' THEN RAISE EXCEPTION 'Run scheduler install as postgres'; END IF;
   IF to_regnamespace('rewards') IS NULL OR to_regrole('rewards_report_worker') IS NULL THEN
@@ -21,11 +22,12 @@ BEGIN
   IF to_regnamespace('rewards_scheduler') IS NOT NULL THEN
     RAISE EXCEPTION 'Rewards scheduler schema already exists';
   END IF;
-  IF to_regclass('cron.job') IS NOT NULL AND EXISTS (
-    SELECT 1 FROM cron.job
-     WHERE jobname IN ('rewards_daily_tehran','rewards_daily_tehran_final','rewards_manual_recovery')
-  ) THEN
-    RAISE EXCEPTION 'A Rewards scheduler job already exists; inspect before proceeding';
+  IF to_regclass('cron.job') IS NOT NULL THEN
+    EXECUTE 'SELECT EXISTS (SELECT 1 FROM cron.job WHERE jobname IN (''rewards_daily_tehran'',''rewards_daily_tehran_final'',''rewards_manual_recovery''))'
+      INTO existing_rewards_jobs;
+    IF existing_rewards_jobs THEN
+      RAISE EXCEPTION 'A Rewards scheduler job already exists; inspect before proceeding';
+    END IF;
   END IF;
 END
 $h25_schedule_preflight$;
