@@ -89,42 +89,23 @@ jobs:
           fi
           errfile="$RUNNER_TEMP/sec015-psql-error.txt"
           if ! result="$(psql --dbname="$PGURI" --no-password -XAt -F '|' -v ON_ERROR_STOP=1 -c "SELECT current_user, ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()" 2>"$errfile")"; then
-            category="$(python3 - "$errfile" <<'PY'
-          import pathlib, sys
-          s = pathlib.Path(sys.argv[1]).read_text(errors="replace").lower()
-          checks = [
-           ("unexpected spaces", "URI_FORMAT"),
-           ("invalid connection option", "URI_FORMAT"),
-           ("could not translate host name", "HOST_DNS"),
-           ("could not resolve", "HOST_DNS"),
-           ("name or service not known", "HOST_DNS"),
-           ("connection timed out", "NETWORK_TIMEOUT"),
-           ("operation timed out", "NETWORK_TIMEOUT"),
-           ("connection refused", "NETWORK_REFUSED"),
-           ("no route to host", "NETWORK_ROUTE"),
-           ("does not match host name", "TLS_HOSTNAME_MISMATCH"),
-           ("does not match hostname", "TLS_HOSTNAME_MISMATCH"),
-           ("unable to get local issuer certificate", "TLS_CA_TRUST"),
-           ("unknown ca", "TLS_CA_TRUST"),
-           ("self-signed certificate", "TLS_CA_TRUST"),
-           ("certificate has expired", "TLS_CERT_EXPIRED"),
-           ("could not load root certificate", "TLS_CA_CONFIGURATION"),
-           ("certificate verify failed", "TLS_CERTIFICATE_VERIFY"),
-           ("root certificate", "TLS_CA_CONFIGURATION"),
-           ("ssl error", "TLS_HANDSHAKE"),
-           ("ssl syscall", "TLS_HANDSHAKE"),
-           ("password authentication failed", "AUTHENTICATION"),
-           ("role", "ROLE_OR_AUTHENTICATION"),
-           ("no pg_hba.conf entry", "SERVER_ACCESS_POLICY"),
-           ("too many connections", "CONNECTION_LIMIT"),
-          ]
-          for needle, label in checks:
-              if needle in s:
-                  print(label)
-                  break
-          else:
-              print("UNCLASSIFIED_CONNECTION_FAILURE")
-          PY)"
+            category=UNCLASSIFIED_CONNECTION_FAILURE
+            if grep -qiE "unexpected spaces|invalid connection option" "$errfile"; then category=URI_FORMAT
+            elif grep -qiE "could not translate host name|could not resolve|name or service not known" "$errfile"; then category=HOST_DNS
+            elif grep -qiE "connection timed out|operation timed out" "$errfile"; then category=NETWORK_TIMEOUT
+            elif grep -qi "connection refused" "$errfile"; then category=NETWORK_REFUSED
+            elif grep -qi "no route to host" "$errfile"; then category=NETWORK_ROUTE
+            elif grep -qiE "does not match host name|does not match hostname" "$errfile"; then category=TLS_HOSTNAME_MISMATCH
+            elif grep -qiE "unable to get local issuer certificate|unknown ca|self-signed certificate" "$errfile"; then category=TLS_CA_TRUST
+            elif grep -qi "certificate has expired" "$errfile"; then category=TLS_CERT_EXPIRED
+            elif grep -qiE "could not load root certificate|root certificate" "$errfile"; then category=TLS_CA_CONFIGURATION
+            elif grep -qi "certificate verify failed" "$errfile"; then category=TLS_CERTIFICATE_VERIFY
+            elif grep -qiE "ssl error|ssl syscall" "$errfile"; then category=TLS_HANDSHAKE
+            elif grep -qi "password authentication failed" "$errfile"; then category=AUTHENTICATION
+            elif grep -qi "no pg_hba.conf entry" "$errfile"; then category=SERVER_ACCESS_POLICY
+            elif grep -qi "too many connections" "$errfile"; then category=CONNECTION_LIMIT
+            elif grep -qi "role" "$errfile"; then category=ROLE_OR_AUTHENTICATION
+            fi
             echo "SEC015_CONNECTION_FAILURE_CATEGORY=$category"
             exit 1
           fi
