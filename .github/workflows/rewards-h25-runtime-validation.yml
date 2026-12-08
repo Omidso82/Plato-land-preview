@@ -1,0 +1,108 @@
+name: Rewards H25 migration runtime validation
+on:
+  push:
+    branches: [rewards/h25-runtime-validation]
+    paths:
+      - 'ops/rewards/h24/**'
+      - '.github/workflows/rewards-h25-runtime-validation.yml'
+permissions:
+  contents: read
+jobs:
+  production-candidates:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: supabase/postgres:17.6.1.136
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare disposable Production-shaped baseline
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $roles$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+          END $roles$;
+          CREATE SCHEMA IF NOT EXISTS auth;
+          CREATE TABLE auth.users (
+            id uuid PRIMARY KEY,
+            created_at timestamptz NOT NULL DEFAULT now(),
+            banned_until timestamptz
+          );
+          ALTER TABLE auth.users ENABLE ROW LEVEL SECURITY;
+          INSERT INTO auth.users(id,created_at) VALUES ('00000000-0000-4000-8000-000000000001',now());
+          CREATE SCHEMA IF NOT EXISTS extensions;
+          CREATE TABLE public.user_roles (user_id uuid NOT NULL, role text NOT NULL);
+          ALTER TABLE public.user_roles ENABLE ROW LEVEL SECURITY;
+          CREATE TABLE public.plato_land_active_ids_reports (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            archive_date text NOT NULL,
+            declared_count integer NOT NULL,
+            plato_ids text[] NOT NULL,
+            source_bot_id bigint NOT NULL,
+            sender_telegram_id bigint NOT NULL,
+            telegram_update_id bigint NOT NULL UNIQUE,
+            received_at timestamptz NOT NULL DEFAULT now()
+          );
+          ALTER TABLE public.plato_land_active_ids_reports ENABLE ROW LEVEL SECURITY;
+          GRANT INSERT,SELECT ON public.plato_land_active_ids_reports TO service_role;
+          INSERT INTO public.plato_land_active_ids_reports(archive_date,declared_count,plato_ids,source_bot_id,sender_telegram_id,telegram_update_id)
+          VALUES ('1405-01-01',1,ARRAY['FixturePlayer01'],987654321,123456789,1),
+                 ('1405-01-02',1,ARRAY['FixturePlayer02'],987654321,123456789,2),
+                 ('1405-01-03',1,ARRAY['FixturePlayer03'],987654321,123456789,3);
+          SQL
+      - name: Apply Production base candidate
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f ops/rewards/h24/production-base-candidate.sql
+      - name: Verify Auth projection trigger in disposable database
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO auth.users(id,created_at) VALUES ('00000000-0000-4000-8000-000000000002',now());
+          DO $assert$
+          BEGIN
+            IF (SELECT count(*) FROM rewards.auth_account_projection) <> 2 THEN RAISE EXCEPTION 'Auth projection/backfill trigger mismatch'; END IF;
+            IF NOT EXISTS (SELECT 1 FROM rewards.system_settings WHERE id=1 AND mode='paused') THEN RAISE EXCEPTION 'Rewards did not start paused'; END IF;
+            IF NOT (has_table_privilege('service_role','public.plato_land_active_ids_reports','INSERT') AND has_table_privilege('service_role','public.plato_land_active_ids_reports','SELECT')) THEN RAISE EXCEPTION 'Receiver service grants changed'; END IF;
+            IF NOT coalesce((SELECT relrowsecurity FROM pg_class WHERE oid='public.plato_land_active_ids_reports'::regclass),false) THEN RAISE EXCEPTION 'Receiver RLS changed'; END IF;
+            IF (SELECT count(*) FROM rewards.trusted_report_sources WHERE enabled) <> 1 THEN RAISE EXCEPTION 'Trusted source provenance seed mismatch'; END IF;
+          END $assert$;
+          SQL
+      - name: Apply Production scheduler candidate
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f ops/rewards/h24/production-scheduler-candidate.sql
+      - name: Verify scheduler jobs and protected receiver access
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $assert$
+          BEGIN
+            IF (SELECT count(*) FROM cron.job WHERE jobname IN ('rewards_daily_tehran','rewards_daily_tehran_final','rewards_manual_recovery')) <> 3 THEN RAISE EXCEPTION 'Expected scheduler jobs missing'; END IF;
+            IF NOT (has_table_privilege('rewards_report_worker','public.plato_land_active_ids_reports','SELECT') AND EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='plato_land_active_ids_reports' AND policyname='rewards_worker_report_read')) THEN RAISE EXCEPTION 'Worker Receiver access incomplete'; END IF;
+            IF NOT EXISTS (SELECT 1 FROM rewards.system_settings WHERE id=1 AND mode='paused') THEN RAISE EXCEPTION 'Scheduler changed mode'; END IF;
+          END $assert$;
+          SQL
+      - name: Exercise documented non-destructive rollback
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f ops/rewards/h24/production-rollback.sql
+      - name: Verify rollback state and preserved data
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $assert$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM rewards.system_settings WHERE id=1 AND mode='paused') THEN RAISE EXCEPTION 'Rollback did not keep feature paused'; END IF;
+            IF EXISTS (SELECT 1 FROM cron.job WHERE jobname IN ('rewards_daily_tehran','rewards_daily_tehran_final','rewards_manual_recovery')) THEN RAISE EXCEPTION 'Rewards cron jobs remain'; END IF;
+            IF NOT coalesce((SELECT relrowsecurity FROM pg_class WHERE oid='public.plato_land_active_ids_reports'::regclass),false) THEN RAISE EXCEPTION 'Receiver RLS was not preserved'; END IF;
+            IF NOT (has_table_privilege('service_role','public.plato_land_active_ids_reports','INSERT') AND has_table_privilege('service_role','public.plato_land_active_ids_reports','SELECT')) THEN RAISE EXCEPTION 'Receiver service grants were not preserved'; END IF;
+            IF (SELECT count(*) FROM public.plato_land_active_ids_reports) <> 3 THEN RAISE EXCEPTION 'Historical Receiver rows changed'; END IF;
+            IF (SELECT count(*) FROM rewards.auth_account_projection) <> 2 THEN RAISE EXCEPTION 'Auth projection was not preserved'; END IF;
+            IF (SELECT count(*) FROM rewards.trusted_report_sources) <> 1 THEN RAISE EXCEPTION 'Rewards data was not preserved'; END IF;
+          END $assert$;
+          SQL
