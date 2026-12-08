@@ -63,6 +63,115 @@ jobs:
         run: |
           set -euo pipefail
           export PATH=/usr/lib/postgresql/17/bin:$PATH
+          target="$(python3 - "$PGURI" <<'PY'
+          import sys
+          from urllib.parse import urlsplit
+          u = urlsplit(sys.argv[1])
+          host = u.hostname or ""
+          port = u.port or 5432
+          if not host or not host.replace(".", "").replace("-", "").isalnum():
+              raise SystemExit(2)
+          print(f"{host}\t{port}")
+          PY
+          )"
+          IFS=          if ! result="$(psql --dbname="$PGURI" --no-password -XAt -F '|' -v ON_ERROR_STOP=1 -c "SELECT current_user, ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()" 2>"$errfile")"; then
+            category="$(python3 - "$errfile" <<'PY'
+          import pathlib, sys
+          s = pathlib.Path(sys.argv[1]).read_text(errors="replace").lower()
+          checks = [
+           ("unexpected spaces", "URI_FORMAT"),
+           ("invalid connection option", "URI_FORMAT"),
+           ("could not translate host name", "HOST_DNS"),
+           ("could not resolve", "HOST_DNS"),
+           ("name or service not known", "HOST_DNS"),
+           ("connection timed out", "NETWORK_TIMEOUT"),
+           ("operation timed out", "NETWORK_TIMEOUT"),
+           ("connection refused", "NETWORK_REFUSED"),
+           ("no route to host", "NETWORK_ROUTE"),
+           ("does not match host name", "TLS_HOSTNAME_MISMATCH"),
+           ("does not match hostname", "TLS_HOSTNAME_MISMATCH"),
+           ("unable to get local issuer certificate", "TLS_CA_TRUST"),
+           ("unknown ca", "TLS_CA_TRUST"),
+           ("self-signed certificate", "TLS_CA_TRUST"),
+           ("certificate has expired", "TLS_CERT_EXPIRED"),
+           ("could not load root certificate", "TLS_CA_CONFIGURATION"),
+           ("certificate verify failed", "TLS_CERTIFICATE_VERIFY"),
+           ("root certificate", "TLS_CA_CONFIGURATION"),
+           ("ssl error", "TLS_HANDSHAKE"),
+           ("ssl syscall", "TLS_HANDSHAKE"),
+           ("password authentication failed", "AUTHENTICATION"),
+           ("role", "ROLE_OR_AUTHENTICATION"),
+           ("no pg_hba.conf entry", "SERVER_ACCESS_POLICY"),
+           ("too many connections", "CONNECTION_LIMIT"),
+          ]
+          for needle, label in checks:
+              if needle in s:
+                  print(label)
+                  break
+          else:
+              print("UNCLASSIFIED_CONNECTION_FAILURE")
+          PY)"
+            echo "SEC015_CONNECTION_FAILURE_CATEGORY=$category"
+            exit 1
+          fi
+          if [[ "$result" != 'sec015_backup_reader|t' ]]; then
+            echo SEC015_CONNECTION_IDENTITY_OR_TLS_ASSERTION_FAILED
+            exit 1
+          fi
+          echo SEC015_CONNECTION_TLS_VERIFY_FULL_PASS
+      - name: Stream encrypted logical backups
+        if: inputs.mode == 'encrypted_backup'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export PATH=/usr/lib/postgresql/17/bin:$PATH
+          mkdir -p "$RUNNER_TEMP/sec015"
+          pg_dump --dbname="$PGURI" --format=custom --no-password --lock-wait-timeout=5000 2>/dev/null | age -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/sec015/database.dump.age"
+          pg_dumpall --dbname="$PGURI" --globals-only --no-role-passwords --no-password 2>/dev/null | age -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/sec015/globals.sql.age"
+          test -s "$RUNNER_TEMP/sec015/database.dump.age"
+          test -s "$RUNNER_TEMP/sec015/globals.sql.age"
+          cd "$RUNNER_TEMP/sec015"
+          sha256sum database.dump.age globals.sql.age > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Upload encrypted candidates only
+        if: inputs.mode == 'encrypted_backup'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sec015-encrypted-candidate
+          path: ${{ runner.temp }}/sec015/
+          retention-days: 1
+          if-no-files-found: error
+\\t' read -r host port <<< "$target"
+          tlsfile="$RUNNER_TEMP/sec015-tls-error.txt"
+          if ! timeout 15 openssl s_client -brief -connect "$host:$port" -servername "$host" -verify_hostname "$host" -verify_return_error -CAfile "$PGSSLROOTCERT" </dev/null >/dev/null 2>"$tlsfile"; then
+            category="$(python3 - "$tlsfile" <<'PY'
+          import pathlib, sys
+          s = pathlib.Path(sys.argv[1]).read_text(errors="replace").lower()
+          checks = [
+              ("hostname mismatch", "TLS_HOSTNAME_MISMATCH"),
+              ("does not match", "TLS_HOSTNAME_MISMATCH"),
+              ("unable to get local issuer certificate", "TLS_CA_TRUST"),
+              ("unable to verify the first certificate", "TLS_CA_TRUST"),
+              ("self-signed certificate", "TLS_CA_TRUST"),
+              ("certificate has expired", "TLS_CERT_EXPIRED"),
+              ("certificate is not yet valid", "TLS_CERT_NOT_YET_VALID"),
+              ("no peer certificate", "TLS_NO_PEER_CERTIFICATE"),
+              ("timed out", "NETWORK_TIMEOUT"),
+              ("connection refused", "NETWORK_REFUSED"),
+          ]
+          for needle, label in checks:
+              if needle in s:
+                  print(label)
+                  break
+          else:
+              print("TLS_PROBE_UNCLASSIFIED")
+          PY
+          )"
+            echo "SEC015_TLS_PROBE_FAILURE_CATEGORY=$category"
+            exit 1
+          fi
+          echo SEC015_TLS_PROBE_PASS
           errfile="$RUNNER_TEMP/sec015-psql-error.txt"
           if ! result="$(psql --dbname="$PGURI" --no-password -XAt -F '|' -v ON_ERROR_STOP=1 -c "SELECT current_user, ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()" 2>"$errfile")"; then
             category="$(python3 - "$errfile" <<'PY'
