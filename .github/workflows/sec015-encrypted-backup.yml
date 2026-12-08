@@ -58,11 +58,46 @@ jobs:
         run: |
           set -euo pipefail
           export PATH=/usr/lib/postgresql/17/bin:$PATH
-          if ! result="$(psql --dbname="$PGURI" --no-password -XAt -F '|' -v ON_ERROR_STOP=1 -c "SELECT current_user, ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()" 2>/dev/null)"; then
-            echo SEC015_CONNECTION_CHECK_FAILED
+          errfile="$RUNNER_TEMP/sec015-psql-error.txt"
+          if ! result="$(psql --dbname="$PGURI" --no-password -XAt -F '|' -v ON_ERROR_STOP=1 -c "SELECT current_user, ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()" 2>"$errfile")"; then
+            category="$(python3 - "$errfile" <<'PY'
+import pathlib, sys
+s = pathlib.Path(sys.argv[1]).read_text(errors="replace").lower()
+checks = [
+ ("unexpected spaces", "URI_FORMAT"),
+ ("invalid connection option", "URI_FORMAT"),
+ ("could not translate host name", "HOST_DNS"),
+ ("could not resolve", "HOST_DNS"),
+ ("name or service not known", "HOST_DNS"),
+ ("connection timed out", "NETWORK_TIMEOUT"),
+ ("operation timed out", "NETWORK_TIMEOUT"),
+ ("connection refused", "NETWORK_REFUSED"),
+ ("no route to host", "NETWORK_ROUTE"),
+ ("certificate verify failed", "TLS_CERTIFICATE"),
+ ("certificate has expired", "TLS_CERTIFICATE"),
+ ("root certificate", "TLS_CERTIFICATE"),
+ ("ssl error", "TLS_HANDSHAKE"),
+ ("ssl syscall", "TLS_HANDSHAKE"),
+ ("password authentication failed", "AUTHENTICATION"),
+ ("role", "ROLE_OR_AUTHENTICATION"),
+ ("no pg_hba.conf entry", "SERVER_ACCESS_POLICY"),
+ ("too many connections", "CONNECTION_LIMIT"),
+]
+for needle, label in checks:
+    if needle in s:
+        print(label)
+        break
+else:
+    print("UNCLASSIFIED_CONNECTION_FAILURE")
+PY
+)"
+            echo "SEC015_CONNECTION_FAILURE_CATEGORY=$category"
             exit 1
           fi
-          test "$result" = 'sec015_backup_reader|t'
+          if [[ "$result" != 'sec015_backup_reader|t' ]]; then
+            echo SEC015_CONNECTION_IDENTITY_OR_TLS_ASSERTION_FAILED
+            exit 1
+          fi
           echo SEC015_CONNECTION_TLS_VERIFY_FULL_PASS
       - name: Stream encrypted logical backups
         if: inputs.mode == 'encrypted_backup'
