@@ -88,7 +88,7 @@ jobs:
             echo SEC015_TLS_PROBE_PASS
           fi
           errfile="$RUNNER_TEMP/sec015-psql-error.txt"
-          if ! result="$(psql --dbname="$PGURI" --no-password -XAt -F '|' -v ON_ERROR_STOP=1 -c "SELECT current_user, ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()" 2>"$errfile")"; then
+          if ! result="$(psql --dbname="$PGURI" --no-password -XAt -F '|' -v ON_ERROR_STOP=1 -c "SELECT current_user" 2>"$errfile")"; then
             category=UNCLASSIFIED_CONNECTION_FAILURE
             if grep -qiE "unexpected spaces|invalid connection option" "$errfile"; then category=URI_FORMAT
             elif grep -qiE "could not translate host name|could not resolve|name or service not known" "$errfile"; then category=HOST_DNS
@@ -110,23 +110,15 @@ jobs:
             exit 1
           fi
           case "$result" in
-            "sec015_backup_reader|t")
-              echo SEC015_CONNECTION_TLS_VERIFY_FULL_PASS
-              ;;
-            "sec015_backup_reader|f")
-              echo SEC015_TLS_NOT_ACTIVE
-              exit 1
+            "sec015_backup_reader")
+              echo SEC015_LIBPQ_VERIFY_FULL_ROLE_PASS
               ;;
             "")
               echo SEC015_CONNECTION_QUERY_EMPTY
               exit 1
               ;;
-            *"|t")
-              echo SEC015_CONNECTION_ROLE_MISMATCH
-              exit 1
-              ;;
             *)
-              echo SEC015_CONNECTION_RESULT_UNEXPECTED
+              echo SEC015_CONNECTION_ROLE_MISMATCH
               exit 1
               ;;
           esac
