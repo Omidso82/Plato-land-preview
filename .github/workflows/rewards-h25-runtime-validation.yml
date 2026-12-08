@@ -115,3 +115,5 @@ jobs:
             IF (SELECT count(*) FROM rewards.trusted_report_sources) <> 1 THEN RAISE EXCEPTION 'Rewards data was not preserved'; END IF;
           END $assert$;
           SQL
+
+# Runtime validation branch only; disposable PostgreSQL, no Production connection.
