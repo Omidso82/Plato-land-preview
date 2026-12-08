@@ -1,7 +1,54 @@
--- Production adaptation candidate: preserve existing Receiver table, RLS and grants.
--- NOT approved for execution: remaining production compatibility and Auth backfill review required.
+-- Production-specific additive candidate. Not yet applied.
+-- Preserve the existing Receiver table, RLS state and service_role grants.
+-- Only the isolated Rewards worker receives narrowly scoped Receiver SELECT access.
+-- Existing Auth accounts are not modified; a minimal projection is backfilled below.
+-- Initial operating mode is paused. Scheduler installation is a separate gated step.
 
--- H8-approved isolated synthetic Rewards staging. No existing Auth users are copied.
+BEGIN;
+
+DO $h25_preflight$
+DECLARE
+  n integer;
+BEGIN
+  IF current_user <> 'postgres' THEN
+    RAISE EXCEPTION 'Run this migration as postgres';
+  END IF;
+  IF to_regclass('public.plato_land_active_ids_reports') IS NULL THEN
+    RAISE EXCEPTION 'Existing Receiver table is missing';
+  END IF;
+  SELECT count(*) INTO n
+    FROM information_schema.columns
+   WHERE table_schema='public' AND table_name='plato_land_active_ids_reports';
+  IF n <> 8 THEN RAISE EXCEPTION 'Receiver column count mismatch'; END IF;
+  IF NOT coalesce((SELECT relrowsecurity FROM pg_class
+                    WHERE oid='public.plato_land_active_ids_reports'::regclass),false) THEN
+    RAISE EXCEPTION 'Receiver RLS must remain enabled';
+  END IF;
+  IF NOT (has_table_privilege('service_role','public.plato_land_active_ids_reports','INSERT')
+       AND has_table_privilege('service_role','public.plato_land_active_ids_reports','SELECT')) THEN
+    RAISE EXCEPTION 'Receiver service_role grants differ from reviewed baseline';
+  END IF;
+  IF to_regnamespace('rewards') IS NOT NULL
+     OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname LIKE 'rewards\_%' ESCAPE '\\') THEN
+    RAISE EXCEPTION 'Rewards objects or roles already exist; refuse partial/repeated install';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_policies
+              WHERE schemaname='public' AND tablename='plato_land_active_ids_reports'
+                AND policyname='rewards_worker_report_read') THEN
+    RAISE EXCEPTION 'Rewards Receiver policy already exists';
+  END IF;
+  IF to_regnamespace('extensions') IS NULL
+     OR NOT EXISTS (SELECT 1 FROM pg_available_extensions WHERE name='btree_gist') THEN
+    RAISE EXCEPTION 'Required extensions schema or btree_gist is unavailable';
+  END IF;
+  SELECT count(*) INTO n
+    FROM information_schema.columns
+   WHERE table_schema='auth' AND table_name='users'
+     AND column_name IN ('id','created_at','banned_until');
+  IF n <> 3 THEN RAISE EXCEPTION 'Required minimal Auth projection fields are missing'; END IF;
+END
+$h25_preflight$;
+
 CREATE ROLE rewards_auth_sync NOLOGIN NOINHERIT NOBYPASSRLS NOCREATEROLE NOCREATEDB;
 CREATE ROLE rewards_auth_reader NOLOGIN NOINHERIT NOBYPASSRLS NOCREATEROLE NOCREATEDB;
 CREATE ROLE rewards_report_worker NOLOGIN NOINHERIT NOBYPASSRLS NOCREATEROLE NOCREATEDB;
@@ -1844,3 +1891,5 @@ CREATE POLICY rewards_worker_history_insert ON rewards.report_attempt_history FO
 
 
 GRANT EXECUTE ON FUNCTION rewards.execute_report_job_candidate(uuid),rewards.retry_report_candidate(uuid,integer,interval),rewards.run_daily_report_candidate(uuid),rewards.process_daily_report(uuid,date,text),rewards.validate_report_source(uuid),rewards.resolve_archive_date(text),rewards.ingest_daily_candidate(text,date,text),rewards.claim_daily_identity(text,date,uuid),rewards.queue_daily_review(uuid,text,date,text),rewards.score_event(uuid,uuid),rewards.award_daily_candidate(uuid),rewards.limit_daily_award(uuid,uuid,date),rewards.cap_remaining(uuid,uuid,date,date,bigint),rewards.guard_late_daily(uuid,date),rewards.post_delta(uuid,text,bigint,bigint,bigint,bigint,text,uuid,uuid,uuid) TO rewards_report_worker;
+
+COMMIT;
