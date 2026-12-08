@@ -20,6 +20,20 @@ BEGIN
     FROM information_schema.columns
    WHERE table_schema='public' AND table_name='plato_land_active_ids_reports';
   IF n <> 8 THEN RAISE EXCEPTION 'Receiver column count mismatch'; END IF;
+  IF EXISTS (
+    SELECT 1
+      FROM (VALUES
+        ('id','uuid'),('archive_date','text'),('declared_count','integer'),
+        ('plato_ids','ARRAY'),('source_bot_id','bigint'),('sender_telegram_id','bigint'),
+        ('telegram_update_id','bigint'),('received_at','timestamp with time zone')
+      ) AS expected(column_name,data_type)
+     WHERE NOT EXISTS (
+       SELECT 1 FROM information_schema.columns c
+        WHERE c.table_schema='public' AND c.table_name='plato_land_active_ids_reports'
+          AND c.column_name=expected.column_name AND c.data_type=expected.data_type
+          AND c.is_nullable='NO'
+     )
+  ) THEN RAISE EXCEPTION 'Receiver column names/types differ from reviewed baseline'; END IF;
   IF NOT coalesce((SELECT relrowsecurity FROM pg_class
                     WHERE oid='public.plato_land_active_ids_reports'::regclass),false) THEN
     RAISE EXCEPTION 'Receiver RLS must remain enabled';
