@@ -109,11 +109,27 @@ jobs:
             echo "SEC015_CONNECTION_FAILURE_CATEGORY=$category"
             exit 1
           fi
-          if [[ "$result" != 'sec015_backup_reader|t' ]]; then
-            echo SEC015_CONNECTION_IDENTITY_OR_TLS_ASSERTION_FAILED
-            exit 1
-          fi
-          echo SEC015_CONNECTION_TLS_VERIFY_FULL_PASS
+          case "$result" in
+            "sec015_backup_reader|t")
+              echo SEC015_CONNECTION_TLS_VERIFY_FULL_PASS
+              ;;
+            "sec015_backup_reader|f")
+              echo SEC015_TLS_NOT_ACTIVE
+              exit 1
+              ;;
+            "")
+              echo SEC015_CONNECTION_QUERY_EMPTY
+              exit 1
+              ;;
+            *"|t")
+              echo SEC015_CONNECTION_ROLE_MISMATCH
+              exit 1
+              ;;
+            *)
+              echo SEC015_CONNECTION_RESULT_UNEXPECTED
+              exit 1
+              ;;
+          esac
       - name: Stream encrypted logical backups
         if: inputs.mode == 'encrypted_backup'
         shell: bash
