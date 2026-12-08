@@ -10,26 +10,24 @@ permissions:
 jobs:
   production-candidates:
     runs-on: ubuntu-latest
-    services:
-      db:
-        image: supabase/postgres:17.6.1.136
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d postgres"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 12
-    env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
+      - name: Build disposable PostgreSQL 17 runtime
+        run: |
+          docker build -t rewards-pg17 - <<'DOCKER'
+          FROM postgres:17-bookworm
+          RUN apt-get update && apt-get install -y --no-install-recommends postgresql-17-cron postgresql-contrib-17 && rm -rf /var/lib/apt/lists/*
+          DOCKER
+          docker run -d --name rewards-pg17 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=postgres rewards-pg17 -c shared_preload_libraries=pg_cron -c cron.database_name=postgres
+          for i in $(seq 1 60); do
+            if docker exec rewards-pg17 pg_isready -U postgres -d postgres; then exit 0; fi
+            sleep 2
+          done
+          echo "PostgreSQL 17 did not become ready" >&2
+          exit 1
       - name: Prepare disposable Production-shaped baseline
         run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          docker exec -i rewards-pg17 psql -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
           DO $roles$ BEGIN
             IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
             IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
@@ -64,10 +62,12 @@ jobs:
                  ('1405-01-03',1,ARRAY['FixturePlayer03'],987654321,123456789,3);
           SQL
       - name: Apply Production base candidate
-        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f ops/rewards/h24/production-base-candidate.sql
+        run: |
+          docker cp ops/rewards/h24/production-base-candidate.sql rewards-pg17:/tmp/production-base-candidate.sql
+          docker exec rewards-pg17 psql -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/production-base-candidate.sql
       - name: Verify Auth projection trigger in disposable database
         run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          docker exec -i rewards-pg17 psql -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
           INSERT INTO auth.users(id,created_at) VALUES ('00000000-0000-4000-8000-000000000002',now());
           DO $assert$
           BEGIN
@@ -79,10 +79,12 @@ jobs:
           END $assert$;
           SQL
       - name: Apply Production scheduler candidate
-        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f ops/rewards/h24/production-scheduler-candidate.sql
+        run: |
+          docker cp ops/rewards/h24/production-scheduler-candidate.sql rewards-pg17:/tmp/production-scheduler-candidate.sql
+          docker exec rewards-pg17 psql -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/production-scheduler-candidate.sql
       - name: Verify scheduler jobs and protected receiver access
         run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          docker exec -i rewards-pg17 psql -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
           DO $assert$
           BEGIN
             IF (SELECT count(*) FROM cron.job WHERE jobname IN ('rewards_daily_tehran','rewards_daily_tehran_final','rewards_manual_recovery')) <> 3 THEN RAISE EXCEPTION 'Expected scheduler jobs missing'; END IF;
@@ -91,10 +93,12 @@ jobs:
           END $assert$;
           SQL
       - name: Exercise documented non-destructive rollback
-        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f ops/rewards/h24/production-rollback.sql
+        run: |
+          docker cp ops/rewards/h24/production-rollback.sql rewards-pg17:/tmp/production-rollback.sql
+          docker exec rewards-pg17 psql -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/production-rollback.sql
       - name: Verify rollback state and preserved data
         run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          docker exec -i rewards-pg17 psql -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
           DO $assert$
           BEGIN
             IF NOT EXISTS (SELECT 1 FROM rewards.system_settings WHERE id=1 AND mode='paused') THEN RAISE EXCEPTION 'Rollback did not keep feature paused'; END IF;
