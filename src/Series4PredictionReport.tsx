@@ -109,10 +109,16 @@ export default function Series4PredictionReport({onDelivery}:{onDelivery:()=>Pro
       if(error||!Array.isArray(data?.results))throw new Error();
       const status=data.results.find((item:{destination:string})=>item.destination===target)?.status;
       setDelivery(status==='sent'?'ارسال تصویر تأیید شد.':
-        status==='failed'?'ارسال تصویر ناموفق بود.':
-        status==='unconfigured'?'مقصد تلگرام تنظیم نشده است.':'وضعیت ارسال را در تاریخچه بررسی کن.');
+        status==='failed'?'ارسال تصویر انجام نشد؛ شناسه درخواست ثبت شده و از ارسال دوباره خودداری شده است.':
+        status==='unconfigured'?'مقصد تلگرام تنظیم نشده است.':
+        status==='uncertain'?'نتیجه ارسال تصویر قطعی نیست؛ پیش از هر تلاش دوباره تاریخچه را بررسی کن.':'وضعیت ارسال را در تاریخچه بررسی کن.');
       await onDelivery();
-    }catch{setDelivery('ارسال تأیید نشد. قبل از تلاش دوباره، تاریخچه و مقصد تلگرام را بررسی کن.');}
+    }catch(error){
+      const detail=error instanceof Error?error.message.slice(0,180):'';
+      setDelivery((detail?'پاسخ سرویس دریافت نشد ('+detail+'). ':'پاسخ سرویس دریافت نشد. ')+
+        'نتیجه قطعی نیست؛ پیش از هر تلاش دوباره، تاریخچه را بررسی کن تا ارسال تکراری رخ ندهد.');
+      await onDelivery();
+    }
     finally{setImageBusy(false);}
   }
   useEffect(()=>()=>{if(imageUrl)URL.revokeObjectURL(imageUrl);},[imageUrl]);
