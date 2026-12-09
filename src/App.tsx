@@ -73,7 +73,7 @@ function App({publicAccountEntry=false,initialPage,initialAdminSection}:{publicA
  const [competitionSection,setCompetitionSection]=useState<'active'|'upcoming'|'archive'>('active');
  const [archiveYear,setArchiveYear]=useState('all');
  const [detailsTournament,setDetailsTournament]=useState<Tournament|null>(null);
- const REWARDS_PLAYER_PUBLIC_ENABLED=false;
+ const REWARDS_PLAYER_PUBLIC_ENABLED=true;
  const [adminSection,setAdminSection]=useState(()=>{const requested=initialAdminSection||new URLSearchParams(window.location.search).get('section');const valid=['overview','requests','schedule','results','news','pages','games','workspace','exports','maintenance','audit','health','help','tournaments','managers','users','temporary','content','bulk','telegram','players','predictions','tools','analytics','rewards'];return requested&&valid.includes(requested)?requested:'requests'});
  const [tournaments,setTournaments]=useState<Tournament[]>([]);
  const [tournamentsLoaded,setTournamentsLoaded]=useState(false),[tournamentsLoading,setTournamentsLoading]=useState(false),[tournamentsError,setTournamentsError]=useState('');
