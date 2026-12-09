@@ -250,3 +250,22 @@ END
 $h33_r3$;
 
 ROLLBACK;
+
+-- Independent post-rollback readback. The result row is the visible output of
+-- the harness and must show no synthetic Production rows or temporary grants.
+SELECT json_build_object(
+  'mode',(SELECT mode FROM rewards.system_settings WHERE id=1),
+  'players',(SELECT count(*) FROM rewards.players),
+  'test_identity_links',(SELECT count(*) FROM rewards.identity_links
+                          WHERE auth_user_id='__H33_TEST_ACTOR_UUID__'::uuid),
+  'wallets',(SELECT count(*) FROM rewards.wallets),
+  'reward_requests',(SELECT count(*) FROM rewards.reward_requests),
+  'point_transactions',(SELECT count(*) FROM rewards.point_transactions),
+  'test_active_permissions',(SELECT count(*) FROM rewards.manager_permissions
+                              WHERE auth_user_id='__H33_TEST_ACTOR_UUID__'::uuid AND revoked_at IS NULL),
+  'report_jobs',(SELECT count(*) FROM rewards.report_job_runs),
+  'audit_rows',(SELECT count(*) FROM rewards.audit_logs),
+  'auth_projection_unchanged',(SELECT p.created_at=u.created_at
+    FROM rewards.auth_account_projection p JOIN auth.users u ON u.id=p.id
+    WHERE p.id='__H33_TEST_ACTOR_UUID__'::uuid)
+) AS h33_r3_post_rollback_verification;
