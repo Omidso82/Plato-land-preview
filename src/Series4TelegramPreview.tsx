@@ -141,10 +141,27 @@ export default function Series4TelegramPreview(){
       const {data,error}=await supabase.functions.invoke('plato-land-series4-telegram',{
         body:{request_id:crypto.randomUUID(),destinations:targets,message:announcement},
       });
-      if(error||!Array.isArray(data?.results))throw new Error();
-      setReceipt(data.results.map((row:{destination:string;status:string})=>destinationLabel(row.destination)+' · '+statusLabel(row.status)).join(' | '));
+      if(error)throw error;
+      if(!Array.isArray(data?.results))throw new Error('پاسخ سرویس معتبر نبود.');
+      const results=data.results as Array<{destination:string;status:string}>;
+      setReceipt(results.map(row=>destinationLabel(row.destination)+' · '+statusLabel(row.status)).join(' | '));
+      const unresolved=results.filter(row=>row.status!=='sent');
+      if(unresolved.length){
+        setError(unresolved.map(row=>destinationLabel(row.destination)+' · '+(
+          row.status==='uncertain'?'نتیجه قطعی نیست؛ پیش از هر تلاش دوباره تاریخچه را بررسی کن.':
+          row.status==='failed'?'ارسال انجام نشد؛ شناسه درخواست برای جلوگیری از ارسال تکراری ثبت شده است.':
+          row.status==='unconfigured'?'مقصد در تنظیمات سرویس فعال نیست.':
+          'وضعیت ارسال: '+statusLabel(row.status)
+        )).join(' '));
+      }
       await refreshHistory();
-    }catch{setError('ارسال تأیید نشد. قبل از ساخت پیش‌نمایش دوباره، تاریخچه و مقصد تلگرام را بررسی کن.');}
+    }catch(error){
+      const detail=error instanceof Error?error.message.slice(0,180):'';
+      setError(detail
+        ?'پاسخ موفق از سرویس دریافت نشد ('+detail+'). ارسال را تکرار نکن؛ ابتدا تاریخچه را تازه‌سازی و وضعیت مقصد را بررسی کن.'
+        :'پاسخ موفق از سرویس دریافت نشد. ارسال را تکرار نکن؛ ابتدا تاریخچه را تازه‌سازی و وضعیت مقصد را بررسی کن.');
+      await refreshHistory();
+    }
     finally{setSending(false);}
   }
   async function copy(){
