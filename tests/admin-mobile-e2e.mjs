@@ -206,6 +206,7 @@ try {
     "/rest/v1/rpc/series4_registration_rule_slides",
     "/rest/v1/rpc/plato_temp_public_series3_active",
     "/rest/v1/rpc/plato_temp_public_archive_status",
+    "/rest/v1/rpc/rewards_manager_capabilities",
   ]);
   assert.deepEqual(dbWrites.filter(call => !readOnlyRpcCalls.has(call.path)), [],
     "synthetic tests must issue no mutations to the live database origin");
