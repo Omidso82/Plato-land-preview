@@ -36,6 +36,12 @@
 .admin-section-nav button strong{font-size:12px;font-weight:700;line-height:1.6}
 .admin-section-nav button small{font-size:10px;color:#969187;line-height:1.6}
 .admin-section-nav button.active small{color:#c4b27f}
+.admin-section-nav-detail-hidden,.admin-tools-detail-hidden{display:none!important}
+.admin-detail-toolbar{position:sticky;top:82px;z-index:9;display:flex;align-items:center;gap:16px;margin:0 0 18px;padding:12px 14px;border:1px solid rgba(202,168,91,.28);border-radius:14px;background:rgba(17,18,20,.96);box-shadow:0 10px 24px rgba(0,0,0,.32);backdrop-filter:blur(14px)}
+.admin-detail-toolbar>.outline-button{flex:0 0 auto;min-height:42px;white-space:nowrap}
+.admin-detail-toolbar>div{min-width:0}
+.admin-detail-toolbar .section-kicker{display:block;margin-bottom:2px}
+.admin-detail-toolbar h1{margin:0;color:#f1d58e;font-size:clamp(17px,2.4vw,23px);line-height:1.45}
 .admin-panel,.admin-layout{animation:adminSectionIn .2s ease both}
 @keyframes adminSectionIn{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 .admin-panel .admin-toolbar{margin-bottom:16px}
@@ -49,6 +55,10 @@
  .admin-layout{grid-template-columns:1fr}
 }
 @media(max-width:520px){
+ .admin-detail-toolbar{top:64px;gap:9px;margin:0 0 12px;padding:9px;border-radius:12px}
+ .admin-detail-toolbar>.outline-button{min-height:38px;padding:8px 10px;font-size:11px}
+ .admin-detail-toolbar h1{font-size:16px}
+ .admin-detail-toolbar .section-kicker{font-size:9px}
  .admin-section-nav{grid-template-columns:1fr 1fr;margin:14px 0 19px}
  .admin-section-nav button{gap:8px;padding:12px 9px}
  .admin-section-nav button>svg{flex-basis:19px;width:19px;height:19px}
