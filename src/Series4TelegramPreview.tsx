@@ -1,6 +1,7 @@
 import React,{useState} from 'react';
 import {supabase} from './supabase';
 import {resolveSeries4Matches,type buildSeries4Knockout} from './series4Knockout';
+import {resolveCurrentPlatoIds} from './playerIdDisplay';
 import Series4PredictionReport from './Series4PredictionReport';
 import PredictionCampaignManager from './PredictionCampaignManager';
 
@@ -21,6 +22,32 @@ type Row = {
   score_a:number|null;
   score_b:number|null;
 };
+
+type RankingPlayer = {
+  id:string;
+  plato_id:string;
+  registration_status:'main'|'waitlist';
+  games_played:number|null;
+  games_won:number|null;
+};
+
+function rankSeries4Players(items:RankingPlayer[]):RankingPlayer[]{
+  return [...items].sort((a,b)=>{
+    const aValid=a.games_played!==null&&a.games_won!==null&&a.games_played>0;
+    const bValid=b.games_played!==null&&b.games_won!==null&&b.games_played>0;
+    if(aValid&&!bValid)return -1;
+    if(!aValid&&bValid)return 1;
+    if(aValid&&bValid){
+      const rateDiff=(b.games_won!/b.games_played!)-(a.games_won!/a.games_played!);
+      if(rateDiff!==0)return rateDiff;
+    }
+    if(a.games_played!==null&&b.games_played!==null&&a.games_played!==b.games_played)
+      return a.games_played-b.games_played;
+    if(a.games_won!==null&&b.games_won!==null&&a.games_won!==b.games_won)
+      return b.games_won-a.games_won;
+    return a.plato_id.localeCompare(b.plato_id,'en',{sensitivity:'base'});
+  });
+}
 
 export default function Series4TelegramPreview(){
   const [showCampaigns,setShowCampaigns]=useState(false);
@@ -60,20 +87,58 @@ export default function Series4TelegramPreview(){
   async function drawReport() {
     if(!supabase)return '';
     const {data,error}=await supabase.from('plato_land_series4_seeding_draws')
-      .select('ranking_snapshot,pots_snapshot,groups_snapshot').maybeSingle();
+      .select('ranking_snapshot,pots_snapshot,groups_snapshot').eq('event_key','series4').maybeSingle();
     if(error)throw error;
-    if(!data)return '';
-    type Player={plato_id:string;games_played:number|null;games_won:number|null};
-    if(kind==='ranking')return (data.ranking_snapshot as Player[]).map((player,index)=>{
-      const percent=player.games_played&&player.games_won!==null
+    if(kind==='ranking'){
+      let ranking:RankingPlayer[];
+      if(Array.isArray(data?.ranking_snapshot)){
+        ranking=data.ranking_snapshot as RankingPlayer[];
+      }else{
+        const [registrationResult,statsResult]=await Promise.all([
+          supabase.from('plato_land_series4_registration_requests')
+            .select('id,plato_id,registration_status').in('registration_status',['main','waitlist'])
+            .order('created_at',{ascending:true}),
+          supabase.from('plato_land_series4_player_stats').select('request_id,games_played,games_won'),
+        ]);
+        if(registrationResult.error||statsResult.error)throw new Error('دریافت رتبه‌بندی جاری سری چهارم ناموفق بود.');
+        const statsById=new Map<string,{games_played:number;games_won:number}>(
+          (statsResult.data||[]).map((row:any)=>[String(row.request_id),{
+            games_played:Number(row.games_played),games_won:Number(row.games_won),
+          }]),
+        );
+        const submitted=(registrationResult.data||[]).map((row:any)=>{
+          const stats=statsById.get(String(row.id));
+          return {
+            id:String(row.id),plato_id:String(row.plato_id||''),registration_status:row.registration_status,
+            games_played:stats?stats.games_played:null,games_won:stats?stats.games_won:null,
+          } as RankingPlayer;
+        });
+        const currentIds=await resolveCurrentPlatoIds(supabase,submitted.map(player=>player.plato_id));
+        ranking=rankSeries4Players(submitted.map(player=>({
+          ...player,plato_id:currentIds.get(player.plato_id.trim().toLocaleLowerCase())||player.plato_id,
+        }))).filter(player=>player.registration_status==='main');
+      }
+      if(!ranking.length)return '';
+      const currentIds=await resolveCurrentPlatoIds(supabase,ranking.map(player=>player.plato_id));
+      return ranking.map((player,index)=>{
+      const displayedId=currentIds.get(player.plato_id.trim().toLocaleLowerCase())||player.plato_id;
+      const percent=player.games_played!==null&&player.games_played>0&&player.games_won!==null
         ? (100*player.games_won/player.games_played).toLocaleString('fa-IR',{maximumFractionDigits:2})+'٪'
         : '—';
-      return (index+1).toLocaleString('fa-IR')+'. '+player.plato_id+' · '+percent;
-    }).join('\n');
-    if(kind==='pots')return (data.pots_snapshot as Player[][]).map((players,index)=>
-      'سید '+(index+1).toLocaleString('fa-IR')+': '+players.map(player=>player.plato_id).join('، ')).join('\n');
-    return (data.groups_snapshot as {name:string;players:Player[]}[]).map(group=>
-      'گروه '+group.name+': '+group.players.map(player=>player.plato_id).join('، ')).join('\n');
+      return (index+1).toLocaleString('fa-IR')+'. '+displayedId+' · '+percent;
+      }).join('\n');
+    }
+    if(!data)return '';
+    if(kind==='pots'){
+      const pots=data.pots_snapshot as RankingPlayer[][];
+      const currentIds=await resolveCurrentPlatoIds(supabase,pots.flat().map(player=>player.plato_id));
+      return pots.map((players,index)=>'سید '+(index+1).toLocaleString('fa-IR')+': '+players.map(player=>
+        currentIds.get(player.plato_id.trim().toLocaleLowerCase())||player.plato_id).join('، ')).join('\n');
+    }
+    const groups=data.groups_snapshot as {name:string;players:RankingPlayer[]}[];
+    const currentIds=await resolveCurrentPlatoIds(supabase,groups.flatMap(item=>item.players.map(player=>player.plato_id)));
+    return groups.map(item=>'گروه '+item.name+': '+item.players.map(player=>
+      currentIds.get(player.plato_id.trim().toLocaleLowerCase())||player.plato_id).join('، ')).join('\n');
   }
   async function generate(){
     if(!supabase||busy||(isGroupReport&&!date))return;
