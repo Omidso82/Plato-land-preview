@@ -49,7 +49,7 @@ async function openRole(role, path = "/?page=admin&section=overview", mobile = t
     if (url.pathname === "/rest/v1/profiles") {
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
         display_name: "Synthetic "+role, plato_id: "R127_"+role, avatar_url: null, id: syntheticId,
-      }]), headers: { "content-range": "0-0/1" } });
+      }), headers: { "content-range": "0-0/1" } });
     }
     if (url.pathname === "/rest/v1/plato_id_scanner_access" && req.method === "GET") {
       const rows = role === "scanner_operator" ? [{
