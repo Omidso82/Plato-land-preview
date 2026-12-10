@@ -194,7 +194,12 @@ try {
   console.log("PASS regular-user role guard");
 
   const scanner = await openRole("scanner_operator", "/series2-slides-manager", false);
-  await scanner.page.getByRole("button", { name: /تصاویر و آپلود/ }).waitFor({ timeout: 15000 });
+  try { await scanner.page.getByRole("button", { name: /تصاویر و آپلود/ }).waitFor({ timeout: 15000 }); }
+  catch (error) {
+    console.log("SCANNER DEBUG BODY", (await scanner.page.locator("body").innerText()).slice(0,4000));
+    console.log("SCANNER DEBUG CALLS", JSON.stringify(apiCalls.filter(x=>x.role==="scanner_operator")));
+    throw error;
+  }
   assert.equal(await scanner.page.getByRole("button", { name: /مدیریت دسترسی اپراتورها/ }).count(), 0,
     "Scanner operator must not receive owner-only operator controls");
   await scanner.context.close();
