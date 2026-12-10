@@ -26,6 +26,53 @@ export const series4KnockoutStages:Record<string,string>={
   R4:'نیمه‌نهایی',R2:'فینال',THIRD:'رده‌بندی',
 };
 
+export type Series4Slot={plato_id:string;group:string;rank:number;label:string};
+export type Series4SlotBracket={firstRound:Array<{id:string;a:Series4Slot;b:Series4Slot}>;laterRounds:Array<Array<{id:string;fromA:string;fromB:string}>>};
+
+/** Creates the immutable 16-slot path before group results exist. */
+export function buildSeries4SlotBracket(randomBytes:(array:Uint32Array)=>Uint32Array=(a)=>crypto.getRandomValues(a)):Series4SlotBracket {
+  const slots:Series4Slot[]='ABCDEFGH'.split('').flatMap(group=>[1,2].map(rank=>({
+    plato_id:`${group}${rank}`,group,rank,label:`نفر ${rank} گروه ${group}`,
+  })));
+  const rand=(max:number)=>{
+    if(!Number.isSafeInteger(max)||max<1)throw new Error('محدوده تصادفی معتبر نیست.');
+    const ceiling=Math.floor(0x100000000/max)*max;
+    for(let attempt=0;attempt<128;attempt++){
+      const value=new Uint32Array(1);
+      const bytes=randomBytes(value);
+      if(!(bytes instanceof Uint32Array)||bytes.length<1)throw new Error('مولد تصادفی معتبر نیست.');
+      if(bytes[0]<ceiling)return bytes[0]%max;
+    }
+    throw new Error('مولد تصادفی پاسخ معتبر نداد.');
+  };
+  const shuffle=<T,>(items:T[])=>{
+    const result=[...items];
+    for(let i=result.length-1;i>0;i--){const j=rand(i+1);[result[i],result[j]]=[result[j],result[i]];}
+    return result;
+  };
+  const pairs:Array<[Series4Slot,Series4Slot]>=[];
+  const pair=(remaining:Series4Slot[]):boolean=>{
+    if(!remaining.length)return true;
+    const a=remaining[0];
+    for(const b of shuffle(remaining.slice(1).filter(slot=>slot.group!==a.group))){
+      const next=remaining.filter(slot=>slot!==a&&slot!==b);
+      pairs.push([a,b]);
+      if(pair(next))return true;
+      pairs.pop();
+    }
+    return false;
+  };
+  if(!pair(shuffle(slots)))throw new Error('ساخت قرعه بدون رویارویی هم‌گروهی‌ها ممکن نیست.');
+  const firstRound=pairs.map(([a,b],index)=>({id:`R16-${index+1}`,a,b}));
+  const laterRounds:Array<Array<{id:string;fromA:string;fromB:string}>>=[];
+  let previous=firstRound.map(match=>match.id),roundSize=8;
+  while(previous.length>1){
+    const next=Array.from({length:previous.length/2},(_,index)=>({id:`R${roundSize}-${index+1}`,fromA:previous[index*2],fromB:previous[index*2+1]}));
+    laterRounds.push(next);previous=next.map(match=>match.id);roundSize/=2;
+  }
+  return {firstRound,laterRounds};
+}
+
 export function selectSeries4Qualifiers(
   groups: Series4Qualifier[][],
   playoff?:Series4Playoff|null,
