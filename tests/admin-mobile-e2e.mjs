@@ -166,7 +166,11 @@ try {
   await page.waitForURL(/section=managers/);
   await page.goBack();
   await page.waitForURL(/section=overview/);
-  await page.waitForFunction(y => Math.abs(window.scrollY-y) < 8, dashboardScroll, { timeout: 5000 });
+  try { await page.waitForFunction(y => Math.abs(window.scrollY-y) < 8, dashboardScroll, { timeout: 5000 }); }
+  catch (error) {
+    console.log("BACK SCROLL DEBUG", JSON.stringify({expected:dashboardScroll,actual:await page.evaluate(()=>window.scrollY),url:page.url(),state:await page.evaluate(()=>history.state)}));
+    throw error;
+  }
 
   await page.goto(base + "/account?page=admin&section=users", { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "بازگشت به داشبورد" }).waitFor();
