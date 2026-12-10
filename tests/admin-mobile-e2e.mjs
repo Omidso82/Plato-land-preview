@@ -105,13 +105,35 @@ try {
   const columns = await nav.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length);
   assert.equal(columns, 2, "admin cards should use two mobile columns");
 
-  await nav.getByRole("button", { name: /^مسابقات/ }).click();
+  const cardCount = await nav.getByRole("button").count();
+  const labels = await nav.getByRole("button").allTextContents();
+  for (let i = 1; i < cardCount; i++) {
+    await nav.getByRole("button").nth(i).click();
+    await page.waitForURL(url => new URL(url).searchParams.get("section") !== "overview");
+    const openedSection = new URL(page.url()).searchParams.get("section");
+    assert.ok(openedSection, "every dashboard card must open an internal section: "+labels[i]);
+    assert.ok(await page.getByRole("button", { name: "بازگشت به داشبورد" }).isVisible(),
+      "each card view must show the fixed return control: "+labels[i]);
+    assert.equal(await nav.isVisible(), false, "dashboard cards should not remain below the detail view: "+labels[i]);
+    await page.getByRole("button", { name: "بازگشت به داشبورد" }).click();
+    await page.waitForURL(url => new URL(url).searchParams.get("section") === "overview");
+  }
+  console.log("PASS owner mobile navigation for all "+(cardCount-1)+" section cards and dedicated detail views");
+
+  const tournamentsButton = nav.getByRole("button", { name: /^مسابقات/ });
+  await page.evaluate(() => window.scrollTo(0, Math.min(620, document.documentElement.scrollHeight-window.innerHeight-20)));
+  await tournamentsButton.evaluate(el => el.scrollIntoView({block:"center"}));
+  const dashboardScroll = await page.evaluate(() => window.scrollY);
+  assert.ok(dashboardScroll > 0, "mobile dashboard needs a nonzero scroll position for restoration coverage");
+  await tournamentsButton.click();
   await page.waitForURL(/section=tournaments/);
   const titleField = page.getByLabel("عنوان مسابقه");
   await titleField.waitFor();
   await titleField.fill("R127 synthetic unsaved tournament");
   await page.getByRole("button", { name: "بازگشت به داشبورد" }).click();
   await page.waitForURL(/section=overview/);
+  await page.waitForFunction(y => Math.abs(window.scrollY-y) < 8, dashboardScroll, { timeout: 5000 });
+
   await nav.getByRole("button", { name: /^بازیکنان و سوابق/ }).click();
   await page.waitForURL(/section=players/);
   await page.getByRole("button", { name: /مدیریت آیدی‌های فعال/ }).click();
@@ -128,29 +150,24 @@ try {
     "dismissing the confirmation must not invoke the activation endpoint");
   await page.getByRole("button", { name: "بازگشت به داشبورد" }).click();
   await page.waitForURL(/section=overview/);
-  await nav.getByRole("button", { name: /^مسابقات/ }).click();
+  await tournamentsButton.click();
   await page.waitForURL(/section=tournaments/);
   assert.equal(await page.getByLabel("عنوان مسابقه").inputValue(), "R127 synthetic unsaved tournament",
     "unsaved tournament form input must survive section changes");
-
-  await page.evaluate(() => window.scrollTo(0, 620));
-  await page.waitForTimeout(150);
-  const savedScroll = await page.evaluate(() => window.scrollY);
   await page.getByRole("button", { name: "بازگشت به داشبورد" }).click();
-  // This button is only present in the detail toolbar; browser back must restore the overview and scroll.
   await page.waitForURL(/section=overview/);
-  await page.waitForFunction(y => Math.abs(window.scrollY-y) < 8, savedScroll, { timeout: 5000 });
 
   await nav.getByRole("button", { name: /^مدیران مسابقه/ }).evaluate(el => el.click());
   await page.waitForURL(/section=managers/);
   await page.goBack();
   await page.waitForURL(/section=overview/);
+  await page.waitForFunction(y => Math.abs(window.scrollY-y) < 8, dashboardScroll, { timeout: 5000 });
 
   await page.goto(base + "/account?page=admin&section=users", { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "بازگشت به داشبورد" }).waitFor();
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "بازگشت به داشبورد" }).waitFor();
-  console.log("PASS owner mobile cards, section URL, sticky return, scroll restore, browser Back, direct deep link/reload, unsaved form retention, confirm-cancel safety");
+  console.log("PASS owner cards, dedicated sections, mobile layout, return, scroll restore, browser Back/reload, unsaved form retention, confirm-cancel safety");
 
   const manager = await openRole("tournament_admin");
   const managerNav = manager.page.getByRole("navigation", { name: "بخش‌های مدیریت" });
