@@ -162,13 +162,14 @@ try {
   await page.getByRole("button", { name: "بازگشت به داشبورد" }).click();
   await page.waitForURL(/section=overview/);
 
+  const backScroll = await page.evaluate(() => window.scrollY);
   await nav.getByRole("button", { name: /^مدیران مسابقه/ }).evaluate(el => el.click());
   await page.waitForURL(/section=managers/);
   await page.goBack();
   await page.waitForURL(/section=overview/);
-  try { await page.waitForFunction(y => Math.abs(window.scrollY-y) < 8, dashboardScroll, { timeout: 5000 }); }
+  try { await page.waitForFunction(y => Math.abs(window.scrollY-y) < 8, backScroll, { timeout: 5000 }); }
   catch (error) {
-    console.log("BACK SCROLL DEBUG", JSON.stringify({expected:dashboardScroll,actual:await page.evaluate(()=>window.scrollY),url:page.url(),state:await page.evaluate(()=>history.state)}));
+    console.log("BACK SCROLL DEBUG", JSON.stringify({expected:backScroll,actual:await page.evaluate(()=>window.scrollY),url:page.url(),state:await page.evaluate(()=>history.state)}));
     throw error;
   }
 
