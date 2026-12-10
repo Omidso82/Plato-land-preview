@@ -26,6 +26,34 @@ export const series4KnockoutStages:Record<string,string>={
   R4:'نیمه‌نهایی',R2:'فینال',THIRD:'رده‌بندی',
 };
 
+export type Series4Slot={plato_id:string;group:string;rank:number;label:string};
+export type Series4SlotBracket={firstRound:Array<{id:string;a:Series4Slot;b:Series4Slot}>;laterRounds:Array<Array<{id:string;fromA:string;fromB:string}>>};
+
+/** Creates the immutable 16-slot path before group results exist. */
+export function buildSeries4SlotBracket(randomBytes:(array:Uint32Array)=>Uint32Array=(a)=>crypto.getRandomValues(a)):Series4SlotBracket {
+  const slots:Series4Slot[]='ABCDEFGH'.split('').flatMap(group=>[1,2].map(rank=>({
+    plato_id:`${group}${rank}`,group,rank,label:`نفر ${rank} گروه ${group}`,
+  })));
+  const remaining=[...slots];
+  const firstRound:Array<{id:string;a:Series4Slot;b:Series4Slot}>=[];
+  const rand=(max:number)=>{const value=new Uint32Array(1);randomBytes(value);return Math.floor(value[0]/0x100000000*max)};
+  while(remaining.length){
+    const a=remaining.splice(rand(remaining.length),1)[0];
+    const valid=remaining.map((slot,index)=>({slot,index})).filter(item=>item.slot.group!==a.group);
+    if(!valid.length)throw new Error('ساخت قرعه بدون رویارویی هم‌گروهی‌ها ممکن نیست.');
+    const b=valid[rand(valid.length)].slot;
+    remaining.splice(remaining.indexOf(b),1);
+    firstRound.push({id:`R16-${firstRound.length+1}`,a,b});
+  }
+  const laterRounds:Array<Array<{id:string;fromA:string;fromB:string}>>=[];
+  let previous=firstRound.map(match=>match.id),roundSize=8;
+  while(previous.length>1){
+    const next=Array.from({length:previous.length/2},(_,index)=>({id:`R${roundSize}-${index+1}`,fromA:previous[index*2],fromB:previous[index*2+1]}));
+    laterRounds.push(next);previous=next.map(match=>match.id);roundSize/=2;
+  }
+  return {firstRound,laterRounds};
+}
+
 export function selectSeries4Qualifiers(
   groups: Series4Qualifier[][],
   playoff?:Series4Playoff|null,
