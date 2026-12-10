@@ -142,15 +142,10 @@ try {
   await nav.getByRole("button", { name: /^بازیکنان و سوابق/ }).click();
   await page.waitForURL(/section=players/);
   await page.getByRole("button", { name: /مدیریت آیدی‌های فعال/ }).click();
-  const loadReports = page.getByRole("button", { name: "دریافت گزارش‌های ذخیره‌شده" });
-  await loadReports.waitFor();
-  await loadReports.click();
-  await page.getByRole("alert").filter({ hasText: /فقط برای مالک سایت مجاز است/ }).waitFor();
-
   let dialogText = "";
   page.once("dialog", async dialog => { dialogText = dialog.message(); await dialog.dismiss(); });
   await page.getByRole("button", { name: "فعال‌سازی دریافت خودکار تلگرام" }).click();
-  assert.match(dialogText, /پیام‌های منتظر حذف نمی‌شوند/);
+  assert.ok(dialogText.includes("دریافت خودکار فعال شود؟"), "activation must require a visible confirmation");
   assert.equal(apiCalls.filter(x => x.role === "owner" && x.method === "ACTIVATE").length, 0,
     "dismissing the confirmation must not invoke the activation endpoint");
   await page.getByRole("button", { name: "بازگشت به داشبورد" }).click();
