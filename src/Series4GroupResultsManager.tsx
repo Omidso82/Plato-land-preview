@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 7861)
-Total output lines: 459
-
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import { resolveCurrentPlatoIds } from './playerIdDisplay';
@@ -169,7 +166,185 @@ export default function Series4GroupResultsManager() {
     if(!supabase)return;
     const [schedule,tie]=await Promise.all([
       supabase.from('plato_land_series4_knockout_schedule').select('dates,version').maybeSingle(),
-   …2861 tokens truncated…</p>}
+      supabase.from('plato_land_series4_cutoff_playoff').select('player_a,player_b,score_a,score_b,group_versions').maybeSingle(),
+    ]);
+    if(schedule.error||tie.error){
+      setExtrasReady(false);
+      setExtrasMessage('دریافت تاریخ‌های حذفی یا نتیجه پلی‌آف ناموفق بود.');
+      return;
+    }
+    setStageDates(schedule.data?.dates??{});
+    setScheduleVersion(schedule.data?.version??0);
+    setPlayoff(tie.data);
+    setExtrasReady(true);
+    setExtrasMessage('');
+  },[]);
+  useEffect(()=>{void loadExtras();},[loadExtras]);
+  const groupVersions=Object.fromEntries(rows.map(row=>[row.match_id,row.version]));
+  const groupStageComplete=standings.length>0 && pending===0 &&
+    standings.every(({group,players})=>players.length===4 && rows.filter(row=>row.group_name===group).length===6);
+  let qualificationError='';
+  let qualifiers:ReturnType<typeof selectSeries4Qualifiers>=[];
+  let playoffPlayers:Series4PlayoffRequired['players']|undefined;
+  const currentPlayoff=playoff&&Object.keys(playoff.group_versions).length===rows.length&&
+    rows.every(row=>playoff.group_versions[row.match_id]===row.version)?playoff:null;
+  if(groupStageComplete&&!locked){
+    try{
+      qualifiers=selectSeries4Qualifiers(standings.map(({group,players})=>
+        players.map(player=>({...player,group,rank:player.rank!}))),currentPlayoff);
+    }catch(error){
+      qualificationError=(error as Error).message;
+      if(error instanceof Series4PlayoffRequired)playoffPlayers=error.players;
+    }
+  }
+  async function savePlayoff(){
+    if(!supabase||!playoffPlayers||!extrasReady||knockoutBusy)return;
+    if(!/^(5-[0-4]|[0-4]-5)$/.test(playoffScore.trim())){
+      setExtrasMessage('نتیجه را مانند 5-3 وارد کن.');return;
+    }
+    const [scoreA,scoreB]=playoffScore.trim().split('-').map(Number);
+    setKnockoutBusy(true);
+    try{
+      const {error}=await supabase.rpc('series4_owner_save_cutoff_playoff',{
+        p_player_a:playoffPlayers[0].plato_id,p_player_b:playoffPlayers[1].plato_id,
+        p_score_a:scoreA,p_score_b:scoreB,p_group_versions:groupVersions,
+      });
+      if(error)throw error;
+      await loadExtras();
+      setPlayoffScore('');
+      setKnockout(null);
+    }catch{setExtrasMessage('ذخیره نتیجه پلی‌آف انجام نشد. نتایج گروهی و پلی‌آف را تازه‌سازی کن.');}
+    finally{setKnockoutBusy(false);}
+  }
+  const stageKeys=knockout?[...new Set([
+    knockout.firstRound[0].id.split('-')[0],
+    ...knockout.laterRounds.map(stage=>stage[0].id.split('-')[0]),
+    ...(knockout.mode==='pre_draw_slots'?[]:['THIRD']),
+  ])]:[];
+  const formatStageDate=(stage:string)=>stageDates[stage]
+    ? new Date(stageDates[stage]+'T12:00:00').toLocaleDateString('fa-IR',{dateStyle:'long'})
+    : 'تاریخ تعیین نشده';
+  async function saveStageDates(){
+    if(!supabase||!locked||knockoutBusy||!extrasReady)return;
+    setKnockoutBusy(true);setExtrasMessage('');
+    try{
+      const dates=Object.fromEntries(stageKeys.filter(stage=>stageDates[stage]).map(stage=>[stage,stageDates[stage]]));
+      const {data,error}=await supabase.rpc('series4_owner_save_knockout_schedule',{p_dates:dates,p_version:scheduleVersion});
+      if(error)throw error;
+      setScheduleVersion(data);
+      setExtrasMessage('تاریخ مراحل حذفی ذخیره شد.');
+    }catch{setExtrasMessage('ذخیره تاریخ‌ها انجام نشد. تاریخ مراحل باید به ترتیب باشد. اگر تغییر دیگری ثبت شده، برنامه را تازه‌سازی کن.');}
+    finally{setKnockoutBusy(false);}
+  }
+  async function scoreKnockout(id:string) {
+    if(!supabase||!locked||knockoutBusy)return;
+    const value=scoreDrafts[id]?.trim()??'';
+    if(!/^(5-[0-4]|[0-4]-5)$/.test(value)){setKnockoutError('نتیجه را مانند ۵-۳ با اعداد انگلیسی وارد کن.');return;}
+    const [a,b]=value.split('-').map(Number);
+    setKnockoutBusy(true);
+    setKnockoutError('');
+    try {
+      const {error}=await supabase.rpc(knockout?.mode==='pre_draw_slots'
+        ?'series4_owner_score_knockout_slots':'series4_owner_score_knockout',{
+        p_match_id:id,p_score_a:a,p_score_b:b,p_version:scores[id]?.version??0,
+      });
+      if(error)throw error;
+      await loadKnockout();
+    } catch(error) {
+      setKnockoutError((error as {message?:string}).message||'ثبت نتیجه ناموفق بود.');
+    } finally {setKnockoutBusy(false);}
+  }
+  const participants=new Map<string,[string|undefined,string|undefined]>();
+  const slotPlayers=new Map(qualifiers.map(player=>[player.group+player.rank,player.plato_id]));
+  for(const match of knockout?.firstRound??[]) participants.set(match.id,[
+    knockout?.mode==='pre_draw_slots'?slotPlayers.get((match.a as Series4Slot).group+(match.a as Series4Slot).rank)|| (match.a as Series4Slot).label:match.a.plato_id,
+    knockout?.mode==='pre_draw_slots'?slotPlayers.get((match.b as Series4Slot).group+(match.b as Series4Slot).rank)|| (match.b as Series4Slot).label:match.b.plato_id,
+  ]);
+  function advance(id:string,loser=false) {
+    const score=scores[id];
+    const pair=participants.get(id);
+    if(!score||!pair)return undefined;
+    return pair[(score.score_a>score.score_b)!==loser?0:1];
+  }
+  for(const round of knockout?.laterRounds??[]) {
+    for(const match of round) participants.set(match.id,[advance(match.fromA),advance(match.fromB)]);
+  }
+  if(knockout)participants.set(knockout.thirdPlace.id,[advance(knockout.thirdPlace.fromA,true),advance(knockout.thirdPlace.fromB,true)]);
+  function scoreForm(id:string) {
+    if(!locked)return null;
+    if(knockout?.mode==='pre_draw_slots'&&(!groupStageComplete||qualifiers.length!==16))
+      return <span style={muted}> · در انتظار قطعی‌شدن رتبه‌های اول و دوم</span>;
+    const pair=participants.get(id);
+    const score=scores[id];
+    if(!pair?.[0]||!pair[1])return <span style={muted}> · در انتظار تعیین بازیکنان</span>;
+    return <div style={{margin:'5px 0 10px'}}>
+      <bdi>{pair[0]}</bdi> در برابر <bdi>{pair[1]}</bdi>
+      <input aria-label={'نتیجه '+id} dir="ltr" placeholder="5-3" style={{...input,width:85,margin:'0 8px'}}
+        value={scoreDrafts[id]??(score?score.score_a+'-'+score.score_b:'')}
+        onChange={event=>setScoreDrafts(previous=>({...previous,[id]:event.target.value}))}/>
+      <button type="button" style={secondary} disabled={knockoutBusy} onClick={()=>void scoreKnockout(id)}>ذخیره نتیجه</button>
+    </div>;
+  }
+  async function save(row:MatchResult) {
+    if(!supabase)return;
+    const d=drafts[row.match_id]||emptyDraft(row);
+    let scoreA:number|null=null,scoreB:number|null=null;
+    if(d.status==='completed'){
+      if(!/^\d+$/.test(d.scoreA)||!/^\d+$/.test(d.scoreB)){setError('برای نتیجه عادی، هر دو امتیاز را با عدد صحیح وارد کن.');setMessage('');return;}
+      scoreA=Number(d.scoreA);scoreB=Number(d.scoreB);
+      if(!Number.isSafeInteger(scoreA)||!Number.isSafeInteger(scoreB)||scoreA<0||scoreB<0||Math.max(scoreA,scoreB)!==5||scoreA===scoreB){
+        setError('نتیجه باید پنج‌امتیازی باشد؛ برنده ۵ و بازنده ۰ تا ۴.');setMessage('');return;
+      }
+    }
+    setSaving(row.match_id);setError('');setMessage('');
+    const {data:authData,error:authError}=await supabase.auth.getUser();
+    if(authError||!authData.user){setError('نشست معتبر مالک پیدا نشد؛ دوباره وارد پنل شو.');setSaving(null);return;}
+    const {data,error:saveError}=await supabase.from('plato_land_series4_group_match_results')
+      .update({result_status:d.status,score_a:scoreA,score_b:scoreB})
+      .eq('match_id',row.match_id).eq('version',row.version).select('match_id,version').maybeSingle();
+    if(saveError||!data){setError('ذخیره نتیجه انجام نشد: '+(saveError?.message||'نتیجه در همین زمان تغییر کرده است؛ ابتدا تازه‌سازی کن.'));setSaving(null);return;}
+    setMessage('نتیجه '+row.match_id+' ذخیره شد. نسخه '+fa(data.version)+'؛ سابقه اصلاحات حفظ شده است.');
+    await load();setSaving(null);
+  }
+  return <details dir="rtl" open style={panel}>
+    <summary style={{cursor:'pointer',color:'#f3dfad',fontSize:17,fontWeight:800}}>ثبت نتایج بازی‌های گروهی سری چهارم</summary>
+    <div style={{marginTop:10}}>
+    <div style={{display:'flex',justifyContent:'flex-end',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+      <div><p style={{...muted,margin:'4px 0 0'}}>هر برد ۳ امتیاز</p></div>
+      <button type="button" style={secondary} disabled={loading} onClick={()=>void load()}>{loading?'در حال دریافت…':'تازه‌سازی'}</button>
+    </div>
+    {!loading && rows.length===0 && <div style={{...card,marginTop:10}}>
+      <p style={muted}>پس از ذخیره قرعه گروهی، تاریخ هر سه دور را وارد کن.</p>
+      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+        {dates.map((date,index)=><label key={index} style={muted}>تاریخ دور {fa(index+1)}
+          <input type="date" value={date} disabled={creating} style={input}
+            onChange={event=>setDates(previous=>previous.map((value,i)=>i===index?event.target.value:value))}/>
+        </label>)}
+      </div>
+      <button type="button" style={primary} disabled={creating||!dates.every(Boolean)} onClick={()=>void createSchedule()}>
+        {creating?'در حال ذخیره…':'ذخیره برنامه گروهی'}
+      </button>
+    </div>}
+    <details style={{...card,marginTop:12}}>
+      <summary style={{cursor:'pointer',color:'#e4c77e',fontWeight:800}}>برنامه رسمی مسابقات گروهی</summary>
+      {!loading&&days.length===0&&<p style={muted}>برنامه گروهی هنوز ذخیره نشده است.</p>}
+      {days.map(date=><details key={date} style={{...card,marginTop:8}}>
+        <summary>{new Date(date+'T12:00:00').toLocaleDateString('fa-IR',{dateStyle:'long'})}
+          {' · '+fa(rows.filter(row=>row.match_date===date).length)+' بازی'}</summary>
+        <ul style={{paddingInlineStart:20}}>
+          {rows.filter(row=>row.match_date===date).map(row=><li key={row.match_id}>
+            گروه {row.group_name} · دور {fa(row.round_no)} · بازی {fa(row.match_no)}
+            {' · '}<bdi>{row.player_a_plato_id}</bdi> در برابر <bdi>{row.player_b_plato_id}</bdi>
+          </li>)}
+        </ul>
+        <button type="button" style={secondary} onClick={()=>{setDay(date);setGroup('ALL');}}>فیلتر نتایج همین روز</button>
+      </details>)}
+    </details>
+    <div style={{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:7,marginTop:12}}>
+      {[['کل بازی‌ها',rows.length],['ثبت نتیجه',done],['عدم حضور دوطرفه',noShows],['در انتظار',pending]].map(([label,value])=><div key={String(label)} style={{...card,padding:8}}><div style={{...muted,fontSize:10}}>{label}</div><strong style={{fontSize:20,color:'#e4c77e'}}>{loading?'—':fa(Number(value))}</strong></div>)}
+    </div>
+    {error&&<p role="alert" style={{color:'#efaaaa',fontSize:12}}>{error}</p>}
+    {message&&<p role="status" style={{color:'#b8dfa9',fontSize:12}}>{message}</p>}
     <div style={{...card,marginTop:12,width:'100%',maxWidth:'100%',minWidth:0,boxSizing:'border-box',overflow:'hidden'}}>
       <strong style={{color:'#e4c77e'}}>جدول امتیازات گروه‌ها</strong>
       <p style={muted}>مرتب‌سازی بر اساس امتیاز، تفاضل ست و ست برده‌شده است. در تساوی دو بازیکن، نتیجه رودررو تعیین‌کننده است. تساوی حل‌نشده با رتبه مشترک نمایش داده می‌شود.</p>
