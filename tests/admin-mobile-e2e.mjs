@@ -132,7 +132,11 @@ try {
   await titleField.fill("R127 synthetic unsaved tournament");
   await page.getByRole("button", { name: "بازگشت به داشبورد" }).click();
   await page.waitForURL(/section=overview/);
-  await page.waitForFunction(y => Math.abs(window.scrollY-y) < 8, dashboardScroll, { timeout: 5000 });
+  try { await page.waitForFunction(y => Math.abs(window.scrollY-y) < 8, dashboardScroll, { timeout: 5000 }); }
+  catch (error) {
+    console.log("SCROLL DEBUG", JSON.stringify({expected:dashboardScroll,actual:await page.evaluate(()=>window.scrollY),url:page.url(),state:await page.evaluate(()=>history.state)}));
+    throw error;
+  }
 
   await nav.getByRole("button", { name: /^بازیکنان و سوابق/ }).click();
   await page.waitForURL(/section=players/);
