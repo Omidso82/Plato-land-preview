@@ -130,11 +130,13 @@ export default function Series4TelegramPreview(){
     }
     if(!data)return '';
     if(kind==='pots'){
+      if(!Array.isArray(data.pots_snapshot))return '';
       const pots=data.pots_snapshot as RankingPlayer[][];
       const currentIds=await resolveCurrentPlatoIds(supabase,pots.flat().map(player=>player.plato_id));
       return pots.map((players,index)=>'سید '+(index+1).toLocaleString('fa-IR')+': '+players.map(player=>
         currentIds.get(player.plato_id.trim().toLocaleLowerCase())||player.plato_id).join('، ')).join('\n');
     }
+    if(!Array.isArray(data.groups_snapshot))return '';
     const groups=data.groups_snapshot as {name:string;players:RankingPlayer[]}[];
     const currentIds=await resolveCurrentPlatoIds(supabase,groups.flatMap(item=>item.players.map(player=>player.plato_id)));
     return groups.map(item=>'گروه '+item.name+': '+item.players.map(player=>
