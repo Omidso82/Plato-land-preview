@@ -64,8 +64,8 @@ export default function Series4TelegramPreview(){
     : preview;
   const overLimit=announcement.length>TELEGRAM_LIMIT;
   const isGroupReport=kind==='schedule'||kind==='results';
-  async function knockoutReport() {
-    if(!supabase)return '';
+  async function knockoutReport():Promise<{text:string;emptyReason?:'bracket_missing'|'results_missing'}> {
+    if(!supabase)return {text:''};
     const [draw,results,schedule]=await Promise.all([
       supabase.from('plato_land_series4_knockout_draw').select('bracket').maybeSingle(),
       supabase.from('plato_land_series4_knockout_scores').select('match_id,score_a,score_b'),
@@ -73,16 +73,18 @@ export default function Series4TelegramPreview(){
     ]);
     if(draw.error||results.error||schedule.error)throw Error('دریافت نتایج حذفی ناموفق بود.');
     const bracket=draw.data?.bracket as ReturnType<typeof buildSeries4Knockout>|undefined;
-    if(!bracket)return '';
+    if(!bracket)return {text:'',emptyReason:'bracket_missing'};
     const {players:participants,byId:scored}=resolveSeries4Matches(bracket,results.data??[]);
-    return [...participants].flatMap(([id,[a,b]])=>{
+    const lines=[...participants].flatMap(([id,[a,b]])=>{
       const score=scored.get(id);
       if(kind==='knockout'&&(!a||!b||!score))return [];
       const scheduled=schedule.data?.dates?.[id.split('-')[0]];
       const dateLabel=scheduled?' · '+new Date(scheduled+'T12:00:00').toLocaleDateString('fa-IR'):'';
       return [id+dateLabel+' · '+(a??'در انتظار صعود')+' — '+(b??'در انتظار صعود')+
         (score?' · '+score.score_a+'–'+score.score_b:'')];
-    }).join('\n');
+    });
+    if(kind==='knockout'&&!lines.length)return {text:'',emptyReason:'results_missing'};
+    return {text:lines.join('\n')};
   }
   async function drawReport() {
     if(!supabase)return '';
@@ -130,13 +132,13 @@ export default function Series4TelegramPreview(){
     }
     if(!data)return '';
     if(kind==='pots'){
-      if(!Array.isArray(data.pots_snapshot))return '';
+      if(!Array.isArray(data.pots_snapshot)||!data.pots_snapshot.length)return '';
       const pots=data.pots_snapshot as RankingPlayer[][];
       const currentIds=await resolveCurrentPlatoIds(supabase,pots.flat().map(player=>player.plato_id));
       return pots.map((players,index)=>'سید '+(index+1).toLocaleString('fa-IR')+': '+players.map(player=>
         currentIds.get(player.plato_id.trim().toLocaleLowerCase())||player.plato_id).join('، ')).join('\n');
     }
-    if(!Array.isArray(data.groups_snapshot))return '';
+    if(!Array.isArray(data.groups_snapshot)||!data.groups_snapshot.length)return '';
     const groups=data.groups_snapshot as {name:string;players:RankingPlayer[]}[];
     const currentIds=await resolveCurrentPlatoIds(supabase,groups.flatMap(item=>item.players.map(player=>player.plato_id)));
     return groups.map(item=>'گروه '+item.name+': '+item.players.map(player=>
@@ -153,14 +155,39 @@ export default function Series4TelegramPreview(){
           .order('created_at',{ascending:true}).order('id',{ascending:true});
         if(error)throw error;
         const rows=data??[];
-        const lines=rows.map((row,index)=>(index+1).toLocaleString('fa-IR')+'. '+row.plato_id);
+        const currentIds=await resolveCurrentPlatoIds(supabase,rows.map(row=>row.plato_id));
+        const lines=rows.map((row,index)=>{
+          const currentId=currentIds.get(row.plato_id.trim().toLocaleLowerCase())||row.plato_id;
+          return (index+1).toLocaleString('fa-IR')+'. '+currentId;
+        });
         setPreview(HEADER+'\n'+report.title+'\nتعداد: '+rows.length.toLocaleString('fa-IR')+' نفر\n\n'+(lines.join('\n')||'موردی وجود ندارد.'));
         return;
       }
       if(!isGroupReport){
         const titles={bracket:'براکت حذفی',knockout:'نتایج حذفی',ranking:'رتبه‌بندی بازیکنان',pots:'سیدبندی',groups:'قرعه‌کشی گروهی'};
-        const text=kind==='bracket'||kind==='knockout'?await knockoutReport():await drawReport();
-        if(!text){setError('برای این بخش گزارشی وجود ندارد.');return;}
+        let text='';
+        if(kind==='bracket'||kind==='knockout'){
+          const report=await knockoutReport();
+          text=report.text;
+          if(!text){
+            setError(report.emptyReason==='bracket_missing'
+              ?'براکت مرحلهٔ حذفی هنوز در پنل مسابقه ثبت نشده است؛ پس از پایان مرحلهٔ گروهی و ثبت قرعهٔ حذفی، پیش‌نمایش در دسترس خواهد بود.'
+              :report.emptyReason==='results_missing'
+                ?'براکت ثبت شده، اما هنوز نتیجه‌ای برای مرحلهٔ حذفی ثبت نشده است.'
+                :'دریافت اطلاعات مرحلهٔ حذفی در دسترس نیست.');
+            return;
+          }
+        }else{
+          text=await drawReport();
+          if(!text){
+            setError(kind==='pots'
+              ?'سیدبندی ذخیره‌شده‌ای برای سری چهارم پیدا نشد؛ برای جلوگیری از نمایش سیدبندی ساختگی، گزارشی ساخته نشد.'
+              :kind==='groups'
+                ?'قرعه‌کشی گروهی ذخیره‌شده‌ای برای سری چهارم پیدا نشد؛ برای جلوگیری از نمایش قرعهٔ ساختگی، گزارشی ساخته نشد.'
+                :'برای این بخش گزارشی وجود ندارد.');
+            return;
+          }
+        }
         setPreview('PLATO LAND | سری چهارم تخته‌نرد\n'+titles[kind]+'\n\n'+text);
         return;
       }
@@ -169,10 +196,15 @@ export default function Series4TelegramPreview(){
         .eq('match_date',date).order('group_name').order('match_no');
       if(error)throw error;
       const rows=(data??[]) as Row[];
-      const selected=rows.filter(row=>(group==='ALL'||row.group_name===group)&&(kind!=='results'||row.result_status!=='pending'));
-      if(!selected.length){setError('برای این تاریخ گزارشی وجود ندارد.');return;}
+      const scheduled=rows.filter(row=>group==='ALL'||row.group_name===group);
+      if(!scheduled.length){setError('برای این تاریخ و گروه، برنامهٔ بازی ذخیره‌شده‌ای پیدا نشد.');return;}
+      const selected=scheduled.filter(row=>kind!=='results'||row.result_status!=='pending');
+      if(!selected.length){setError('برنامهٔ این تاریخ وجود دارد، اما هنوز نتیجه‌ای برای بازی‌های انتخاب‌شده ثبت نشده است.');return;}
+      const currentIds=await resolveCurrentPlatoIds(supabase,rows.flatMap(row=>[row.player_a_plato_id,row.player_b_plato_id]));
       const lines=selected.map(row=>{
-        const players=row.player_a_plato_id+' — '+row.player_b_plato_id;
+        const playerA=currentIds.get(row.player_a_plato_id.trim().toLocaleLowerCase())||row.player_a_plato_id;
+        const playerB=currentIds.get(row.player_b_plato_id.trim().toLocaleLowerCase())||row.player_b_plato_id;
+        const players=playerA+' — '+playerB;
         const result=row.result_status==='double_no_show'?' · عدم حضور دوطرفه':
           ' · '+String(row.score_a)+'–'+String(row.score_b);
         return 'گروه '+row.group_name+' · '+players+(kind==='results'?result:'');
