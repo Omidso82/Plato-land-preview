@@ -1,7 +1,7 @@
 name: Temporary central admin browser acceptance
 on:
   push:
-    branches: [codex/tmp-admin-mobile-e2e-r127]
+    branches: [codex/tmp-disabled]
 permissions:
   contents: read
 jobs:
