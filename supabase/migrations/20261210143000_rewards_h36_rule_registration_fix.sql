@@ -4,7 +4,7 @@ CREATE OR REPLACE FUNCTION rewards.add_rule_version_candidate(
   p_actor uuid,p_key text,p_points bigint,p_daily bigint,p_weekly bigint,p_monthly bigint,
   p_start timestamptz,p_reason text
 ) RETURNS uuid
-LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $fn$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $fn$
 DECLARE
   rid uuid;
   old rewards.scoring_rule_versions%ROWTYPE;
@@ -17,7 +17,15 @@ DECLARE
   unsafe_future_count integer;
   predecessor_count integer;
   superseded_versions jsonb;
+  claim_actor uuid;
 BEGIN
+  claim_actor:=coalesce(
+    nullif(current_setting('request.jwt.claim.sub',true),''),
+    (nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub')
+  )::uuid;
+  IF p_actor IS NULL OR claim_actor IS NULL OR claim_actor IS DISTINCT FROM p_actor THEN
+    RAISE EXCEPTION 'Authenticated actor mismatch' USING ERRCODE='42501';
+  END IF;
   PERFORM rewards.require_manager_permission(p_actor,'rules.manage');
   SELECT mode INTO STRICT mode_now FROM rewards.system_settings WHERE id=1 FOR SHARE;
   IF mode_now IS DISTINCT FROM 'paused' THEN
