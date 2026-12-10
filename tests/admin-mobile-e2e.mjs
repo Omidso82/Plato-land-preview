@@ -52,11 +52,11 @@ async function openRole(role, path = "/account?page=admin&section=overview", mob
       }), headers: { "content-range": "0-0/1" } });
     }
     if (url.pathname === "/rest/v1/plato_id_scanner_access" && req.method === "GET") {
-      const rows = role === "scanner_operator" ? [{
+      const row = role === "scanner_operator" ? {
         user_id: syntheticId, email: user.email, status: "approved",
         requested_at: "2026-01-01T00:00:00Z", reviewed_at: "2026-01-01T00:00:00Z",
-      }] : [];
-      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows), headers: { "content-range": rows.length ? "0-0/1" : "*/0" } });
+      } : null;
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(row), headers: { "content-range": row ? "0-0/1" : "*/0" } });
     }
     if (url.pathname.startsWith("/rest/v1/") && !["GET","HEAD","OPTIONS"].includes(req.method())) {
       dbWrites.push({role,method:req.method(),path:url.pathname});
