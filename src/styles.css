@@ -486,3 +486,9 @@ img,video{max-width:100%}
 .series3-home-copy p{margin:0;color:#c8c0ae;line-height:1.9;font-size:14px}
 .series3-home-link{position:relative;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;text-decoration:none;min-height:46px;padding:0 18px}
 @media(max-width:640px){.series3-home-cta{display:grid;grid-template-columns:54px 1fr;gap:12px;margin:20px 0 26px;padding:18px 16px;border-radius:18px}.series3-home-emblem{width:54px;height:54px;flex-basis:54px;border-radius:15px}.series3-home-emblem svg{width:28px;height:28px}.series3-home-copy h2{font-size:19px}.series3-home-copy p{font-size:13px;line-height:1.8}.series3-home-link{grid-column:1/-1;width:100%;white-space:normal;min-height:48px}}
+
+/* H36: keep Rewards tables and native date controls within mobile panels. */
+.rewards-table-scroll{width:100%;max-width:100%;min-width:0;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.rewards-table-scroll>table{width:max-content;min-width:100%;max-width:none;table-layout:auto}
+.admin-panel,.admin-panel .rewards-admin-content,.admin-panel form{min-width:0;max-width:100%}
+.admin-panel input[type="datetime-local"]{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
