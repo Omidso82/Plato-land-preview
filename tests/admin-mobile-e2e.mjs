@@ -121,8 +121,8 @@ try {
   console.log("PASS owner mobile navigation for all "+(cardCount-1)+" section cards and dedicated detail views");
 
   const tournamentsButton = nav.getByRole("button", { name: /^مسابقات/ });
-  await page.evaluate(() => window.scrollTo(0, Math.min(620, document.documentElement.scrollHeight-window.innerHeight-20)));
-  await tournamentsButton.evaluate(el => el.scrollIntoView({block:"center"}));
+  await page.evaluate(() => window.scrollTo({top:Math.min(620, document.documentElement.scrollHeight-window.innerHeight-20),behavior:"instant"}));
+  await tournamentsButton.evaluate(el => el.scrollIntoView({block:"center",behavior:"instant"}));
   const dashboardScroll = await page.evaluate(() => window.scrollY);
   console.log("SCROLL METRICS", JSON.stringify(await page.evaluate(()=>({y:window.scrollY,inner:innerHeight,doc:document.documentElement.scrollHeight,body:document.body.scrollHeight,nav:document.querySelector(".admin-section-nav")?.getBoundingClientRect().toJSON(),root:document.querySelector(".app-shell")?.getBoundingClientRect().toJSON()}))));
   assert.ok(dashboardScroll > 0, "mobile dashboard needs a nonzero scroll position for restoration coverage");
