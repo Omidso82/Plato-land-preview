@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 9281)
+Total output lines: 458
+
 import {GroupInviteManager} from './GroupInvite';
 import React, { Component, useEffect, useState } from 'react';
 import './temporaryAdminStandard.css';
@@ -15,6 +18,7 @@ import Series4TelegramPreview from './Series4TelegramPreview';
 import Series4MediaManager from './Series4MediaManager';
 import Series4GroupResultsManager from './Series4GroupResultsManager';
 import Series4SeedingManager from './Series4SeedingManager';
+import Series4KnockoutManager from './Series4KnockoutManager';
 import Series4RegistrationReport from './Series4RegistrationReport';
 import Series3SeedingManager from './Series3SeedingManager';
 import Series3TelegramManager from './Series3TelegramManager';
@@ -163,184 +167,7 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
       });
       if(error) throw new Error('اسلاید '+number+': '+error.message);
       // Remove legacy numbered files from the previous bulk uploader so they cannot override this slot.
-      const {data:legacy}=await supabase.storage.from(BUCKET).list('slides',{limit:60});
-      const old=(legacy||[]).filter(x=>new RegExp('^'+key+'\\.(jpe?g|png|webp)$','i').test(x.name)).map(x=>'slides/'+x.name);
-      if(old.length) {
-        const {error:removeError}=await supabase.storage.from(BUCKET).remove(old);
-        if(removeError) throw new Error('تصویر ذخیره شد، اما پاک‌سازی نسخه قدیمی اسلاید '+number+' ناموفق بود: '+removeError.message);
-      }
-      setSelected(prev=>{const next={...prev};delete next[number];return next;});
-      await loadSlides();
-      setMessage('تصویر اسلاید '+number+' با موفقیت ذخیره شد.');
-    } catch(e) { setMessage(e instanceof Error?e.message:'بارگذاری تصویر ناموفق بود.'); }
-    finally { setBusySlot(null); }
-  }
-
-  async function uploadPoster() {
-    if (!supabase || !posterSelected) { setMessage('ابتدا تصویر پوستر ثابت را انتخاب کن.'); return; }
-    if (!/^image\/(jpeg|png|webp)$/.test(posterSelected.type) || posterSelected.size>10*1024*1024) {
-      setMessage('فرمت پوستر باید JPG، PNG یا WEBP و حجم آن حداکثر ۱۰ مگابایت باشد.');
-      return;
-    }
-    setPosterBusy(true); setMessage('در حال ذخیره تصویر صفحهٔ اول مسابقات…');
-    try {
-      const {data,error:sessionError}=await supabase.auth.getSession();
-      if(sessionError)throw sessionError;
-      const token=data.session?.access_token;
-      if(!token)throw new Error('نشست معتبر مالک پیدا نشد.');
-      const form=new FormData();form.set('file',posterSelected,posterSelected.name);
-      const uploaded=await fetch(SERIES2_POSTER_API,{method:'POST',headers:{Authorization:'Bearer '+token},body:form,credentials:'omit',mode:'cors',cache:'no-store'});
-      const result=await uploaded.json().catch(()=>({}));
-      if(!uploaded.ok)throw new Error(result.error||'ذخیره پوستر در Cloudflare R2 ناموفق بود.');
-      if(result.asset!=='series2-poster'||result.size!==posterSelected.size||result.key!=='plato-land/backgammon/series-2/posters/main-poster')throw new Error('پاسخ ذخیره‌سازی با مسیر ثابت پوستر سری دوم مطابقت ندارد.');
-      const checked=await fetch(SERIES2_POSTER_API,{method:'HEAD',credentials:'omit',mode:'cors',cache:'no-store'});
-      if(!checked.ok)throw new Error('آپلود انجام شد، اما بررسی فایل در R2 ناموفق بود.');
-      const storedSize=Number(checked.headers.get('Content-Length')||'0');
-      const storedType=(checked.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase();
-      if(storedSize!==posterSelected.size||storedType!==posterSelected.type)throw new Error('تأیید حجم یا نوع فایل در R2 ناموفق بود.');
-      setPoster({name:'main-poster',url:SERIES2_POSTER_API,updated_at:checked.headers.get('ETag')||new Date().toISOString()});
-      setPosterSelected(null);
-      setMessage('پوستر در Cloudflare R2 ذخیره و با HEAD تأیید شد؛ آماده نمایش عمومی است.');
-    } catch(e) { setMessage(e instanceof Error?e.message:'بارگذاری پوستر ناموفق بود.'); }
-    finally { setPosterBusy(false); }
-  }
-
-  async function deletePoster() {
-    if (!supabase || !owner) return;
-    setPosterDeleteBusy(true); setMessage('در حال حذف پوستر از Cloudflare R2…');
-    try {
-      const {data,error}=await supabase.auth.getSession();
-      if(error)throw error;
-      const token=data.session?.access_token;
-      if(!token)throw new Error('نشست معتبر مالک پیدا نشد.');
-      const result=await deleteR2Media('series2-poster',token);
-      await loadPoster();
-      setPosterDeleteConfirm(false);
-      setMessage(result.alreadyMissing
-        ? 'فایل از قبل در R2 وجود نداشت؛ پنل به‌روزرسانی شد.'
-        : 'پوستر از Cloudflare R2 حذف و نبودن آن با بررسی سرور تأیید شد.');
-    } catch(e) {
-      setMessage('حذف پوستر کامل نشد: '+(e instanceof Error?e.message:'خطای ناشناخته'));
-    } finally { setPosterDeleteBusy(false); }
-  }
-
-  async function signOut() { await supabase?.auth.signOut(); setSignedIn(false); setOwner(false); setOperators([]); setFiles([]); setMessage(''); }
-
-  if (checking) return embedded
-    ? <section dir="rtl" className="panel form-panel auth-gate">در حال بررسی دسترسی مالک…</section>
-    : <main dir="rtl" className="temporary-admin-standard" style={shell}><section style={panel}>در حال بررسی دسترسی مالک…</section></main>;
-  if (embedded && !signedIn) return <section dir="rtl" className="panel form-panel auth-gate"><h2>نشست مالک تأیید نشد</h2><p>برای استفاده از امکانات مسابقات موقت، ابتدا از پنل اصلی مالک وارد شوید.</p></section>;
-  if (!signedIn) return <main dir="rtl" className="temporary-admin-standard" style={shell}><section style={panel}>    <h1 style={heading}>ورود به پنل مدیریت موقت PLATO LAND</h1>
-    <p style={muted}>مالک با حساب فعلی وارد می‌شود؛ اپراتور جدید می‌تواند از همین صفحه درخواست دسترسی ثبت کند.</p>
-    <form onSubmit={login} style={{display:'grid',gap:12}}>
-      <label style={muted}>ایمیل حساب مالک<input style={field} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
-      <label style={muted}>رمز عبور<input style={field} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
-      <button style={primary} disabled={busy}>{busy?'لطفاً صبر کن…':signup?'ساخت حساب اپراتور':'ورود امن'}</button>
-    </form><button type="button" style={secondary} onClick={()=>{setSignup(!signup);setMessage('')}}>{signup?'بازگشت به ورود':'ثبت‌نام اپراتور جدید'}</button>{message&&<p role="alert" style={muted}>{message}</p>}
-  </section></main>;
-  if (!owner) return embedded
-    ? <section dir="rtl" className="panel form-panel auth-gate"><h2>دسترسی مالک تأیید نشد</h2><p>این بخش فقط برای حساب مالک سایت در دسترس است.</p></section>
-    : <PlatoIdScannerApp embedded />;
-
-  return <div dir="rtl" className="temporary-admin-standard" style={embedded?{...shell,minHeight:'auto',background:'transparent',padding:0}:shell}><section style={embedded?{...panel,maxWidth:'none',margin:'0 auto'}:panel}>
-    <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}>
-      <div><h1 style={heading}>{embedded?'ابزارهای مسابقات PLATO LAND':'پنل مدیریت موقت PLATO LAND'}</h1><p style={muted}>{embedded?'از کارت مرتبط پنل مالک، ابزارهای همان سری را باز کن؛ نشست فعلی مالک استفاده می‌شود.':'بخش موردنظر را انتخاب کن تا ابزارهای هر سری جداگانه نمایش داده شوند.'}</p></div>
-      {!embedded&&<button style={secondary} onClick={signOut}>خروج از پنل</button>}
-    </div>
-    {managerPage==='home'&&<div style={{display:'grid',gap:24,marginTop:24}}>
-      {category&&<div><span style={{color:'#e4c77e',fontSize:12}}>بخش پنل اصلی</span><h2 style={{...heading,fontSize:19,marginTop:4}}>{categoryTitles[category]}</h2><p style={muted}>ابزارهای موجود همان سری انتخابی را باز می‌کنند؛ منطق و ذخیره‌سازی هر مسابقه حفظ می‌شود.</p></div>}
-      {visibleAdminGroups.map(group=><section key={group.title} aria-label={group.title}>
-        <h2 style={{...heading,fontSize:17,marginBottom:12}}>{group.title}</h2>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,240px),1fr))',gap:12}}>
-          {group.items.map(item=><button key={item.page} type="button" onClick={()=>setManagerPage(item.page)} style={adminCard}>
-            <strong style={{display:'block',fontSize:16,marginBottom:8}}>{item.title}</strong>
-            <span style={{...muted,display:'block'}}>{item.description}</span>
-            <span aria-hidden="true" style={{display:'block',marginTop:12,color:'#e4c77e'}}>ورود به بخش ←</span>
-          </button>)}
-        </div>
-      </section>)}
-    </div>}
-    {managerPage!=='home'&&<div className="temporary-admin-interior">
-      <header className="temporary-admin-page-header">
-        <button type="button" className="temporary-admin-back" onClick={()=>setManagerPage('home')}>{category?'بازگشت به '+categoryTitles[category]:'بازگشت به داشبورد'} ←</button>
-        <div><h2>{adminGroups.flatMap(group=>group.items).find(item=>item.page===managerPage)?.title}</h2><p>{adminGroups.flatMap(group=>group.items).find(item=>item.page===managerPage)?.description}</p></div>
-      </header>
-      <div className="temporary-admin-page-content">
-    {managerPage==='groupInvite'&&<GroupInviteManager/>}
-    {managerPage==='upcomingAnnouncements'&&<UpcomingAnnouncementsManager/>}
-    {managerPage==='futureSeries'&&<>
-      
-      <FutureSeriesDrafts />
-    </>}
-    {managerPage==='avatarAudit'&&<><Series3SectionBoundary title="مدیریت تصاویر پروفایل"><ProfileAvatarAudit/></Series3SectionBoundary></>}
-    {managerPage==='siteVisits'&&<><Series3SectionBoundary title="آمار بازدید سایت"><SiteVisitDashboard/></Series3SectionBoundary></>}
-    {managerPage==='suspensions'&&<><Series3SectionBoundary title="مدیریت محرومیت"><CentralSuspensionManager/></Series3SectionBoundary></>}
-    {managerPage==='blackFriday'&&<><BlackFridayAdmin/></>}
-    {managerPage==='activeIds'&&<Series3SectionBoundary title="مدیریت آیدی‌های فعال"><ActiveIdsManager/></Series3SectionBoundary>}
-    {managerPage==='players'&&<>
-      
-      <TemporaryPlayerBank />
-    </>}
-    {managerPage==='predictions'&&<>
-      
-      <Series3SectionBoundary title="مدیریت پیش‌بینی‌ها"><PredictionCampaignSeriesList /></Series3SectionBoundary>
-    </>}
-    {managerPage==='series3'&&<>
-      
-      
-      <Series3SectionBoundary title="آرشیو هوشمند"><TemporaryLifecycleOwnerPanel seriesNumber={3} /></Series3SectionBoundary>
-      <Series3SectionBoundary title="مدیریت تصاویر و تیزر سری سوم"><Series3SlidesPanel /></Series3SectionBoundary>
-      <Series3SectionBoundary title="مدیریت ویدیوی قوانین سری سوم"><Series3VideoManager /></Series3SectionBoundary>
-      <Series3SectionBoundary title="گزارش ثبت‌نام سری سوم"><Series3RegistrationReport /></Series3SectionBoundary>
-      <Series3SectionBoundary title="سیدبندی و نتایج سری سوم"><Series3SeedingManager /></Series3SectionBoundary>
-      <Series3SectionBoundary title="گزارش‌ها و مدیریت تلگرام سری سوم"><Series3TelegramManager /></Series3SectionBoundary>
-    </>}
-    {managerPage==='series4'&&<>
-      
-      
-      <Series3SectionBoundary title="آرشیو هوشمند"><TemporaryLifecycleOwnerPanel seriesNumber={4} /></Series3SectionBoundary>
-      <Series3SectionBoundary title="تصاویر و تیزر سری چهارم"><Series4MediaManager /></Series3SectionBoundary>
-      <Series3SectionBoundary title="ویدیوی قوانین سری چهارم"><Series4MediaManager rulesOnly /></Series3SectionBoundary>
-      <Series3SectionBoundary title="گزارش ثبت‌نام سری چهارم"><Series4RegistrationReport /></Series3SectionBoundary>
-      <Series3SectionBoundary title="رتبه‌بندی و قرعه‌کشی سری چهارم"><Series4SeedingManager /></Series3SectionBoundary>
-      <Series3SectionBoundary title="نتایج گروهی سری چهارم"><Series4GroupResultsManager /></Series3SectionBoundary>
-      <Series3SectionBoundary title="اعلان تلگرام سری چهارم"><Series4TelegramPreview /></Series3SectionBoundary>
-    </>}
-    {managerPage==='series2'&&<>
-      
-      <section style={{marginTop:20,padding:16,border:'1px solid #b18b45',borderRadius:14,background:'linear-gradient(145deg,#211b12,#111214)'}}>
-      <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}>
-        <div><h2 style={{color:'#f6e8c5',fontSize:19,margin:'0 0 6px'}}>پوستر ثابت مسابقات</h2><p style={muted}>این تصویر مستقل از ۱۸ اسلاید است و در Cloudflare R2 ذخیره می‌شود.</p></div>
-        <span style={{color:poster?'#e4c77e':'#a9a08e',fontSize:12}}>{poster?'پوستر ثبت‌شده':'هنوز پوستری بارگذاری نشده'}</span>
-      </div>
-      {poster?<img src={poster.url} alt="پیش‌نمایش پوستر ثابت مسابقات" style={{display:'block',maxWidth:'100%',maxHeight:220,objectFit:'contain',margin:'12px auto',borderRadius:9,background:'#090a0c'}}/>:<div style={{minHeight:90,display:'grid',placeItems:'center',color:'#8e8778',background:'#090a0c',borderRadius:9,marginTop:12}}>پیش‌نمایش پوستر پس از بارگذاری نمایش داده می‌شود</div>}
-      <label style={{...muted,display:'block',marginTop:12}}>انتخاب پوستر ثابت مسابقات (JPG، PNG یا WEBP)
-        <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setPosterSelected(e.target.files?.[0]||null)} style={{...field,padding:8,fontSize:12}}/>
-      </label>
-      {posterSelected&&<p style={{...muted,margin:'6px 0'}}>فایل انتخاب‌شده: {posterSelected.name}</p>}
-      <button style={{...primary,width:'100%',marginTop:8}} disabled={posterBusy||!posterSelected} onClick={()=>void uploadPoster()}>
-        {posterBusy?'در حال ذخیره…':poster?'جایگزینی پوستر ثابت':'ذخیره پوستر ثابت'}
-      </button>
-      <small style={{display:'block',color:'#a9a08e',marginTop:7}}>Cloudflare R2 · حداکثر ۱۰ مگابایت</small>
-      {poster&&<div style={{display:'grid',gap:8,marginTop:8}}>
-        {!posterDeleteConfirm
-          ? <button type="button" style={{...secondary,width:'100%',borderColor:'#8d4540',color:'#ffb2a8'}} disabled={posterDeleteBusy||posterBusy} onClick={()=>setPosterDeleteConfirm(true)}>حذف پوستر از R2</button>
-          : <div style={{padding:10,border:'1px solid #8d4540',borderRadius:9,background:'#1b1111'}}>
-              <p style={{...muted,margin:'0 0 8px',color:'#ffb2a8'}}>این کار فایل اصلی پوستر را برای همیشه از Cloudflare R2 حذف می‌کند. ادامه می‌دهی؟</p>
-              <div style={{display:'flex',gap:8}}>
-                <button type="button" style={{...secondary,flex:1}} disabled={posterDeleteBusy} onClick={()=>setPosterDeleteConfirm(false)}>انصراف</button>
-                <button type="button" style={{...primary,flex:1,background:'#9f3932',borderColor:'#c45c52',color:'#fff'}} disabled={posterDeleteBusy} onClick={()=>void deletePoster()}>{posterDeleteBusy?'در حال حذف…':'تأیید حذف دائمی'}</button>
-              </div>
-            </div>}
-      </div>}
-{poster&&<div dir="rtl" style={{fontSize:11,lineHeight:1.9,color:'#a9c7a5',overflowWrap:'anywhere',background:'#10140f',border:'1px solid #344a34',borderRadius:8,padding:9,marginTop:9}}><strong>محل ذخیره:</strong> Cloudflare R2<br/><strong>Bucket:</strong> <code dir="ltr">plato-land</code><br/><strong>Object Key:</strong><br/><code dir="ltr">plato-land/backgammon/series-2/posters/main-poster</code></div>}
-    </section>
-    <section style={{marginTop:20,padding:16,border:'1px solid #705b31',borderRadius:12,background:'#111214'}}>
-      <h2 style={{color:'#f6e8c5',fontSize:19,margin:'0 0 8px'}}>مدیریت دسترسی اپراتورها</h2>
-      <p style={muted}>درخواست‌های ثبت‌شده را تأیید یا تعلیق کن. این مدیریت فقط در اختیار مالک است.</p>
-      {operators.length===0?<p style={muted}>هنوز درخواست اپراتوری ثبت نشده است.</p>:operators.map(row=><div key={row.user_id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap',padding:'10px 0',borderTop:'1px solid #38332a'}}>
-        <div><strong style={{color:'#eee',overflowWrap:'anywhere'}}>{row.email}</strong><div style={muted}>وضعیت: {row.status==='pending'?'در انتظار':row.status==='approved'?'فعال':'تعلیق‌شده'} · {new Date(row.requested_at).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})}</div></div>
-        <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+      const {data:legacy}=await supa…4281 tokens truncated…,gap:6,flexWrap:'wrap'}}>
           {row.status!=='approved'&&<button style={primary} disabled={busy} onClick={()=>void changeOperatorStatus(row,'approved')}>تأیید</button>}
           {row.status!=='suspended'&&<button style={secondary} disabled={busy} onClick={()=>void changeOperatorStatus(row,'suspended')}>تعلیق</button>}
           {row.status==='suspended'&&<button style={secondary} disabled={busy} onClick={()=>void changeOperatorStatus(row,'pending')}>بازگشت به انتظار</button>}

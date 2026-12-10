@@ -3,7 +3,7 @@ import Series3Gallery from './Series3Gallery';
 import {supabase} from './supabase';
 
 export default function Series3Home() {
-  const [showRegistration,setShowRegistration]=useState(false);
+  const [series4Active,setSeries4Active]=useState(false);
 
   useEffect(()=>{
     const client=supabase;
@@ -14,13 +14,12 @@ export default function Series3Home() {
       if(!client)return;
       const request=++latestRequest;
       try{
-        // The manifest contains only active slides and is empty while registration is closed.
-        const {data,error}=await client.rpc('series4_registration_rule_slides');
+        const {data,error}=await client.rpc('plato_public_prediction_series_status',{p_event_key:'series4'});
         if(active&&request===latestRequest){
-          setShowRegistration(!error&&Array.isArray(data)&&data.length===17);
+          setSeries4Active(!error&&data?.lifecycle_status==='started');
         }
       }catch{
-        if(active&&request===latestRequest)setShowRegistration(false);
+        if(active&&request===latestRequest)setSeries4Active(false);
       }
     }
 
@@ -34,11 +33,11 @@ export default function Series3Home() {
     };
   },[]);
 
-  return <Series3Gallery showTournamentEntry tournamentEntries={showRegistration ? [{
+  return <Series3Gallery showTournamentEntry tournamentEntries={series4Active ? [{
     id:'series4',
     title:'سری چهارم تخته‌نرد',
     game:'تخته‌نرد',
-    state:'registration',
-    href:'/series4-registration/',
+    state:'active',
+    href:'/series4/',
   }] : []}/>;
 }
