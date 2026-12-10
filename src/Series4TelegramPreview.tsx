@@ -91,7 +91,7 @@ export default function Series4TelegramPreview(){
     if(error)throw error;
     if(kind==='ranking'){
       let ranking:RankingPlayer[];
-      if(Array.isArray(data?.ranking_snapshot)){
+      if(Array.isArray(data?.ranking_snapshot)&&data.ranking_snapshot.length>0){
         ranking=data.ranking_snapshot as RankingPlayer[];
       }else{
         const [registrationResult,statsResult]=await Promise.all([
