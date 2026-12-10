@@ -492,3 +492,9 @@ img,video{max-width:100%}
 .rewards-table-scroll>table{width:max-content;min-width:100%;max-width:none;table-layout:auto}
 .admin-panel,.admin-panel .rewards-admin-content,.admin-panel form{min-width:0;max-width:100%}
 .admin-panel input[type="datetime-local"]{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+
+/* H37: prevent native date controls and budget grids from exceeding mobile cards. */
+.admin-panel .form-panel label{min-width:0;max-width:100%}
+.admin-panel .form-panel input[type="date"],.admin-panel .form-panel input[type="datetime-local"]{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.admin-panel .rewards-admin-content{min-width:0;max-width:100%}
+.admin-panel .rewards-table-scroll{display:block;overscroll-behavior-x:contain}
