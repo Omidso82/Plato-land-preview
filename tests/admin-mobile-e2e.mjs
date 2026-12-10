@@ -51,7 +51,7 @@ async function openRole(role, path = "/account?page=admin&section=overview", mob
         display_name: "Synthetic "+role, plato_id: "R127_"+role, avatar_url: null, id: syntheticId,
       }), headers: { "content-range": "0-0/1" } });
     }
-    if (url.pathname === "/rest/v1/plato_id_scanner_access" && req.method === "GET") {
+    if (url.pathname === "/rest/v1/plato_id_scanner_access" && req.method() === "GET") {
       const row = role === "scanner_operator" ? {
         user_id: syntheticId, email: user.email, status: "approved",
         requested_at: "2026-01-01T00:00:00Z", reviewed_at: "2026-01-01T00:00:00Z",
