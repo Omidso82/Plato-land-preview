@@ -10,7 +10,7 @@ Deno.serve(async (req: Request) => {
       headers: { "Content-Type": "application/json", "Vary": "Origin", "Cache-Control": "no-store" },
     });
   }
-  if (req.method === "OPTIONS") return new Response("ok", { status: 204, headers: corsHeaders! });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders! });
   const respond = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), {
       status,
