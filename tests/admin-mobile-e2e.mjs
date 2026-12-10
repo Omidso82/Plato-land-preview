@@ -47,7 +47,7 @@ async function openRole(role, path = "/?page=admin&section=overview", mobile = t
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(value) });
     }
     if (url.pathname === "/rest/v1/profiles") {
-      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
         display_name: "Synthetic "+role, plato_id: "R127_"+role, avatar_url: null, id: syntheticId,
       }]), headers: { "content-range": "0-0/1" } });
     }
