@@ -90,7 +90,14 @@ try {
   const owner = await openRole("owner");
   const { page } = owner;
   const nav = page.getByRole("navigation", { name: "بخش‌های مدیریت" });
-  await nav.waitFor({ timeout: 15000 });
+  try { await nav.waitFor({ timeout: 15000 }); }
+  catch (error) {
+    console.log("DEBUG URL", page.url());
+    console.log("DEBUG BODY", (await page.locator("body").innerText()).slice(0, 5000));
+    console.log("DEBUG SESSION", await page.evaluate(key => localStorage.getItem(key), "sb-"+projectRef+"-auth-token"));
+    console.log("DEBUG API CALLS", JSON.stringify(apiCalls));
+    throw error;
+  }
   await page.getByRole("heading", { name: "داشبورد مالک" }).waitFor();
   assert.ok(await nav.getByRole("button").count() >= 13, "owner dashboard should expose all management sections");
   const width = await page.evaluate(() => ({ inner: innerWidth, doc: document.documentElement.scrollWidth }));
