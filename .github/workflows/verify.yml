@@ -97,3 +97,15 @@ jobs:
         run: |
           createdb --host 127.0.0.1 --username postgres plato_series4_projection
           psql --host 127.0.0.1 --username postgres --dbname plato_series4_projection --set ON_ERROR_STOP=1 --file tests/series4-current-id-prediction-integration.sql
+      - name: Run R01 lifecycle, RLS, RPC and rollback tests in isolated PostgreSQL 17
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb --host 127.0.0.1 --username postgres plato_tournament_lifecycle
+          psql --host 127.0.0.1 --username postgres --dbname plato_tournament_lifecycle --set ON_ERROR_STOP=1 --file tests/tournament-lifecycle-integration.sql
+      - name: Run R01 lifecycle, RLS, RPC and rollback tests in isolated PostgreSQL 17
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb --host 127.0.0.1 --username postgres plato_tournament_lifecycle
+          psql --host 127.0.0.1 --username postgres --dbname plato_tournament_lifecycle --set ON_ERROR_STOP=1 --file tests/tournament-lifecycle-integration.sql
