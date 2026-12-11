@@ -14,7 +14,7 @@ async function login(email,password){
  page.on('pageerror',error=>browserDiagnostics.push({type:'pageerror',message:String(error)}));
  page.on('console',message=>{if(message.type()==='error')browserDiagnostics.push({type:'console',message:message.text()})});
  page.on('requestfailed',request=>browserDiagnostics.push({type:'requestfailed',url:request.url(),error:request.failure()?.errorText}));
- await page.goto(`${base}/?page=login`);
+ await page.goto(`${base}/account?page=login`);
  const emailInput=page.locator('input[type="email"]').first();
  await emailInput.waitFor({state:'visible',timeout:30000}).catch(async error=>{
   report.loginDiagnostics={url:page.url(),title:await page.title(),body:(await page.locator('body').innerText().catch(()=>'' )).slice(0,2000),inputs:await page.locator('input').evaluateAll(nodes=>nodes.map(node=>({type:node.type,placeholder:node.placeholder,ariaLabel:node.getAttribute('aria-label')}))),scripts:await page.locator('script').evaluateAll(nodes=>nodes.map(node=>node.src)),browserDiagnostics};
@@ -32,7 +32,7 @@ function check(name,ok,details){report.checks.push({name,pass:!!ok,...(details==
 async function capture(page,name){const path=`${out}/${name}.png`;await page.screenshot({path,fullPage:false});report.screenshots.push(path)}
 try{
  const player=await login(fixture.playerEmail,fixture.playerPassword);
- await player.page.goto(`${base}/?page=register`);
+ await player.page.goto(`${base}/account?page=register`);
  const tournament=player.page.locator('select[required]').first();await tournament.waitFor({timeout:30000});
  await tournament.selectOption(fixture.manch);
  await player.page.locator('input[maxlength="60"]').fill('R02 QA Player One');
@@ -57,7 +57,7 @@ try{
  await player.context.close();
 
  const second=await login(fixture.rejectEmail,fixture.rejectPassword);
- await second.page.goto(`${base}/?page=register`);
+ await second.page.goto(`${base}/account?page=register`);
  await second.page.locator('select[required]').first().waitFor({timeout:30000});
  await second.page.locator('select[required]').first().selectOption(fixture.reject);
  await second.page.locator('input[maxlength="60"]').fill('R02 QA Player Two');
@@ -68,7 +68,7 @@ try{
  await second.context.close();
 
  const owner=await login(fixture.ownerEmail,fixture.ownerPassword);
- await owner.page.goto(`${base}/?page=admin&section=requests`);
+ await owner.page.goto(`${base}/account?page=admin&section=requests`);
  await owner.page.getByText('درخواست‌های ثبت‌نام همه مسابقات',{exact:false}).waitFor({timeout:30000});
  const panel=owner.page.locator('.manager-dashboard');
  await panel.getByText('R02 QA Player One',{exact:false}).waitFor({timeout:30000});
