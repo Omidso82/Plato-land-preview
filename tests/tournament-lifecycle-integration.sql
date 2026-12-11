@@ -162,12 +162,10 @@ SELECT private.plato_land_registration_plato_id_available('30000000-0000-4000-80
        EXISTS(SELECT 1 FROM public.profiles p WHERE p.id=auth.uid() AND lower(btrim(p.plato_id))=lower(btrim('P1'))) AS profile_ok,
        EXISTS(SELECT 1 FROM public.profiles p WHERE p.id=auth.uid() AND NOT private.is_banned(p.plato_id,'30000000-0000-4000-8000-000000000001')) AS ban_ok,
        EXISTS(SELECT 1 FROM public.tournaments t WHERE t.id='30000000-0000-4000-8000-000000000001' AND t.status='published' AND t.registration_open AND (t.registration_starts_at IS NULL OR t.registration_starts_at<=now()) AND (t.registration_ends_at IS NULL OR t.registration_ends_at>now()) AND coalesce((t.platform_settings->>'require_profile_screenshot')::boolean,true)=false) AS schedule_ok;
-BEGIN;
 SAVEPOINT registration_rls_control;
 INSERT INTO public.registrations(tournament_id,player_id,status,rules_accepted_at,registration_type,display_name,plato_id)
 VALUES('30000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002','pending',now(),'individual','Player 1','P1');
 ROLLBACK TO SAVEPOINT registration_rls_control;
-COMMIT;
 SELECT public.submit_tournament_registration('30000000-0000-4000-8000-000000000001',NULL,'{}'::jsonb,'Player 1','P1','','individual',NULL,'[]'::jsonb);
 DO $$
 BEGIN
