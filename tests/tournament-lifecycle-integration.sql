@@ -20,7 +20,7 @@ CREATE TABLE public.tournaments(
 );
 CREATE TABLE public.profiles(id uuid PRIMARY KEY,display_name text NOT NULL,plato_id text NOT NULL);
 CREATE TABLE public.player_bans(normalized_plato_id text,active boolean,starts_at timestamptz,ends_at timestamptz,tournament_id uuid);
-CREATE TABLE public.registration_members(tournament_id uuid NOT NULL,registration_id uuid NOT NULL,display_name text NOT NULL,plato_id text NOT NULL);
+CREATE TABLE public.registration_members(tournament_id uuid NOT NULL,registration_id uuid NOT NULL,display_name text NOT NULL,plato_id text NOT NULL,is_captain boolean NOT NULL DEFAULT false);
 CREATE TABLE public.registrations(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),tournament_id uuid NOT NULL,player_id uuid NOT NULL,status text NOT NULL,
  rules_accepted_at timestamptz,evidence_path text,registration_type text NOT NULL DEFAULT 'individual',
@@ -173,6 +173,16 @@ BEGIN
  EXCEPTION WHEN unique_violation THEN NULL; END;
 END $$;
 RESET ROLE;
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
+SELECT public.submit_tournament_registration('30000000-0000-4000-8000-000000000001',NULL,'{}'::jsonb,'Player 2','P2','','individual',NULL,'[]'::jsonb);
+RESET ROLE;
+DO $$
+DECLARE n integer;
+BEGIN
+ SELECT count(*) INTO n FROM public.registrations WHERE tournament_id='30000000-0000-4000-8000-000000000001' AND NOT is_reserve;
+ IF n<>2 THEN RAISE EXCEPTION 'unlimited capacity rejected a second distinct synthetic player'; END IF;
+END $$;
 UPDATE public.tournaments SET registration_ends_at=now()-interval '1 minute' WHERE id='30000000-0000-4000-8000-000000000001';
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
