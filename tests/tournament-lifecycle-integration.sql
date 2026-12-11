@@ -217,7 +217,7 @@ END $$;
 RESET ROLE;
 
 SET ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',true);
+SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000005',true);
 SELECT public.submit_tournament_registration('30000000-0000-4000-8000-000000000004',NULL,'{}'::jsonb,'Player 4','P4','','individual',NULL,'[]'::jsonb);
 DO $$
 BEGIN
