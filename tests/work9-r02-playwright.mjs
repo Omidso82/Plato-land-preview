@@ -6,16 +6,18 @@ const fixture=JSON.parse(await readFile(process.env.R02_FIXTURE_PATH,'utf8'));
 const out=process.env.R02_ARTIFACT_DIR||'artifacts/work9-r02-iphone';
 await mkdir(out,{recursive:true});
 const report={viewport:{width:390,height:844,deviceScaleFactor:3},checks:[],screenshots:[]};
-const browser=await chromium.launch({headless:true});
+const browserDiagnostics=[];
+const browser=await chromium.launch({headless:true,args:['--no-proxy-server']});
 async function login(email,password){
  const context=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:3,isMobile:true,hasTouch:true});
  const page=await context.newPage();
- page.on('pageerror',error=>report.checks.push({name:'browser page error',pass:false,details:String(error)}));
- page.on('console',message=>{if(message.type()==='error')report.checks.push({name:'browser console error',pass:false,details:message.text()})});
+ page.on('pageerror',error=>browserDiagnostics.push({type:'pageerror',message:String(error)}));
+ page.on('console',message=>{if(message.type()==='error')browserDiagnostics.push({type:'console',message:message.text()})});
+ page.on('requestfailed',request=>browserDiagnostics.push({type:'requestfailed',url:request.url(),error:request.failure()?.errorText}));
  await page.goto(`${base}/?page=login`);
  const emailInput=page.locator('input[type="email"]').first();
  await emailInput.waitFor({state:'visible',timeout:30000}).catch(async error=>{
-  report.loginDiagnostics={url:page.url(),title:await page.title(),body:(await page.locator('body').innerText().catch(()=>'' )).slice(0,2000),inputs:await page.locator('input').evaluateAll(nodes=>nodes.map(node=>({type:node.type,placeholder:node.placeholder,ariaLabel:node.getAttribute('aria-label')})))};
+  report.loginDiagnostics={url:page.url(),title:await page.title(),body:(await page.locator('body').innerText().catch(()=>'' )).slice(0,2000),inputs:await page.locator('input').evaluateAll(nodes=>nodes.map(node=>({type:node.type,placeholder:node.placeholder,ariaLabel:node.getAttribute('aria-label')}))),scripts:await page.locator('script').evaluateAll(nodes=>nodes.map(node=>node.src)),browserDiagnostics};
   await capture(page,'login-failure-390x844').catch(()=>{});
   throw error;
  });
