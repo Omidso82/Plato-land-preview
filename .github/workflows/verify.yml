@@ -38,7 +38,7 @@ jobs:
       - name: Start local candidate build and run controlled iPhone guest e2e
         env:
           SERIES4_CANDIDATE_URL: http://127.0.0.1:4173
-          SERIES3_REFERENCE_URL: https://platoland.org/series3/
+          SERIES3_REFERENCE_URL: http://127.0.0.1:4173/series3/
         run: node tests/series4-iphone-local-e2e.mjs
       - name: Save mobile comparison evidence
         if: always()
