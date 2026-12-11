@@ -41,6 +41,27 @@ jobs:
           SERIES4_CANDIDATE_URL: http://127.0.0.1:4173
           SERIES3_REFERENCE_URL: http://127.0.0.1:4173/series3/#series3-dashboard
         run: node tests/series4-iphone-local-e2e.mjs
+      - name: Start local candidate for real read-only guest integration
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4174 --strictPort > /tmp/r140-vite-preview.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4174/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/r140-vite-preview.log
+          exit 1
+      - name: Run guest iPhone test against real public data with write guard
+        env:
+          SERIES4_PREVIEW_URL: http://127.0.0.1:4174
+          E2E_ARTIFACT_DIR: artifacts/series4-real-readonly-iphone
+        run: node tests/series4-iphone-public-e2e.mjs
+      - name: Save real read-only mobile evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: series4-real-readonly-iphone-390x844
+          path: artifacts/series4-real-readonly-iphone/
+          if-no-files-found: warn
       - name: Save mobile comparison evidence
         if: always()
         uses: actions/upload-artifact@v4
