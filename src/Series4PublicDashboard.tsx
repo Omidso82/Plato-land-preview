@@ -111,7 +111,7 @@ export default function Series4PublicDashboard(){
  const qualificationReady=groupStageComplete&&qualifierBySlot.size===16;
  function slotLabel(matchId:string,side:'a'|'b',player:string|null,source?:string){
   if(player)return player;
-  if(matchId.startsWith('R16-')){const first=data?.bracket?.firstRound.find(x=>x.id===matchId);const slot=first?.[side];return slot?.label||'جایگاه صعود';}
+  if(matchId.startsWith('R16-')){const first=data?.bracket?.firstRound.find(x=>x.id===matchId);const slot=first?.[side];return slot?`نفر ${slot.rank===1?'اول':slot.rank===2?'دوم':fa(slot.rank)} گروه ${slot.group}`:'جایگاه صعود';}
   if(matchId==='THIRD-1')return `بازندهٔ بازی ${source||'نیمه‌نهایی'}`;
   return `برندهٔ بازی ${source||'مرحلهٔ قبل'}`;
  }
