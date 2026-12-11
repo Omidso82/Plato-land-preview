@@ -21,6 +21,7 @@ import PublicRequestStatus from './PublicRequestStatus';
 
 const root=createRoot(document.getElementById('root')!);
 const Series2SlidesManager=React.lazy(()=>import('./Series2SlidesManager'));
+const Series4PublicDashboard=React.lazy(()=>import('./Series4PublicDashboard'));
 const path=window.location.pathname.replace(/\/+$/,'')||'/';
 const retiredPaths=new Set([
   '/series2-results-manager',
@@ -56,12 +57,13 @@ function RoutedPage(){
  const page=new URLSearchParams(window.location.search).get('page');
  const retiredResultsQuery=(path==='/'||path==='/index.html')&&page==='series2-results-manager';
  const redirectAccountPage=path==='/account'&&!!page&&['home','tournaments','news','guide','about'].includes(page);
- const unsupported=!(path==='/account'||path==='/'||path==='/index.html'||path==='/series2-archive'||path==='/series1-archive'||path==='/series4-archive'||path==='/predictions'||/^\/series[1-9][0-9]*-predictions$/.test(path)||path==='/series3'||path==='/series3-registration'||path==='/series4-registration'||path==='/series2-slides-manager'||retiredPaths.has(path)||retiredResultsQuery);
+ const unsupported=!(path==='/account'||path==='/'||path==='/index.html'||path==='/series2-archive'||path==='/series1-archive'||path==='/series4-archive'||path==='/predictions'||/^\/series[1-9][0-9]*-predictions$/.test(path)||path==='/series3'||path==='/series4'||path==='/series3-registration'||path==='/series4-registration'||path==='/series2-slides-manager'||retiredPaths.has(path)||retiredResultsQuery);
  React.useEffect(()=>{if(redirectAccountPage)navigateInternal(page==='home'?'/':page==='tournaments'?'/#temporary-competition-entry':'/?page='+page,true);else if(unsupported)window.location.replace('/')},[redirectAccountPage,unsupported,page]);
  if((path==='/'||path==='/index.html')&&page==='black-friday')return <><BlackFridayRegistration/><PublicSiteFooter/></>;
  if(path==='/series2-archive'||((path==='/'||path==='/index.html')&&page==='series2-archive'))return <React.StrictMode><Series2Archive/><PublicSiteFooter/></React.StrictMode>;
  if(path==='/series1-archive')return <React.StrictMode><Series1PublicArchive/><PublicSiteFooter/></React.StrictMode>;
  if(path==='/series4-archive')return <React.StrictMode><Series4PublicArchive/><PublicSiteFooter/></React.StrictMode>;
+ if(path==='/series4')return <React.StrictMode><React.Suspense fallback={<main className="public-site-content" dir="rtl">در حال بارگذاری صفحه مسابقه…</main>}><Series4PublicDashboard/></React.Suspense><PublicSiteFooter/></React.StrictMode>;
  if(path==='/predictions')return <React.StrictMode><PublicPredictions/><PublicSiteFooter/></React.StrictMode>;
  if(/^\/series[1-9][0-9]*-predictions$/.test(path)){const seriesNumber=Number(path.match(/^\/series([1-9][0-9]*)-predictions$/)?.[1]||3);return <React.StrictMode><PublicPredictions series={seriesNumber}/><PublicSiteFooter/></React.StrictMode>}
  if(path==='/series3')return <React.StrictMode><Series3Gallery/><PublicSiteFooter/></React.StrictMode>;

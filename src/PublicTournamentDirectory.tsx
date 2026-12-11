@@ -122,7 +122,7 @@ export function TournamentDirectoryEntry({ entries, activePending, activeContent
       tabIndex={0}
     >
       {lists[key].length > 0 ? <TournamentCards entries={lists[key]} /> : key === 'active' && activePending
-        ? <div aria-hidden="true" style={{minHeight:48}} />
+        ? <p role="status" style={{minHeight:24,margin:'12px 0',textAlign:'center',color:'#c8b58c',fontSize:13}}>در حال بررسی وضعیت مسابقات فعال…</p>
         : <p>{empty[key]}</p>}
       {key === 'active' && view === 'active' && activeContent}
     </section>)}

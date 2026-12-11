@@ -15,6 +15,7 @@ import Series4TelegramPreview from './Series4TelegramPreview';
 import Series4MediaManager from './Series4MediaManager';
 import Series4GroupResultsManager from './Series4GroupResultsManager';
 import Series4SeedingManager from './Series4SeedingManager';
+import Series4KnockoutManager from './Series4KnockoutManager';
 import Series4RegistrationReport from './Series4RegistrationReport';
 import Series3SeedingManager from './Series3SeedingManager';
 import Series3TelegramManager from './Series3TelegramManager';
@@ -304,6 +305,7 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
       <Series3SectionBoundary title="گزارش ثبت‌نام سری چهارم"><Series4RegistrationReport /></Series3SectionBoundary>
       <Series3SectionBoundary title="رتبه‌بندی و قرعه‌کشی سری چهارم"><Series4SeedingManager /></Series3SectionBoundary>
       <Series3SectionBoundary title="نتایج گروهی سری چهارم"><Series4GroupResultsManager /></Series3SectionBoundary>
+      <Series3SectionBoundary title="براکت ۱۶ نفرهٔ سری چهارم"><Series4KnockoutManager /></Series3SectionBoundary>
       <Series3SectionBoundary title="اعلان تلگرام سری چهارم"><Series4TelegramPreview /></Series3SectionBoundary>
     </>}
     {managerPage==='series2'&&<>

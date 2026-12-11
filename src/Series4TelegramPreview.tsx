@@ -1,6 +1,5 @@
 import React,{useState} from 'react';
 import {supabase} from './supabase';
-import {resolveSeries4Matches,type buildSeries4Knockout} from './series4Knockout';
 import {resolveCurrentPlatoIds} from './playerIdDisplay';
 import Series4PredictionReport from './Series4PredictionReport';
 import PredictionCampaignManager from './PredictionCampaignManager';
@@ -11,7 +10,12 @@ const TELEGRAM_LIMIT=4096;
 type RegistrationReportKind='registration_main'|'registration_waitlist'|'registration_withdrawn';
 const registrationReports={registration_main:{status:'main',title:'لیست ثبت‌نام‌کنندگان اصلی'},registration_waitlist:{status:'waitlist',title:'لیست بازیکنان رزرو'},registration_withdrawn:{status:'withdrawn',title:'لیست انصراف‌دهندگان / خارج‌شده‌ها'}} as const;
 function isRegistrationReport(kind:ReportKind):kind is RegistrationReportKind{return Object.prototype.hasOwnProperty.call(registrationReports,kind);}
-type ReportKind=RegistrationReportKind|'schedule'|'results'|'bracket'|'knockout'|'ranking'|'pots'|'groups';
+type KnockoutStage='R16'|'R8'|'R4'|'THIRD'|'R2';
+type StageReportKind=`knockout_${KnockoutStage}_schedule`|`knockout_${KnockoutStage}_results`;
+type ReportKind=RegistrationReportKind|'schedule'|'results'|'bracket'|'knockout'|StageReportKind|'ranking'|'pots'|'groups';
+const knockoutStages:KnockoutStage[]=['R16','R8','R4','THIRD','R2'];
+const knockoutStageLabels:Record<KnockoutStage,string>={R16:'یک‌هشتم نهایی',R8:'یک‌چهارم نهایی',R4:'نیمه‌نهایی',THIRD:'رده‌بندی',R2:'فینال'};
+function isStageReport(kind:ReportKind):kind is StageReportKind{return kind.startsWith('knockout_');}
 
 type Row = {
   match_date:string;
@@ -64,7 +68,7 @@ export default function Series4TelegramPreview(){
     : preview;
   const overLimit=announcement.length>TELEGRAM_LIMIT;
   const isGroupReport=kind==='schedule'||kind==='results';
-  async function knockoutReport():Promise<{text:string;emptyReason?:'bracket_missing'|'results_missing'}> {
+  async function knockoutReport(stage?:KnockoutStage,resultsOnly=false):Promise<{text:string;emptyReason?:'bracket_missing'|'results_missing'}> {
     if(!supabase)return {text:''};
     const [draw,results,schedule]=await Promise.all([
       supabase.from('plato_land_series4_knockout_draw').select('bracket').maybeSingle(),
@@ -72,18 +76,32 @@ export default function Series4TelegramPreview(){
       supabase.from('plato_land_series4_knockout_schedule').select('dates').maybeSingle(),
     ]);
     if(draw.error||results.error||schedule.error)throw Error('دریافت نتایج حذفی ناموفق بود.');
-    const bracket=draw.data?.bracket as ReturnType<typeof buildSeries4Knockout>|undefined;
+    const bracket=draw.data?.bracket as unknown as ({mode?:string;resolvedSlots?:Record<string,string>;firstRound:Array<{id:string;a:{group?:string;rank?:number;label?:string;plato_id:string};b:{group?:string;rank?:number;label?:string;plato_id:string}}>;laterRounds:Array<Array<{id:string;fromA:string;fromB:string}>>;thirdPlace?:{id:string;fromA:string;fromB:string}}|undefined);
     if(!bracket)return {text:'',emptyReason:'bracket_missing'};
-    const {players:participants,byId:scored}=resolveSeries4Matches(bracket,results.data??[]);
-    const lines=[...participants].flatMap(([id,[a,b]])=>{
-      const score=scored.get(id);
-      if(kind==='knockout'&&(!a||!b||!score))return [];
-      const scheduled=schedule.data?.dates?.[id.split('-')[0]];
-      const dateLabel=scheduled?' · '+new Date(scheduled+'T12:00:00').toLocaleDateString('fa-IR'):'';
-      return [id+dateLabel+' · '+(a??'در انتظار صعود')+' — '+(b??'در انتظار صعود')+
-        (score?' · '+score.score_a+'–'+score.score_b:'')];
+    const scoreById=new Map((results.data??[]).map(row=>[row.match_id,row]));
+    const participants=new Map<string,[string,string]>();
+    const firstRound=bracket.firstRound;
+    for(const match of firstRound){
+      participants.set(match.id,[bracket.resolvedSlots?.[(match.a.group??'')+(match.a.rank??'')]||match.a.label||match.a.plato_id,bracket.resolvedSlots?.[(match.b.group??'')+(match.b.rank??'')]||match.b.label||match.b.plato_id]);
+    }
+    const advance=(id:string,loser=false)=>{
+      const score=scoreById.get(id),pair=participants.get(id);
+      if(!score||!pair||Number(score.score_a)===Number(score.score_b))return `برندهٔ بازی ${id}`;
+      const aWins=Number(score.score_a)>Number(score.score_b);
+      return pair[(aWins!==loser)?0:1];
+    };
+    const rows:Array<{id:string;stage:KnockoutStage;a:string;b:string}> = firstRound.map(match=>({id:match.id,stage:'R16',a:participants.get(match.id)![0],b:participants.get(match.id)![1]}));
+    for(const round of bracket.laterRounds as Array<Array<{id:string;fromA:string;fromB:string}>>){
+      for(const match of round){const a=advance(match.fromA),b=advance(match.fromB);participants.set(match.id,[a,b]);rows.push({id:match.id,stage:match.id.split('-')[0] as KnockoutStage,a,b});}
+    }
+    if(bracket.thirdPlace){const match=bracket.thirdPlace as {id:string;fromA:string;fromB:string};rows.push({id:match.id,stage:'THIRD',a:advance(match.fromA,true),b:advance(match.fromB,true)});}
+    const selected=rows.filter(row=>!stage||row.stage===stage).filter(row=>!resultsOnly||scoreById.has(row.id));
+    const lines=selected.map(row=>{
+      const score=scoreById.get(row.id),scheduled=schedule.data?.dates?.[row.stage];
+      const day=scheduled?' · '+new Date(scheduled+'T12:00:00').toLocaleDateString('fa-IR'):'';
+      return row.id+day+' · '+row.a+' — '+row.b+(score?' · '+score.score_a+'–'+score.score_b:'');
     });
-    if(kind==='knockout'&&!lines.length)return {text:'',emptyReason:'results_missing'};
+    if(resultsOnly&&!lines.length)return {text:'',emptyReason:'results_missing'};
     return {text:lines.join('\n')};
   }
   async function drawReport() {
@@ -164,10 +182,13 @@ export default function Series4TelegramPreview(){
         return;
       }
       if(!isGroupReport){
-        const titles={bracket:'براکت حذفی',knockout:'نتایج حذفی',ranking:'رتبه‌بندی بازیکنان',pots:'سیدبندی',groups:'قرعه‌کشی گروهی'};
+        const titles:Record<string,string>={bracket:'براکت جامع حذفی',knockout:'نتایج جامع حذفی',ranking:'رتبه‌بندی بازیکنان',pots:'سیدبندی',groups:'قرعه‌کشی گروهی'};
         let text='';
-        if(kind==='bracket'||kind==='knockout'){
-          const report=await knockoutReport();
+        if(kind==='bracket'||kind==='knockout'||isStageReport(kind)){
+          const stage=isStageReport(kind)?kind.split('_')[1] as KnockoutStage:undefined;
+          const resultsOnly=kind==='knockout'||(isStageReport(kind)&&kind.endsWith('_results'));
+          const report=await knockoutReport(stage,resultsOnly);
+          if(stage)titles[kind]=`${knockoutStageLabels[stage]} · ${resultsOnly?'نتایج':'برنامه و نتایج'}`;
           text=report.text;
           if(!text){
             setError(report.emptyReason==='bracket_missing'
@@ -184,7 +205,7 @@ export default function Series4TelegramPreview(){
               ?'سیدبندی ذخیره‌شده‌ای برای سری چهارم پیدا نشد؛ برای جلوگیری از نمایش سیدبندی ساختگی، گزارشی ساخته نشد.'
               :kind==='groups'
                 ?'قرعه‌کشی گروهی ذخیره‌شده‌ای برای سری چهارم پیدا نشد؛ برای جلوگیری از نمایش قرعهٔ ساختگی، گزارشی ساخته نشد.'
-                :'برای این بخش گزارشی وجود ندارد.');
+              :'برای این بخش گزارشی وجود ندارد.');
             return;
           }
         }
@@ -278,6 +299,10 @@ export default function Series4TelegramPreview(){
         <option value="ranking">رتبه‌بندی بازیکنان</option><option value="pots">سیدبندی</option><option value="groups">قرعه‌کشی گروهی</option>
         <option value="schedule">برنامه گروهی</option><option value="results">نتایج گروهی</option>
         <option value="bracket">براکت حذفی</option><option value="knockout">نتایج حذفی</option>
+        {knockoutStages.flatMap(stage=>[
+          <option key={stage+'_schedule'} value={'knockout_'+stage+'_schedule'}>برنامهٔ {knockoutStageLabels[stage]}</option>,
+          <option key={stage+'_results'} value={'knockout_'+stage+'_results'}>نتایج {knockoutStageLabels[stage]}</option>,
+        ])}
       </select></label>
       {isGroupReport&&<label>تاریخ <input type="date" value={date} disabled={busy||sending} onChange={event=>{setDate(event.target.value);setPreview('');}}/></label>}
       {isGroupReport&&<label>گروه <select value={group} disabled={busy||sending} onChange={event=>{setGroup(event.target.value);setPreview('');}}>

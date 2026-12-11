@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import { resolveCurrentPlatoIds } from './playerIdDisplay';
-import { buildSeries4Knockout, selectSeries4Qualifiers, Series4PlayoffRequired, series4KnockoutStages, type Series4Playoff } from './series4Knockout';
+import { buildSeries4Knockout, selectSeries4Qualifiers, Series4PlayoffRequired, series4KnockoutStages, type Series4Playoff, type Series4Slot } from './series4Knockout';
 type ResultStatus = 'pending' | 'completed' | 'double_no_show';
 type MatchResult = {
   match_id: string; match_date: string; round_no: number; group_name: string; match_no: number;
@@ -15,6 +15,9 @@ type Standing = {
   plato_id: string; played: number; wins: number; losses: number; points: number;
   setsFor: number; setsAgainst: number; diff: number; rank?: number;
 };
+type LegacyKnockout=ReturnType<typeof buildSeries4Knockout>&{mode?:'legacy'};
+type SlotKnockout={mode:'pre_draw_slots';firstRound:Array<{id:string;a:Series4Slot;b:Series4Slot}>;laterRounds:Array<Array<{id:string;fromA:string;fromB:string}>>;thirdPlace:{id:string;fromA:string;fromB:string}};
+type Knockout=LegacyKnockout|SlotKnockout;
 const fa = (n:number) => n.toLocaleString('fa-IR');
 const panel: React.CSSProperties = { marginTop:14,padding:14,border:'1px solid #8c6a34',borderRadius:13,background:'#191a1c',color:'#f2ead8' };
 const card: React.CSSProperties = { border:'1px solid #59472a',borderRadius:10,padding:11,background:'#101112',minWidth:0 };
@@ -130,9 +133,10 @@ export default function Series4GroupResultsManager() {
   const noShows=rows.filter(r=>r.result_status==='double_no_show').length;
   const pending=rows.filter(r=>r.result_status==='pending').length;
   const standings=useMemo(()=>groups.map(g=>({group:g,players:standingsFor(rows,g)})),[rows,groups]);
-  const [knockout,setKnockout]=useState<ReturnType<typeof buildSeries4Knockout>|null>(null);
+  const [knockout,setKnockout]=useState<Knockout|null>(null);
   const [knockoutError,setKnockoutError]=useState('');
   const [locked,setLocked]=useState(false);
+  const [knockoutLoaded,setKnockoutLoaded]=useState(false);
   const [knockoutBusy,setKnockoutBusy]=useState(false);
   const [scores,setScores]=useState<Record<string,{score_a:number;score_b:number;version:number}>>({});
   const [scoreDrafts,setScoreDrafts]=useState<Record<string,string>>({});
@@ -142,13 +146,14 @@ export default function Series4GroupResultsManager() {
       supabase.from('plato_land_series4_knockout_draw').select('bracket').maybeSingle(),
       supabase.from('plato_land_series4_knockout_scores').select('match_id,score_a,score_b,version'),
     ]);
-    if(draw.error||result.error){setKnockoutError('دریافت براکت یا نتایج حذفی ناموفق بود.');return;}
+    if(draw.error||result.error){setKnockoutError('دریافت براکت یا نتایج حذفی ناموفق بود.');setKnockoutLoaded(true);return;}
     lockedRef.current=Boolean(draw.data);
     setLocked(lockedRef.current);
-    setKnockout(draw.data?.bracket ?? null);
+    setKnockout((draw.data?.bracket as Knockout|null) ?? null);
     setScores(Object.fromEntries((result.data??[]).map(row=>[row.match_id,row])));
     setScoreDrafts({});
     setKnockoutError('');
+    setKnockoutLoaded(true);
   },[]);
   useEffect(()=>{void loadKnockout();},[loadKnockout]);
   const [playoff,setPlayoff]=useState<Series4Playoff|null>(null);
@@ -183,22 +188,13 @@ export default function Series4GroupResultsManager() {
   let playoffPlayers:Series4PlayoffRequired['players']|undefined;
   const currentPlayoff=playoff&&Object.keys(playoff.group_versions).length===rows.length&&
     rows.every(row=>playoff.group_versions[row.match_id]===row.version)?playoff:null;
-  if(groupStageComplete&&!locked){
+  if(groupStageComplete){
     try{
       qualifiers=selectSeries4Qualifiers(standings.map(({group,players})=>
         players.map(player=>({...player,group,rank:player.rank!}))),currentPlayoff);
     }catch(error){
       qualificationError=(error as Error).message;
       if(error instanceof Series4PlayoffRequired)playoffPlayers=error.players;
-    }
-  }
-  function previewKnockout() {
-    try {
-      setKnockoutError('');
-      setKnockout(buildSeries4Knockout(qualifiers));
-    } catch(error) {
-      setKnockout(null);
-      setKnockoutError((error as Error).message);
     }
   }
   async function savePlayoff(){
@@ -220,10 +216,7 @@ export default function Series4GroupResultsManager() {
     }catch{setExtrasMessage('ذخیره نتیجه پلی‌آف انجام نشد. نتایج گروهی و پلی‌آف را تازه‌سازی کن.');}
     finally{setKnockoutBusy(false);}
   }
-  const stageKeys=knockout?[...new Set([
-    knockout.firstRound[0].id.split('-')[0],
-    ...knockout.laterRounds.map(stage=>stage[0].id.split('-')[0]),'THIRD',
-  ])]:[];
+  const stageKeys=knockout?['R16','R8','R4','THIRD','R2']:[];
   const formatStageDate=(stage:string)=>stageDates[stage]
     ? new Date(stageDates[stage]+'T12:00:00').toLocaleDateString('fa-IR',{dateStyle:'long'})
     : 'تاریخ تعیین نشده';
@@ -239,20 +232,6 @@ export default function Series4GroupResultsManager() {
     }catch{setExtrasMessage('ذخیره تاریخ‌ها انجام نشد. تاریخ مراحل باید به ترتیب باشد. اگر تغییر دیگری ثبت شده، برنامه را تازه‌سازی کن.');}
     finally{setKnockoutBusy(false);}
   }
-  async function persistKnockout() {
-    if(!supabase||!knockout||locked||knockoutBusy||!groupStageComplete)return;
-    if(!window.confirm('این قرعه به‌عنوان براکت قطعی سری چهارم ذخیره شود؟'))return;
-    setKnockoutBusy(true);
-    try {
-      const {error}=await supabase.rpc('series4_owner_save_knockout',{
-        p_bracket:knockout,p_group_versions:groupVersions,
-      });
-      if(error)throw error;
-      await loadKnockout();
-    } catch(error) {
-      setKnockoutError((error as {message?:string}).message||'ذخیره براکت ناموفق بود.');
-    } finally {setKnockoutBusy(false);}
-  }
   async function scoreKnockout(id:string) {
     if(!supabase||!locked||knockoutBusy)return;
     const value=scoreDrafts[id]?.trim()??'';
@@ -261,7 +240,8 @@ export default function Series4GroupResultsManager() {
     setKnockoutBusy(true);
     setKnockoutError('');
     try {
-      const {error}=await supabase.rpc('series4_owner_score_knockout',{
+      const {error}=await supabase.rpc(knockout?.mode==='pre_draw_slots'
+        ?'series4_owner_score_knockout_slots':'series4_owner_score_knockout',{
         p_match_id:id,p_score_a:a,p_score_b:b,p_version:scores[id]?.version??0,
       });
       if(error)throw error;
@@ -271,7 +251,11 @@ export default function Series4GroupResultsManager() {
     } finally {setKnockoutBusy(false);}
   }
   const participants=new Map<string,[string|undefined,string|undefined]>();
-  for(const match of knockout?.firstRound??[]) participants.set(match.id,[match.a.plato_id,match.b.plato_id]);
+  const slotPlayers=new Map(qualifiers.map(player=>[player.group+player.rank,player.plato_id]));
+  for(const match of knockout?.firstRound??[]) participants.set(match.id,[
+    knockout?.mode==='pre_draw_slots'?slotPlayers.get((match.a as Series4Slot).group+(match.a as Series4Slot).rank)|| (match.a as Series4Slot).label:match.a.plato_id,
+    knockout?.mode==='pre_draw_slots'?slotPlayers.get((match.b as Series4Slot).group+(match.b as Series4Slot).rank)|| (match.b as Series4Slot).label:match.b.plato_id,
+  ]);
   function advance(id:string,loser=false) {
     const score=scores[id];
     const pair=participants.get(id);
@@ -282,8 +266,15 @@ export default function Series4GroupResultsManager() {
     for(const match of round) participants.set(match.id,[advance(match.fromA),advance(match.fromB)]);
   }
   if(knockout)participants.set(knockout.thirdPlace.id,[advance(knockout.thirdPlace.fromA,true),advance(knockout.thirdPlace.fromB,true)]);
+  const finalPair=knockout?.laterRounds.at(-1)?.[0];
+  const champion=finalPair?advance(finalPair.id):undefined;
+  const runnerUp=finalPair?advance(finalPair.id,true):undefined;
+  const thirdPlace=knockout?.thirdPlace?advance(knockout.thirdPlace.id):undefined;
+  const fourthPlace=knockout?.thirdPlace?advance(knockout.thirdPlace.id,true):undefined;
   function scoreForm(id:string) {
     if(!locked)return null;
+    if(knockout?.mode==='pre_draw_slots'&&(!groupStageComplete||qualifiers.length!==16))
+      return <span style={muted}> · در انتظار قطعی‌شدن رتبه‌های اول و دوم</span>;
     const pair=participants.get(id);
     const score=scores[id];
     if(!pair?.[0]||!pair[1])return <span style={muted}> · در انتظار تعیین بازیکنان</span>;
@@ -424,9 +415,9 @@ export default function Series4GroupResultsManager() {
 
     <details style={{...card,marginTop:12}}>
       <summary>مرحله حذفی سری چهارم</summary>
-      <p style={muted}>پس از تکمیل نتایج گروهی، مسیر صعود و بازی‌های حذفی قابل پیش‌نمایش است.</p>
-      {!locked&&<button type="button" style={primary} disabled={loading||knockoutBusy||!qualifiers.length} onClick={previewKnockout}>ساخت پیش‌نمایش براکت</button>}
-      {!locked&&knockout&&<button type="button" style={secondary} disabled={knockoutBusy||!groupStageComplete} onClick={()=>void persistKnockout()}>ذخیره قطعی قرعه</button>}
+      <p style={muted}>{knockout?.mode==='pre_draw_slots'?'۱۵ شناسه و مسیر قرعهٔ قفل‌شده حفظ شده است؛ مسابقهٔ رده‌بندی به همان براکت افزوده می‌شود. جایگاه‌ها با صعودکنندگان واقعی جایگزین می‌شوند.':'پس از تکمیل نتایج گروهی، مسیر صعود و بازی‌های حذفی قابل پیش‌نمایش است.'}</p>
+      {!knockoutLoaded&&<span role="status" style={muted}>در حال بررسی وضعیت قرعه…</span>}
+      {knockoutLoaded&&!locked&&!knockout&&<span style={muted}>قرعه هنوز با تأیید مالک در پنل ذخیره نشده است.</span>}
       <button type="button" style={secondary} disabled={knockoutBusy} onClick={()=>void loadKnockout()}>تازه‌سازی براکت</button>
       {knockoutError&&<p role="alert">{knockoutError}</p>}
       {qualificationError&&<p role="status">{qualificationError}</p>}
@@ -454,13 +445,22 @@ export default function Series4GroupResultsManager() {
 
       {knockout&&<>
         <ul>{knockout.firstRound.map(match=><li key={match.id}>
-          <bdi>{match.id}</bdi> · <bdi>{match.a.plato_id}</bdi> در برابر <bdi>{match.b.plato_id}</bdi>{scoreForm(match.id)}
+          <bdi>{match.id}</bdi> · <bdi>{participants.get(match.id)?.[0]||('label' in match.a?match.a.label:match.a.plato_id)}</bdi> در برابر <bdi>{participants.get(match.id)?.[1]||('label' in match.b?match.b.label:match.b.plato_id)}</bdi>{scoreForm(match.id)}
         </li>)}</ul>
         {knockout.laterRounds.map(stage=><ul key={stage[0].id}>{stage.map(match=><li key={match.id}>
           <bdi>{match.id}</bdi> · برنده <bdi>{match.fromA}</bdi> در برابر برنده <bdi>{match.fromB}</bdi>{scoreForm(match.id)}
         </li>)}</ul>)}
-        <p>رده‌بندی · بازنده <bdi>{knockout.thirdPlace.fromA}</bdi> در برابر بازنده <bdi>{knockout.thirdPlace.fromB}</bdi></p>
+        <p>رده‌بندی · بازندگان نیمه‌نهایی <bdi>{knockout.thirdPlace.fromA}</bdi> و <bdi>{knockout.thirdPlace.fromB}</bdi> به‌صورت خودکار وارد این مسابقه می‌شوند.</p>
         {scoreForm(knockout.thirdPlace.id)}
+        <section style={{...card,marginTop:10}} aria-label="مقام‌های نهایی سری چهارم">
+          <strong style={{color:'#e4c77e'}}>مقام‌های نهایی</strong>
+          <ol style={{margin:'8px 0 0',paddingInlineStart:22,lineHeight:2}}>
+            <li>قهرمان: {champion?<bdi>{champion}</bdi>:'در انتظار نتیجهٔ فینال'}</li>
+            <li>نایب‌قهرمان: {runnerUp?<bdi>{runnerUp}</bdi>:'در انتظار نتیجهٔ فینال'}</li>
+            <li>مقام سوم: {thirdPlace?<bdi>{thirdPlace}</bdi>:'در انتظار نتیجهٔ رده‌بندی'}</li>
+            <li>مقام چهارم: {fourthPlace?<bdi>{fourthPlace}</bdi>:'در انتظار نتیجهٔ رده‌بندی'}</li>
+          </ol>
+        </section>
       </>}
     </details>
     <p style={{...muted,marginTop:10}}>هر اصلاح، نسخه قبلی را در تاریخچه نگه می‌دارد. برنامه بازی‌ها و جای بازیکنان قابل تغییر نیست.</p>

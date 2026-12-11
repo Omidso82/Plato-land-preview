@@ -34,17 +34,36 @@ export function buildSeries4SlotBracket(randomBytes:(array:Uint32Array)=>Uint32A
   const slots:Series4Slot[]='ABCDEFGH'.split('').flatMap(group=>[1,2].map(rank=>({
     plato_id:`${group}${rank}`,group,rank,label:`نفر ${rank} گروه ${group}`,
   })));
-  const remaining=[...slots];
-  const firstRound:Array<{id:string;a:Series4Slot;b:Series4Slot}>=[];
-  const rand=(max:number)=>{const value=new Uint32Array(1);randomBytes(value);return Math.floor(value[0]/0x100000000*max)};
-  while(remaining.length){
-    const a=remaining.splice(rand(remaining.length),1)[0];
-    const valid=remaining.map((slot,index)=>({slot,index})).filter(item=>item.slot.group!==a.group);
-    if(!valid.length)throw new Error('ساخت قرعه بدون رویارویی هم‌گروهی‌ها ممکن نیست.');
-    const b=valid[rand(valid.length)].slot;
-    remaining.splice(remaining.indexOf(b),1);
-    firstRound.push({id:`R16-${firstRound.length+1}`,a,b});
-  }
+  const rand=(max:number)=>{
+    if(!Number.isSafeInteger(max)||max<1)throw new Error('محدوده تصادفی معتبر نیست.');
+    const ceiling=Math.floor(0x100000000/max)*max;
+    for(let attempt=0;attempt<128;attempt++){
+      const value=new Uint32Array(1);
+      const bytes=randomBytes(value);
+      if(!(bytes instanceof Uint32Array)||bytes.length<1)throw new Error('مولد تصادفی معتبر نیست.');
+      if(bytes[0]<ceiling)return bytes[0]%max;
+    }
+    throw new Error('مولد تصادفی پاسخ معتبر نداد.');
+  };
+  const shuffle=<T,>(items:T[])=>{
+    const result=[...items];
+    for(let i=result.length-1;i>0;i--){const j=rand(i+1);[result[i],result[j]]=[result[j],result[i]];}
+    return result;
+  };
+  const pairs:Array<[Series4Slot,Series4Slot]>=[];
+  const pair=(remaining:Series4Slot[]):boolean=>{
+    if(!remaining.length)return true;
+    const a=remaining[0];
+    for(const b of shuffle(remaining.slice(1).filter(slot=>slot.group!==a.group))){
+      const next=remaining.filter(slot=>slot!==a&&slot!==b);
+      pairs.push([a,b]);
+      if(pair(next))return true;
+      pairs.pop();
+    }
+    return false;
+  };
+  if(!pair(shuffle(slots)))throw new Error('ساخت قرعه بدون رویارویی هم‌گروهی‌ها ممکن نیست.');
+  const firstRound=pairs.map(([a,b],index)=>({id:`R16-${index+1}`,a,b}));
   const laterRounds:Array<Array<{id:string;fromA:string;fromB:string}>>=[];
   let previous=firstRound.map(match=>match.id),roundSize=8;
   while(previous.length>1){
