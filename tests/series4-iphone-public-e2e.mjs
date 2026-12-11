@@ -11,32 +11,25 @@ let chromePath;
 for (const path of chromeCandidates) { try { await access(path); chromePath = path; break; } catch {} }
 if (!chromePath) throw new Error(`No preinstalled Chrome/Chromium found; checked ${chromeCandidates.join(', ')}`);
 await mkdir(outDir, { recursive: true });
-const child = spawn(chromePath, ['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--remote-debugging-port=9222','--remote-allow-origins=*',`--user-data-dir=${profile}`,'about:blank'], { stdio:['ignore','ignore','pipe'] });
+let sessionId;
+const report={chrome:chromePath,viewport:{width:390,height:844,deviceScaleFactor:3,isMobile:true},guestProfile:true,checks:[],screenshots:[],console:[],failedRequests:[],httpResponses:[]};
+const child = spawn(chromePath, ['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--remote-debugging-pipe',`--user-data-dir=${profile}`,'about:blank'], { stdio:['ignore','ignore','pipe','pipe','pipe'] });
 let stderr = '';
 child.stderr.setEncoding('utf8'); child.stderr.on('data', chunk => { stderr += chunk; });
-let browserInfo;
-for (let i=0;i<100 && !browserInfo;i++) { try { const response=await fetch('http://127.0.0.1:9222/json/version'); if(response.ok)browserInfo=await response.json(); } catch {} if(!browserInfo)await delay(100); }
-if (!browserInfo?.webSocketDebuggerUrl) { child.kill('SIGTERM'); throw new Error(`Chrome DevTools HTTP endpoint did not become ready: ${stderr.slice(-1000)}`); }
-const wsUrl=browserInfo.webSocketDebuggerUrl;
-const httpBase='http://127.0.0.1:9222';
-const targetsUrl = new URL('/json/new?about:blank', httpBase);
-const targetResponse = await fetch(targetsUrl, { method:'PUT' });
-if (!targetResponse.ok) throw new Error(`Chrome target creation failed: HTTP ${targetResponse.status}`);
-const target = await targetResponse.json();
-const ws = new WebSocket(target.webSocketDebuggerUrl);
-await new Promise((resolve,reject)=>{ ws.addEventListener('open',resolve,{once:true}); ws.addEventListener('error',reject,{once:true}); });
-let id=0; const pending=new Map(); const events=[];
-ws.addEventListener('message', event=>{ const msg=JSON.parse(event.data); if(msg.id&&pending.has(msg.id)){ const p=pending.get(msg.id); pending.delete(msg.id); msg.error?p.reject(new Error(msg.error.message)):p.resolve(msg.result); } else events.push(msg); });
-function cdp(method,params={}) { const requestId=++id; return new Promise((resolve,reject)=>{ pending.set(requestId,{resolve,reject}); ws.send(JSON.stringify({id:requestId,method,params})); setTimeout(()=>{if(pending.has(requestId)){pending.delete(requestId);reject(new Error(`CDP timeout: ${method}`));}},20000).unref?.(); }); }
-async function evaluate(expression) { const result=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true}); if(result.exceptionDetails) throw new Error(result.exceptionDetails.text || 'Runtime evaluation failed'); return result.result.value; }
-async function navigate(url) { events.length=0; await cdp('Page.navigate',{url}); const until=Date.now()+45000; while(Date.now()<until){ if(events.some(e=>e.method==='Page.loadEventFired')) break; await delay(100); } }
+let pipeBuffer=''; const pending=new Map(); const events=[];
+child.stdio[4].setEncoding('utf8');
+child.stdio[4].on('data',chunk=>{pipeBuffer+=chunk;let end;while((end=pipeBuffer.indexOf('\0'))>=0){const raw=pipeBuffer.slice(0,end);pipeBuffer=pipeBuffer.slice(end+1);if(!raw)continue;let msg;try{msg=JSON.parse(raw);}catch{continue;}if(msg.id&&pending.has(msg.id)){const p=pending.get(msg.id);pending.delete(msg.id);msg.error?p.reject(new Error(msg.error.message)):p.resolve(msg.result);}else {events.push(msg);if(sessionId&&msg.sessionId===sessionId&&msg.method==='Network.loadingFailed')report.failedRequests.push({requestId:msg.params.requestId,errorText:msg.params.errorText});if(sessionId&&msg.sessionId===sessionId&&msg.method==='Network.responseReceived'&&msg.params.response.status>=400){const u=new URL(msg.params.response.url);report.httpResponses.push({status:msg.params.response.status,url:u.origin+u.pathname});}if(sessionId&&msg.sessionId===sessionId&&msg.method==='Runtime.consoleAPICalled'&&msg.params.type==='error')report.console.push('console error');}}});
+if(!child.stdio[3]||!child.stdio[4]){child.kill('SIGTERM');throw new Error('Chrome did not expose DevTools pipe descriptors');}
+let id=0;
+function cdp(method,params={},sessionId) { const requestId=++id; return new Promise((resolve,reject)=>{ pending.set(requestId,{resolve,reject}); child.stdio[3].write(JSON.stringify({id:requestId,method,params,...(sessionId?{sessionId}:{})})+'\0'); setTimeout(()=>{if(pending.has(requestId)){pending.delete(requestId);reject(new Error(`CDP timeout: ${method}`));}},20000).unref?.(); }); }
+async function evaluate(expression) { const result=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true},sessionId); if(result.exceptionDetails) throw new Error(result.exceptionDetails.text || 'Runtime evaluation failed'); return result.result.value; }
+async function navigate(url) { events.length=0; await cdp('Page.navigate',{url},sessionId); const until=Date.now()+45000; while(Date.now()<until){ if(events.some(e=>e.method==='Page.loadEventFired'&&e.sessionId===sessionId)) break; await delay(100); } }
 async function waitForLoaded() { const until=Date.now()+45000; let state; while(Date.now()<until){ state=await evaluate(`(()=>({title:document.title,text:document.body?.innerText||'',ready:document.readyState}))()`); if(/اطلاعات مسابقه ناموفق بود/.test(state.text)||(/گروه A/.test(state.text)&&/جدول/.test(state.text))) return state; await delay(250); } return state; }
-async function screenshot(name) { const shot=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,fromSurface:true}); const path=`${outDir}/${name}.png`; await writeFile(path,Buffer.from(shot.data,'base64')); return path; }
-const report={chrome:chromePath,viewport:{width:390,height:844,deviceScaleFactor:3,isMobile:true},guestProfile:true,checks:[],screenshots:[],console:[],failedRequests:[],httpResponses:[]};
-ws.addEventListener('message',event=>{const m=JSON.parse(event.data);if(m.method==='Runtime.consoleAPICalled'&&m.params.type==='error')report.console.push(m.params.args?.map(x=>x.value||x.description).join(' ').slice(0,300));if(m.method==='Network.loadingFailed')report.failedRequests.push({requestId:m.params.requestId,errorText:m.params.errorText});if(m.method==='Network.responseReceived'&&m.params.response.status>=400)report.httpResponses.push({status:m.params.response.status,url:m.params.response.url});});
+async function screenshot(name) { const shot=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,fromSurface:true},sessionId); const path=`${outDir}/${name}.png`; await writeFile(path,Buffer.from(shot.data,'base64')); return path; }
 try {
- await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Network.enable');
- await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:3,mobile:true,screenWidth:390,screenHeight:844});
+ const created=await cdp('Target.createTarget',{url:'about:blank'});const attached=await cdp('Target.attachToTarget',{targetId:created.targetId,flatten:true});sessionId=attached.sessionId;
+ await cdp('Page.enable',{},sessionId); await cdp('Runtime.enable',{},sessionId); await cdp('Network.enable',{},sessionId);
+ await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:3,mobile:true,screenWidth:390,screenHeight:844},sessionId);
  const s3=new URL('/series3/',base); await navigate(s3.href); let s3State=await waitForLoaded();
  report.screenshots.push(await screenshot('series3-iphone-390x844'));
  report.series3={title:s3State?.title,visibleText:s3State?.text?.slice(0,1500)};
@@ -47,7 +40,7 @@ try {
  else {
   report.checks.push({name:'home active series 4 card',pass:true});
   if(link.href!=='/series4/') report.checks.push({name:'card destination',pass:false,detail:link.href});
-  else { report.checks.push({name:'card destination',pass:true}); await cdp('Page.getNavigationHistory').then(async h=>{report.historyBeforeCardClick=h}); await evaluate(`(()=>{const a=[...document.querySelectorAll('a')].find(x=>/سری چهارم/.test(x.innerText));a?.click()})()`); await delay(700); const clickUrl=await evaluate('location.href');report.checks.push({name:'card navigation',pass:new URL(clickUrl).pathname==='/series4/',detail:clickUrl});const history=await cdp('Page.getNavigationHistory');if(history.entries[history.currentIndex-1]){await cdp('Page.navigateToHistoryEntry',{entryId:history.entries[history.currentIndex-1].id});await delay(400);const backUrl=await evaluate('location.href');report.checks.push({name:'browser back returns to competition list',pass:backUrl.includes('#temporary-competition-entry'),detail:backUrl});} }
+  else { report.checks.push({name:'card destination',pass:true}); await cdp('Page.getNavigationHistory',{},sessionId).then(async h=>{report.historyBeforeCardClick=h}); await evaluate(`(()=>{const a=[...document.querySelectorAll('a')].find(x=>/سری چهارم/.test(x.innerText));a?.click()})()`); await delay(700); const clickUrl=await evaluate('location.href');report.checks.push({name:'card navigation',pass:new URL(clickUrl).pathname==='/series4/',detail:clickUrl});const history=await cdp('Page.getNavigationHistory',{},sessionId);if(history.entries[history.currentIndex-1]){await cdp('Page.navigateToHistoryEntry',{entryId:history.entries[history.currentIndex-1].id},sessionId);await delay(400);const backUrl=await evaluate('location.href');report.checks.push({name:'browser back returns to competition list',pass:backUrl.includes('#temporary-competition-entry'),detail:backUrl});} }
  }
  await navigate(new URL('/series4/',base).href); const page=await waitForLoaded(); await delay(400);
  report.screenshots.push(await screenshot('series4-iphone-390x844'));
@@ -74,11 +67,11 @@ try {
   report.checks.push({name:'public bracket shows saved qualifier labels and feeder match IDs',pass:/نفر اول گروه/.test(bracketText)&&/برندهٔ بازی/.test(bracketText)&&/بازندهٔ بازی/.test(bracketText)});
  }
  report.screenshots.push(await screenshot('series4-current-viewport'));
- const back=await cdp('Page.navigate',{url:new URL('/#temporary-competition-entry',base).href}); await delay(600); report.competitionDirectory={url:await evaluate('location.href'),title:await evaluate('document.title')};
+ const back=await cdp('Page.navigate',{url:new URL('/#temporary-competition-entry',base).href},sessionId); await delay(600); report.competitionDirectory={url:await evaluate('location.href'),title:await evaluate('document.title')};
 } catch(error) { report.fatal=String(error?.stack||error); }
 finally {
  report.failedRequests=report.failedRequests.slice(0,50); report.httpResponses=report.httpResponses.slice(0,50);
  const json=JSON.stringify(report,null,2); await writeFile(`${outDir}/report.json`,json); console.log(json);
- try { ws.close(); } catch {} child.kill('SIGTERM'); await delay(100); try { await rm(profile,{recursive:true,force:true}); } catch {}
+ child.kill('SIGTERM'); await delay(100); try { await rm(profile,{recursive:true,force:true}); } catch {}
 }
 if(report.fatal||report.checks.some(c=>!c.pass)) process.exitCode=1;
