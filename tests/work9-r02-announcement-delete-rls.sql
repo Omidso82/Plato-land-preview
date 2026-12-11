@@ -19,7 +19,7 @@ create policy upcoming_public_read on public.plato_temp_upcoming_announcements f
 create policy upcoming_owner_read on public.plato_temp_upcoming_announcements for select to authenticated using ((select public.current_user_role())='owner');
 create policy upcoming_owner_insert on public.plato_temp_upcoming_announcements for insert to authenticated with check ((select public.current_user_role())='owner');
 create policy upcoming_owner_update on public.plato_temp_upcoming_announcements for update to authenticated using ((select public.current_user_role())='owner') with check ((select public.current_user_role())='owner');
-\ir ../supabase/migrations/20261211184024_work9_r02_owner_delete_upcoming_announcements.sql
+\ir ../supabase/migrations/20261211193840_work9_r02_owner_delete_upcoming_announcements.sql
 insert into public.work9_test_roles values
   ('11111111-1111-4111-8111-111111111111','player'),
   ('22222222-2222-4222-8222-222222222222','owner');
