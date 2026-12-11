@@ -130,7 +130,7 @@ SELECT public.series4_owner_score_knockout_slots('R2-1',5,2,0);
 SELECT public.series4_owner_score_knockout_slots('THIRD-1',2,5,0);
 SELECT public.series4_owner_save_knockout_schedule('{"R16":"2026-12-15","R8":"2026-12-16","R4":"2026-12-17","THIRD":"2026-12-18","R2":"2026-12-18"}'::jsonb,0);
 RESET ROLE;
-DO $
+DO $r140_verify$
 DECLARE score_count integer;history_count integer;scheduled jsonb;
 BEGIN
  SELECT count(*) INTO score_count FROM public.plato_land_series4_knockout_scores;
@@ -140,13 +140,13 @@ BEGIN
  IF NOT (scheduled ?& ARRAY['R16','R8','R4','THIRD','R2']) THEN RAISE EXCEPTION 'All five schedule stages were not saved'; END IF;
  IF (SELECT score_a<=score_b FROM public.plato_land_series4_knockout_scores WHERE match_id='R2-1') THEN RAISE EXCEPTION 'Final champion direction mismatch'; END IF;
  IF (SELECT score_a>=score_b FROM public.plato_land_series4_knockout_scores WHERE match_id='THIRD-1') THEN RAISE EXCEPTION 'Third-place winner direction mismatch'; END IF;
-END $;
+END $r140_verify$;
 ROLLBACK;
 
-DO $
+DO $r140_rollback$
 BEGIN
  IF position('baseline score RPC' in pg_get_functiondef('public.series4_owner_score_knockout_slots(text,integer,integer,integer)'::regprocedure))=0 THEN RAISE EXCEPTION 'score RPC rollback did not restore baseline'; END IF;
  IF position('baseline schedule RPC' in pg_get_functiondef('public.series4_owner_save_knockout_schedule(jsonb,integer)'::regprocedure))=0 THEN RAISE EXCEPTION 'schedule RPC rollback did not restore baseline'; END IF;
  IF (SELECT count(*) FROM public.plato_land_series4_knockout_scores)<>0 OR (SELECT count(*) FROM public.plato_land_series4_knockout_score_history)<>0 THEN RAISE EXCEPTION 'rollback left synthetic tournament scores'; END IF;
-END $$;
+END $r140_rollback$;
 SELECT 'R140 ephemeral PostgreSQL RPC, progression, authorization, edit, schedule, and rollback checks passed' AS result;
