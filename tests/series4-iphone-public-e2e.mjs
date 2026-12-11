@@ -11,13 +11,14 @@ let chromePath;
 for (const path of chromeCandidates) { try { await access(path); chromePath = path; break; } catch {} }
 if (!chromePath) throw new Error(`No preinstalled Chrome/Chromium found; checked ${chromeCandidates.join(', ')}`);
 await mkdir(outDir, { recursive: true });
-const child = spawn(chromePath, ['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--remote-debugging-port=0',`--user-data-dir=${profile}`,'about:blank'], { stdio:['ignore','ignore','pipe'] });
+const child = spawn(chromePath, ['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--remote-debugging-port=9222','--remote-allow-origins=*',`--user-data-dir=${profile}`,'about:blank'], { stdio:['ignore','ignore','pipe'] });
 let stderr = '';
 child.stderr.setEncoding('utf8'); child.stderr.on('data', chunk => { stderr += chunk; });
-let wsUrl;
-for (let i=0;i<100 && !wsUrl;i++) { wsUrl = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/)?.[1]; if(!wsUrl) await delay(100); }
-if (!wsUrl) { child.kill('SIGTERM'); throw new Error(`Chrome did not expose DevTools: ${stderr.slice(-1000)}`); }
-const httpBase = wsUrl.replace(/^ws:/,'http:').replace(/\/devtools\/browser\/.*$/, '');
+let browserInfo;
+for (let i=0;i<100 && !browserInfo;i++) { try { const response=await fetch('http://127.0.0.1:9222/json/version'); if(response.ok)browserInfo=await response.json(); } catch {} if(!browserInfo)await delay(100); }
+if (!browserInfo?.webSocketDebuggerUrl) { child.kill('SIGTERM'); throw new Error(`Chrome DevTools HTTP endpoint did not become ready: ${stderr.slice(-1000)}`); }
+const wsUrl=browserInfo.webSocketDebuggerUrl;
+const httpBase='http://127.0.0.1:9222';
 const targetsUrl = new URL('/json/new?about:blank', httpBase);
 const targetResponse = await fetch(targetsUrl, { method:'PUT' });
 if (!targetResponse.ok) throw new Error(`Chrome target creation failed: HTTP ${targetResponse.status}`);
