@@ -216,7 +216,11 @@ export default function Series4GroupResultsManager() {
     }catch{setExtrasMessage('ذخیره نتیجه پلی‌آف انجام نشد. نتایج گروهی و پلی‌آف را تازه‌سازی کن.');}
     finally{setKnockoutBusy(false);}
   }
-  const stageKeys=knockout?['R16','R8','R4','THIRD','R2']:[];
+  const routeStages=knockout?[...new Set([
+    knockout.firstRound[0].id.split('-')[0],
+    ...knockout.laterRounds.map(stage=>stage[0].id.split('-')[0]),
+  ])]:[];
+  const stageKeys=knockout?[...routeStages.filter(stage=>stage!=='R2'),'THIRD',...routeStages.filter(stage=>stage==='R2')]:[];
   const formatStageDate=(stage:string)=>stageDates[stage]
     ? new Date(stageDates[stage]+'T12:00:00').toLocaleDateString('fa-IR',{dateStyle:'long'})
     : 'تاریخ تعیین نشده';
