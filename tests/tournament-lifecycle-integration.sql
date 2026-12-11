@@ -146,6 +146,17 @@ RESET ROLE;
 UPDATE public.tournaments SET registration_starts_at=now()-interval '1 minute' WHERE id='30000000-0000-4000-8000-000000000001';
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+DO $$
+BEGIN
+ BEGIN
+  INSERT INTO public.registrations(tournament_id,player_id,status,rules_accepted_at,registration_type,display_name,plato_id)
+  VALUES('30000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002','pending',now(),'individual','Player 2','P1');
+  RAISE EXCEPTION 'direct insert with mismatched profile Plato ID unexpectedly succeeded';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+RESET ROLE;
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
 SELECT public.submit_tournament_registration('30000000-0000-4000-8000-000000000001',NULL,'{}'::jsonb,'Player 1','P1','','individual',NULL,'[]'::jsonb);
 DO $$
 BEGIN
@@ -179,11 +190,11 @@ UPDATE public.tournaments SET registration_open=true WHERE id='30000000-0000-400
 RESET ROLE;
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
-DO $
+DO $$
 BEGIN
  BEGIN PERFORM public.submit_tournament_registration('30000000-0000-4000-8000-000000000002',NULL,'{}'::jsonb,'Player 2','P2','','individual',NULL,'[]'::jsonb); RAISE EXCEPTION 'postponed football unexpectedly registered';
  EXCEPTION WHEN SQLSTATE '22023' THEN NULL; END;
-END $;
+END $$;
 RESET ROLE;
 
 SET ROLE authenticated;
@@ -202,6 +213,7 @@ BEGIN
  IF position('baseline registration RPC' in pg_get_functiondef('public.submit_tournament_registration(uuid,text,jsonb,text,text,text,text,text,jsonb)'::regprocedure))=0 THEN RAISE EXCEPTION 'RPC migration rollback failed'; END IF;
  IF position('baseline registration trigger' in pg_get_functiondef('private.assign_registration_reserve()'::regprocedure))=0 THEN RAISE EXCEPTION 'trigger migration rollback failed'; END IF;
  IF position('SELECT true' in pg_get_functiondef('private.is_tournament_public(uuid)'::regprocedure))=0 THEN RAISE EXCEPTION 'public visibility migration rollback failed'; END IF;
+ IF to_regprocedure('private.plato_land_registration_plato_id_available(uuid,text)') IS NOT NULL THEN RAISE EXCEPTION 'registration identity helper migration rollback failed'; END IF;
  IF EXISTS(SELECT 1 FROM public.registrations) THEN RAISE EXCEPTION 'test rows survived transaction rollback'; END IF;
 END $$;
 SELECT 'R01 isolated lifecycle, visibility, time, permissions, capacity, duplicate, legacy overload, and rollback tests passed' AS result;

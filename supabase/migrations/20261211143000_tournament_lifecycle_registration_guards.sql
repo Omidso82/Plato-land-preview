@@ -311,4 +311,36 @@ $function$
 
 
 -- Retire the legacy overload: it lacks verified player identity and rule input.
+-- Direct authenticated INSERTs must obey the same identity and duplicate-ID guarantees as the RPC.
+CREATE OR REPLACE FUNCTION private.plato_land_registration_plato_id_available(p_tournament_id uuid,p_plato_id text)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO ''
+AS $function$
+ SELECT EXISTS(
+   SELECT 1 FROM public.profiles p
+   WHERE p.id=auth.uid() AND lower(btrim(p.plato_id))=lower(btrim(p_plato_id))
+ )
+ AND NOT EXISTS(
+   SELECT 1 FROM public.registrations r
+   WHERE r.tournament_id=p_tournament_id
+     AND lower(btrim(coalesce(r.plato_id,'')))=lower(btrim(p_plato_id))
+ )
+ AND NOT EXISTS(
+   SELECT 1 FROM public.registration_members rm
+   WHERE rm.tournament_id=p_tournament_id
+     AND lower(btrim(rm.plato_id))=lower(btrim(p_plato_id))
+ );
+$function$;
+REVOKE ALL ON FUNCTION private.plato_land_registration_plato_id_available(uuid,text) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION private.plato_land_registration_plato_id_available(uuid,text) TO authenticated;
+DROP POLICY IF EXISTS registrations_insert ON public.registrations;
+CREATE POLICY registrations_insert ON public.registrations FOR INSERT TO authenticated
+ WITH CHECK(player_id=auth.uid() AND rules_accepted_at IS NOT NULL
+ AND private.plato_land_registration_plato_id_available(tournament_id,plato_id)
+ AND (evidence_path IS NULL OR ((storage.foldername(evidence_path))[1]=auth.uid()::text AND EXISTS(SELECT 1 FROM storage.objects o WHERE o.bucket_id='registration-evidence' AND o.name=registrations.evidence_path)))
+ AND EXISTS(SELECT 1 FROM public.profiles p WHERE p.id=auth.uid() AND NOT private.is_banned(p.plato_id,registrations.tournament_id))
+ AND EXISTS(SELECT 1 FROM public.tournaments t WHERE t.id=registrations.tournament_id AND t.status='published' AND t.registration_open
+  AND (t.registration_starts_at IS NULL OR t.registration_starts_at<=now())
+  AND (t.registration_ends_at IS NULL OR t.registration_ends_at>now())
+  AND ((registrations.evidence_path IS NOT NULL) OR COALESCE((t.platform_settings->>'require_profile_screenshot')::boolean,true)=false)));
+
 REVOKE ALL ON FUNCTION public.submit_tournament_registration(uuid,text,jsonb) FROM PUBLIC,anon,authenticated,service_role;
