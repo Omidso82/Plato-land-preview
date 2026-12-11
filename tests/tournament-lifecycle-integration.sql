@@ -145,12 +145,12 @@ RESET ROLE;
 
 UPDATE public.tournaments SET registration_starts_at=now()-interval '1 minute' WHERE id='30000000-0000-4000-8000-000000000001';
 SET ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
 DO $$
 BEGIN
  BEGIN
   INSERT INTO public.registrations(tournament_id,player_id,status,rules_accepted_at,registration_type,display_name,plato_id)
-  VALUES('30000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002','pending',now(),'individual','Player 2','P1');
+  VALUES('30000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000003','pending',now(),'individual','Player 2','P1');
   RAISE EXCEPTION 'direct insert with mismatched profile Plato ID unexpectedly succeeded';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
