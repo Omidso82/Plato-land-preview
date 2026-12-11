@@ -91,3 +91,9 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql --host 127.0.0.1 --username postgres --dbname plato_test --set ON_ERROR_STOP=1 --file tests/series4-rpc-integration.sql
+      - name: Run current ID and prediction projection tests in a separate synthetic database
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb --host 127.0.0.1 --username postgres plato_series4_projection
+          psql --host 127.0.0.1 --username postgres --dbname plato_series4_projection --set ON_ERROR_STOP=1 --file tests/series4-current-id-prediction-integration.sql
