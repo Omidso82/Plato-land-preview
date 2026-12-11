@@ -35,14 +35,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Guest iPhone viewport Series 4 acceptance (system Chrome; no browser downloads)
+      - name: Start local candidate build and run controlled iPhone guest e2e
         env:
-          SERIES4_PREVIEW_URL: https://25bcd782.plato-land-preview.pages.dev
-        run: node tests/series4-iphone-public-e2e.mjs
+          SERIES4_CANDIDATE_URL: http://127.0.0.1:4173
+          SERIES3_REFERENCE_URL: https://platoland.org/series3/
+        run: node tests/series4-iphone-local-e2e.mjs
       - name: Save mobile comparison evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: series4-iphone-390x844
+          name: series4-iphone-local-390x844
           path: artifacts/series4-iphone/
           if-no-files-found: warn
