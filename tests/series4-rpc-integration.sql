@@ -27,7 +27,7 @@ CREATE TABLE public.plato_land_series4_group_match_results(
 CREATE TABLE public.plato_land_series4_knockout_draw(singleton boolean PRIMARY KEY,bracket jsonb NOT NULL,group_versions jsonb NOT NULL);
 CREATE TABLE public.plato_land_series4_knockout_scores(match_id text PRIMARY KEY,score_a integer NOT NULL,score_b integer NOT NULL,version integer NOT NULL);
 CREATE TABLE public.plato_land_series4_knockout_score_history(match_id text NOT NULL,version integer NOT NULL,score_a integer NOT NULL,score_b integer NOT NULL,saved_by uuid);
-CREATE TABLE public.plato_land_series4_knockout_schedule(singleton boolean PRIMARY KEY,dates jsonb NOT NULL,version integer NOT NULL);
+CREATE TABLE public.plato_land_series4_knockout_schedule(singleton boolean PRIMARY KEY DEFAULT true,dates jsonb NOT NULL,version integer NOT NULL);
 CREATE TABLE public.plato_land_league_series(series_number integer,league_code text,lifecycle_status text);
 CREATE TABLE public.plato_land_series4_registration_settings(singleton boolean PRIMARY KEY,public_enabled boolean);
 CREATE FUNCTION public.series4_current_qualifiers() RETURNS TABLE(group_name text,qualifier_position integer,plato_id text)
