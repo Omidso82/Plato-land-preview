@@ -1,5 +1,3 @@
-begin;
-
 -- Explicitly bind downstream bracket JSON columns while protecting controlled score edits.
 create or replace function public.series4_owner_score_knockout_slots(
   p_match_id text,p_score_a integer,p_score_b integer,p_version integer
@@ -87,4 +85,3 @@ $$;
 revoke all on function public.series4_owner_score_knockout_slots(text,integer,integer,integer) from public,anon,authenticated;
 grant execute on function public.series4_owner_score_knockout_slots(text,integer,integer,integer) to authenticated;
 
-commit;
