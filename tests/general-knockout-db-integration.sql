@@ -32,6 +32,7 @@ BEGIN
     (v_tournament_id,'pending',false,'individual','Pending Player','PendingQA',gen_random_uuid()),
     (v_tournament_id,'approved',true,'individual','Reserve Player','ReserveQA',gen_random_uuid()),
     (v_tournament_id,'approved',false,'team','Team Entry','TeamQA',gen_random_uuid());
+  PERFORM set_config('request.jwt.claim.sub',owner_id::text,true);
   UPDATE public.tournaments
   SET registration_open=true, registration_ends_at=pg_catalog.now()+interval '1 hour', starts_at=pg_catalog.now()-interval '1 minute'
   WHERE id=v_tournament_id;
