@@ -94,7 +94,8 @@ try {
  report.screenshots.push(await screenshot('series4-current-viewport'));
  const back=await cdp('Page.navigate',{url:new URL('/#temporary-competition-entry',base).href},sessionId); await delay(600); report.competitionDirectory={url:await evaluate('location.href'),title:await evaluate('document.title')};
  report.blockedWrites=await evaluate('window.__r140BlockedWrites||[]');
- const unsafeApi=report.apiRequests.filter(x=>x.method!=='GET'&&x.method!=='HEAD'&&x.method!=='OPTIONS'&&!(x.method==='POST'&&((x.path.startsWith('/rest/v1/rpc/')&&['plato_temp_public_series4_active','plato_public_prediction_series_status','plato_temp_public_archive_status','series4_public_prediction_campaigns','plato_temp_public_series3_active'].includes(x.path.split('/').pop()))||x.path==='/storage/v1/object/list/series3-slides')));
+ // PostgREST invokes read-only public RPCs with HTTP POST. Permit only this exact, reviewed RPC allowlist; every other POST/mutation remains a failure.
+ const unsafeApi=report.apiRequests.filter(x=>x.method!=='GET'&&x.method!=='HEAD'&&x.method!=='OPTIONS'&&!(x.method==='POST'&&((x.path.startsWith('/rest/v1/rpc/')&&['plato_temp_public_series4_active','plato_public_prediction_series_status','plato_temp_public_archive_status','series4_public_prediction_campaigns','plato_temp_public_series3_active','tournament_knockout_public_index'].includes(x.path.split('/').pop()))||x.path==='/storage/v1/object/list/series3-slides')));
  report.checks.push({name:'production-backed browser stayed read-only',pass:report.blockedWrites.length===0&&unsafeApi.length===0,detail:{blocked:report.blockedWrites,unsafeApi}});
 
 } catch(error) { report.fatal=String(error?.stack||error); }
