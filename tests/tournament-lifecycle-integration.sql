@@ -230,9 +230,10 @@ BEGIN
  BEGIN PERFORM public.submit_tournament_registration('30000000-0000-4000-8000-000000000004',NULL,'{}'::jsonb,'Player 2','P2','','individual',NULL,'[]'::jsonb); RAISE EXCEPTION 'limited-capacity overflow unexpectedly succeeded';
  EXCEPTION WHEN SQLSTATE '22023' THEN NULL; END;
 END $$;
-DO $
+DO $r01$
 DECLARE n integer;
 BEGIN
+ PERFORM set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000005',true);
  INSERT INTO public.registrations(tournament_id,player_id,status,rules_accepted_at,registration_type,display_name,plato_id,slot_count)
  VALUES('30000000-0000-4000-8000-000000000005','10000000-0000-4000-8000-000000000005','pending',now(),'individual','Player 4','P4',-9);
  SELECT slot_count INTO n FROM public.registrations WHERE tournament_id='30000000-0000-4000-8000-000000000005';
@@ -243,7 +244,7 @@ BEGIN
   VALUES('30000000-0000-4000-8000-000000000005','10000000-0000-4000-8000-000000000004','pending',now(),'individual','Player 3','P3',1);
   RAISE EXCEPTION 'direct INSERT exceeded limited capacity';
  EXCEPTION WHEN SQLSTATE '22023' THEN NULL; END;
-END $;
+END $r01$;
 RESET ROLE;
 
 ROLLBACK;
