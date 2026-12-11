@@ -33,7 +33,7 @@ BEGIN
     (v_tournament_id,'approved',true,'individual','Reserve Player','ReserveQA',gen_random_uuid()),
     (v_tournament_id,'approved',false,'team','Team Entry','TeamQA',gen_random_uuid());
   INSERT INTO public.tournaments(id,title,status,registration_open,series_name,game_type)
-  VALUES(v_draft_tournament_id,'Private draft knockout','draft',false,'QA','Chess');
+  VALUES(v_draft_tournament_id,'Private draft knockout','published',false,'QA','Chess');
   INSERT INTO public.registrations(tournament_id,status,is_reserve,registration_type,display_name,plato_id,player_id)
   VALUES
     (v_draft_tournament_id,'approved',false,'individual','Private One','PrivateQA1',gen_random_uuid()),
@@ -43,6 +43,7 @@ BEGIN
   public_bracket := public.tournament_knockout_create_draw(v_draft_tournament_id);
   IF (public_bracket->'draw'->>'bye_count')::integer<>0 OR (public_bracket->'draw'->>'preliminary_count')::integer<>0 THEN RAISE EXCEPTION 'a power-of-two roster must not receive artificial byes'; END IF;
   IF (SELECT count(*) FROM jsonb_array_elements(public_bracket->'draw'->'matches') m WHERE m->>'stage'='final')<>1 THEN RAISE EXCEPTION 'two players should proceed directly to the final'; END IF;
+  UPDATE public.tournaments SET status='draft' WHERE id=v_draft_tournament_id;
   snapshot := public.tournament_knockout_create_draw(v_tournament_id);
   draw := snapshot->'draw';
   IF (draw->>'entrant_count')::integer<>23 THEN RAISE EXCEPTION 'expected 23 approved individuals, got %',draw->>'entrant_count'; END IF;

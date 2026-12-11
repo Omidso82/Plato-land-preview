@@ -71,6 +71,9 @@ begin
   perform private.assert_tournament_knockout_manager(p_tournament_id);
   select * into v_tournament from public.tournaments where id=p_tournament_id for update;
   if not found then raise exception 'مسابقه پیدا نشد.' using errcode='P0002'; end if;
+  if v_tournament.status not in ('published','ongoing','completed') then
+    raise exception 'قرعه‌کشی فقط برای مسابقهٔ منتشرشده یا در حال برگزاری مجاز است.' using errcode='22023';
+  end if;
   if coalesce(v_tournament.registration_open,false)
      and (v_tournament.registration_ends_at is null or v_tournament.registration_ends_at > pg_catalog.now())
      and (v_tournament.starts_at is null or v_tournament.starts_at > pg_catalog.now()) then
