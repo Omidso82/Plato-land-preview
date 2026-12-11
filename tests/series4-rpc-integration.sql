@@ -72,6 +72,7 @@ INSERT INTO public.plato_land_series4_knockout_schedule VALUES(true,'{}'::jsonb,
 
 BEGIN;
 \i supabase/migrations/20261211081944_series4_third_place_scoring.sql
+\i supabase/migrations/20261211105000_series4_knockout_revision_dependency_guard.sql
 
 DO $$
 BEGIN
