@@ -107,7 +107,8 @@ VALUES
  ('30000000-0000-4000-8000-000000000001','سری اول حذفی منچ انفرادی','منچ','سری اول','', 'published',true,NULL,now()+interval '1 hour',NULL,now()+interval '6 days','{"participation":"individual","capacity_unit":"players","require_profile_screenshot":false,"reserve_enabled":false}'),
  ('30000000-0000-4000-8000-000000000002','فوتبال معوق','فوتبال','فصل نامشخص','', 'draft',false,NULL,NULL,NULL,NULL,'{"participation":"individual","capacity_unit":"players"}'),
  ('30000000-0000-4000-8000-000000000003','سری اول تخته‌نرد','تخته نرد','سری اول','', 'published',false,NULL,NULL,NULL,NULL,'{}'),
- ('30000000-0000-4000-8000-000000000004','ظرفیت محدود','منچ','سری آزمایشی','', 'published',true,1,now()-interval '1 hour',NULL,now()+interval '6 days','{"participation":"individual","capacity_unit":"players","require_profile_screenshot":false,"reserve_enabled":false}');
+ ('30000000-0000-4000-8000-000000000004','ظرفیت محدود','منچ','سری آزمایشی','', 'published',true,1,now()-interval '1 hour',NULL,now()+interval '6 days','{"participation":"individual","capacity_unit":"players","require_profile_screenshot":false,"reserve_enabled":false}'),
+ ('30000000-0000-4000-8000-000000000005','ظرفیت محدود مستقیم','منچ','سری آزمایشی','', 'published',true,1,now()-interval '1 hour',NULL,now()+interval '6 days','{"participation":"individual","capacity_unit":"players","require_profile_screenshot":false,"reserve_enabled":false}');
 INSERT INTO public.registrations(tournament_id,player_id,status,rules_accepted_at,registration_type,display_name,plato_id)
 VALUES('30000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','approved',now(),'individual','Player 1','P1');
 
@@ -229,6 +230,20 @@ BEGIN
  BEGIN PERFORM public.submit_tournament_registration('30000000-0000-4000-8000-000000000004',NULL,'{}'::jsonb,'Player 2','P2','','individual',NULL,'[]'::jsonb); RAISE EXCEPTION 'limited-capacity overflow unexpectedly succeeded';
  EXCEPTION WHEN SQLSTATE '22023' THEN NULL; END;
 END $$;
+DO $
+DECLARE n integer;
+BEGIN
+ INSERT INTO public.registrations(tournament_id,player_id,status,rules_accepted_at,registration_type,display_name,plato_id,slot_count)
+ VALUES('30000000-0000-4000-8000-000000000005','10000000-0000-4000-8000-000000000005','pending',now(),'individual','Player 4','P4',-9);
+ SELECT slot_count INTO n FROM public.registrations WHERE tournament_id='30000000-0000-4000-8000-000000000005';
+ IF n<>1 THEN RAISE EXCEPTION 'direct INSERT negative slot_count was not normalized to one'; END IF;
+ PERFORM set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',true);
+ BEGIN
+  INSERT INTO public.registrations(tournament_id,player_id,status,rules_accepted_at,registration_type,display_name,plato_id,slot_count)
+  VALUES('30000000-0000-4000-8000-000000000005','10000000-0000-4000-8000-000000000004','pending',now(),'individual','Player 3','P3',1);
+  RAISE EXCEPTION 'direct INSERT exceeded limited capacity';
+ EXCEPTION WHEN SQLSTATE '22023' THEN NULL; END;
+END $;
 RESET ROLE;
 
 ROLLBACK;

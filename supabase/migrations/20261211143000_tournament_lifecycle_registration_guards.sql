@@ -44,6 +44,7 @@ BEGIN
  END IF;
 
  v_new_slots := greatest(1,coalesce(NEW.slot_count,1));
+ NEW.slot_count := v_new_slots;
  v_reserve_enabled := coalesce((v_tournament.platform_settings->>'reserve_enabled')::boolean,false);
  IF v_tournament.capacity IS NULL THEN
   NEW.is_reserve := false;
