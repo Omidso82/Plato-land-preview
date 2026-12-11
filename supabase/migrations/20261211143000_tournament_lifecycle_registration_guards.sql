@@ -84,7 +84,7 @@ $function$;
 
 CREATE OR REPLACE FUNCTION public.submit_tournament_registration(p_tournament_id uuid, p_evidence_path text, p_extracted_data jsonb, p_display_name text, p_plato_id text, p_rules_text text, p_registration_type text DEFAULT 'individual'::text, p_team_name text DEFAULT NULL::text, p_members jsonb DEFAULT '[]'::jsonb)
  RETURNS uuid
- LANGUAGE plpgsql
+ LANGUAGE plpgsql SECURITY DEFINER
  SET search_path TO ''
 AS $function$
 declare
