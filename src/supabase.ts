@@ -11,7 +11,7 @@ if (Boolean(configuredSupabaseUrl) !== Boolean(configuredPublishableKey)) {
 export const SUPABASE_URL = configuredSupabaseUrl || 'https://dfrppbapaaydbjeflozw.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = configuredPublishableKey || 'sb_publishable_fuY9xR6e5pGB-6SnoV4-Hg_LNr23RzE';
 
-const localSupabaseUrl = import.meta.env.DEV && /^http:\/\/(?:127\.0\.0\.1|localhost):54321$/.test(SUPABASE_URL);
+const localSupabaseUrl = import.meta.env.VITE_SUPABASE_LOCAL_TEST === 'true' && /^http:\/\/(?:127\.0\.0\.1|localhost):54321$/.test(SUPABASE_URL);
 export const supabaseConfigured =
   (SUPABASE_URL.startsWith('https://') || localSupabaseUrl) &&
   (SUPABASE_PUBLISHABLE_KEY.startsWith('sb_publishable_') ||
