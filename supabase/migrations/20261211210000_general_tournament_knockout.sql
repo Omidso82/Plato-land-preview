@@ -1,4 +1,4 @@
-şh ­«b¢{?ÛMº×muÛ]4ÓHêÚ–Ú.®v¦z{d‡$¢ëlª]şµë-³øêÚ–IèrJ.µÖâ× ­«b¢{*—ß¾ûï¾ûï¶~)^±ÈZ×H§±êíŠ‰ìûg^•ëb¢{²êZm«şh ­«b¢{?ÛMº×muÛ]4ÓHêÚ–Ú.®v¦z{d‡$¢ëlªS-zËlş§z¶¥’z’‹­u¸§µè+jØ¨Ê¥-- General tournament knockout draws. All writes are serialized server-side after
+-- General tournament knockout draws. All writes are serialized server-side after
 -- registration closes; the persisted draw is immutable and results are audited.
 create table public.tournament_knockout_draws (
   tournament_id uuid primary key references public.tournaments(id) on delete restrict,
