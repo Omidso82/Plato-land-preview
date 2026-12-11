@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import './publicTournamentDirectory.css';
 
-type TournamentState = 'upcoming' | 'registration' | 'active' | 'archive';
+type TournamentState = 'upcoming' | 'published' | 'registration' | 'active' | 'archive';
 
 export type PublicTournamentEntry = {
   id: string;
@@ -11,10 +11,16 @@ export type PublicTournamentEntry = {
   href: string;
   format?: string;
   poster?: string;
+  description?: string;
+  rules?: string;
+  registrationStartsAt?: string;
+  startsAt?: string;
+  capacity?: number | null;
 };
 
 const statusLabels: Record<TournamentState, { status: string; action: string }> = {
   upcoming: { status: 'به‌زودی', action: 'مشاهدهٔ برنامه' },
+  published: { status: 'منتشرشده', action: 'مشاهدهٔ جزئیات' },
   registration: { status: 'ثبت‌نام باز', action: 'ثبت‌نام' },
   active: { status: 'در حال برگزاری', action: 'مشاهدهٔ مسابقه' },
   archive: { status: 'پایان‌یافته', action: 'مشاهدهٔ آرشیو' },
@@ -60,7 +66,7 @@ export function TournamentDirectoryEntry({ entries, activePending, activeContent
 }) {
   const [view, setView] = useState(viewFromHash);
   const tabList = useRef<HTMLDivElement>(null);
-  const active = entries.filter(entry => entry.state === 'registration' || entry.state === 'active');
+  const active = entries.filter(entry => entry.state === 'published' || entry.state === 'registration' || entry.state === 'active');
   const upcoming = entries.filter(entry => entry.state === 'upcoming');
   const archive = entries.filter(entry => entry.state === 'archive');
 

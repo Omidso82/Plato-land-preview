@@ -36,7 +36,23 @@ try {
  const s3=new URL('/series3/',base); await navigate(s3.href); let s3State=await waitForLoaded();
  report.screenshots.push(await screenshot('series3-iphone-390x844'));
  report.series3={title:s3State?.title,visibleText:s3State?.text?.slice(0,1500)};
- const home=new URL('/#temporary-competition-entry',base); await navigate(home.href);
+ const home=new URL('/#temporary-competition-entry',base); await navigate(home.href); await delay(700);
+ const manch=await evaluate(`(()=>{const card=[...document.querySelectorAll('#temporary-active .tournament-directory__card')].find(x=>x.querySelector('a[href]')?.getAttribute('href')?.includes('tournament=d0c00d7d-c544-42d7-9bc6-a49163f3d430'));return card?{text:card.innerText,href:card.querySelector('a[href]').getAttribute('href'),status:card.querySelector('.tournament-directory__status')?.innerText}:null})()`);
+ report.manchPublishedCard=manch;
+ report.checks.push({name:'published Manch visible before scheduled registration',pass:!!manch&&manch.status==='منتشرشده'&&manch.text.includes('منچ'),detail:manch});
+ if(manch){
+  await navigate(new URL(manch.href,base).href); await delay(700);
+  const manchDetails=await evaluate(`(()=>({text:document.body?.innerText||'',url:location.href,registerAction:[...document.querySelectorAll('a,button')].some(x=>/رفتن به صفحهٔ ثبت‌نام|ثبت‌نام در این مسابقه/.test(x.innerText||''))}))()`);
+  report.manchDetails=manchDetails;
+  report.checks.push({name:'published Manch detail has Tehran schedule and preserved rules with registration still unavailable',pass:manchDetails.text.includes('شروع ثبت‌نام')&&(manchDetails.text.includes('۱۸:۰۰')||manchDetails.text.includes('18:00'))&&manchDetails.text.includes('ستاره خاموش')&&!manchDetails.registerAction,detail:manchDetails.text.slice(0,1200)});
+  await navigate(home.href); await delay(700);
+  await evaluate(`(()=>document.querySelector('#temporary-tab-upcoming')?.click())()`); await delay(800);
+  const staleFootball=await evaluate(`(()=>[...document.querySelectorAll('#temporary-upcoming .tournament-directory__card')].map(x=>x.innerText))()`);
+  report.upcomingAnnouncements=staleFootball;
+  report.checks.push({name:'postponed football teaser is not publicly displayed',pass:!staleFootball.some(x=>/فوتبال|football/i.test(x)),detail:staleFootball});
+  await evaluate(`(()=>document.querySelector('#temporary-tab-active')?.click())()`); await delay(300);
+  await navigate(home.href); await delay(700);
+ }
  let link=null;const homeDeadline=Date.now()+20000;while(Date.now()<homeDeadline){link=await evaluate(`(()=>{const card=[...document.querySelectorAll('.tournament-directory__card')].find(x=>/سری چهارم/.test(x.innerText));const a=card?.querySelector('a[href]');return a?{text:a.innerText.trim(),href:a.getAttribute('href')}:null})()`);if(link)break;await delay(250);}
  report.activeCard=link;
  if(!link) report.checks.push({name:'home active series 4 card',pass:false,detail:'No visible Series 4 card in guest home'});
