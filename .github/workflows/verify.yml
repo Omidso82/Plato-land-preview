@@ -37,7 +37,7 @@ jobs:
           node-version: 24
       - name: Guest iPhone viewport Series 4 acceptance (system Chrome; no browser downloads)
         env:
-          SERIES4_PREVIEW_URL: https://work5-r138-series4-completio.plato-land-preview.pages.dev
+          SERIES4_PREVIEW_URL: https://25bcd782.plato-land-preview.pages.dev
         run: node tests/series4-iphone-public-e2e.mjs
       - name: Save mobile comparison evidence
         if: always()
