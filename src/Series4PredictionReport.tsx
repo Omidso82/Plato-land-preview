@@ -3,6 +3,7 @@ import {series4PredictionPageCount,series4PredictionPng} from './series4Predicti
 import {supabase} from './supabase';
 import {actualOption,type ExactScore,walkoverResult} from './exactScore';
 import {resolveSeries4Matches,type buildSeries4Knockout} from './series4Knockout';
+import {resolveCurrentPlatoIds} from './playerIdDisplay';
 
 type ResultDraft={cancelled_reason?:string;winner_plato_ids:string[];prize_winner_plato_id:string;correct_count:number;
   total_questions:number;wrong_count:number;total_participants:number;prize_description:string};
@@ -135,7 +136,30 @@ export default function Series4PredictionReport({onDelivery}:{onDelivery:()=>Pro
         .select('id,title,status,campaign_type,questions,prize_rules,public_config,updated_at').eq('event_key','series4')
         .neq('status','archived').order('created_at',{ascending:false});
       if(error)throw error;
-      setCampaigns(data??[]);
+      const source=data??[];
+      const ids=source.flatMap(item=>[
+        ...(item.questions??[]).flatMap((q:any)=>[...(Array.isArray(q.options)?q.options:[]),...(Array.isArray(q.exactScore?.players)?q.exactScore.players:[])]),
+        ...(Array.isArray(item.public_config?.result_draft?.winner_plato_ids)?item.public_config.result_draft.winner_plato_ids:[]),
+        item.public_config?.result_draft?.prize_winner_plato_id||'',
+      ]).filter(Boolean);
+      const currentIds=await resolveCurrentPlatoIds(supabase,ids);
+      const current=(value:string)=>currentIds.get(value.trim().toLowerCase())||value;
+      setCampaigns(source.map(item=>({...item,
+        questions:(item.questions??[]).map((q:any)=>({...q,
+          ...(Array.isArray(q.options)?{options:q.options.map(current)}:{}),
+          ...(Array.isArray(q.exactScore?.players)?{exactScore:{...q.exactScore,players:q.exactScore.players.map(current)}}:{}),
+        })),
+        public_config:item.public_config?{...item.public_config,
+          ...(item.public_config.result_draft?{result_draft:{...item.public_config.result_draft,
+            winner_plato_ids:item.public_config.result_draft.winner_plato_ids?.map(current)||[],
+            prize_winner_plato_id:current(item.public_config.result_draft.prize_winner_plato_id||''),
+          }}:{}),
+          ...(item.public_config.result?{result:{...item.public_config.result,
+            winner_plato_ids:item.public_config.result.winner_plato_ids?.map(current)||[],
+            prize_winner_plato_id:current(item.public_config.result.prize_winner_plato_id||''),
+          }}:{}),
+        }:item.public_config,
+      })));
       setSelected('');setReports([]);setImagePage(0);resetImage();
     }catch{setError('دریافت فهرست پیش‌بینی‌های سری چهارم ناموفق بود.');}
     finally{setBusy(false);}
@@ -159,16 +183,30 @@ export default function Series4PredictionReport({onDelivery}:{onDelivery:()=>Pro
         usesKnockout?supabase.from('plato_land_series4_knockout_scores').select('match_id,score_a,score_b'):null,
       ]);
       if(entries.error||groups?.error||draw?.error||knockout?.error)throw new Error();
+      const storedBracket=draw?.data?.bracket as any;
+      const sourceIds=[
+        ...(entries.data??[]).flatMap(entry=>Object.values(entry.response||{}).filter((value):value is string=>typeof value==='string')),
+        ...(groups?.data??[]).flatMap((row:any)=>[row.player_a_plato_id,row.player_b_plato_id]),
+        ...Object.values(storedBracket?.resolvedSlots||{}).filter((value):value is string=>typeof value==='string'),
+        ...(storedBracket?.firstRound||[]).flatMap((match:any)=>[match.a?.plato_id,match.b?.plato_id].filter((value:any):value is string=>typeof value==='string')),
+      ];
+      const currentIds=await resolveCurrentPlatoIds(supabase,sourceIds);
+      const current=(value:string)=>currentIds.get(value.trim().toLowerCase())||value;
       const winners=new Map<string,string>();
       const excluded=new Set<string>();
       const scores=new Map<string,{players:[string,string];a:number;b:number}>();
       for(const row of groups?.data??[]){
         if(row.result_status==='double_no_show')excluded.add(row.match_id);
         if(row.result_status==='completed'&&row.score_a!==null&&row.score_b!==null)
-          {winners.set(row.match_id,row.score_a>row.score_b?row.player_a_plato_id:row.player_b_plato_id);scores.set(row.match_id,{players:[row.player_a_plato_id,row.player_b_plato_id],a:row.score_a,b:row.score_b});}
+          {const playerA=current(row.player_a_plato_id),playerB=current(row.player_b_plato_id);winners.set(row.match_id,row.score_a>row.score_b?playerA:playerB);scores.set(row.match_id,{players:[playerA,playerB],a:row.score_a,b:row.score_b});}
       }
       if(draw?.data?.bracket){
-        const {players,byId}=resolveSeries4Matches(draw.data.bracket as ReturnType<typeof buildSeries4Knockout>,knockout?.data??[]);
+        const bracket=storedBracket?.resolvedSlots?{...storedBracket,resolvedSlots:Object.fromEntries(Object.entries(storedBracket.resolvedSlots).map(([key,value])=>[key,current(String(value))]))}:storedBracket;
+        if(bracket?.firstRound)bracket.firstRound=bracket.firstRound.map((match:any)=>({
+          ...match,a:match.a?.plato_id?{...match.a,plato_id:current(match.a.plato_id)}:match.a,
+          b:match.b?.plato_id?{...match.b,plato_id:current(match.b.plato_id)}:match.b,
+        }));
+        const {players,byId}=resolveSeries4Matches(bracket as ReturnType<typeof buildSeries4Knockout>,knockout?.data??[]);
         for(const [id,score] of byId){
           const winner=players.get(id)?.[score.score_a>score.score_b?0:1];
           if(winner)winners.set(id,winner);const pair=players.get(id);if(pair?.[0]&&pair?.[1])scores.set(id,{players:[pair[0],pair[1]],a:score.score_a,b:score.score_b});
@@ -176,10 +214,12 @@ export default function Series4PredictionReport({onDelivery}:{onDelivery:()=>Pro
       }
       setReports((entries.data??[]).map(entry=>{
         const answers=(campaign.questions??[]).map(question=>{
-          const prediction=String(entry.response?.[question.id]??'');
+          const predictionRaw=String(entry.response?.[question.id]??'');
+          const prediction=current(predictionRaw);
           const id=question.match?.matchId??(campaign.campaign_type==='champion'?'R2-1':undefined);
           const score=id?scores.get(id):undefined;
-          const actual=question.exactScore?(score?actualOption(question.exactScore,score.players,score.a,score.b)??undefined:undefined):id?winners.get(id):undefined;
+          const actualRaw=question.exactScore?(score?actualOption(question.exactScore,score.players,score.a,score.b)??undefined:undefined):id?winners.get(id):undefined;
+          const actual=actualRaw?current(actualRaw):undefined;
           const status=id&&excluded.has(id)?'حذف‌شده از امتیازدهی':
             !actual?'در انتظار ارزیابی':!prediction?'بدون پاسخ':
             normalize(prediction)===normalize(actual)?'درست':'نادرست';

@@ -1,6 +1,6 @@
 /** Resolve submitted/historical Plato IDs to each player's current bank ID for display. */
 export async function resolveCurrentPlatoIds(client: any, platoIds: string[]): Promise<Map<string, string>> {
-  const normalized = [...new Set(platoIds.map(value => value.trim().toLocaleLowerCase()).filter(Boolean))];
+  const normalized = [...new Set(platoIds.map(value => value.trim().toLowerCase()).filter(Boolean))];
   if (!normalized.length) return new Map();
   const { data, error } = await client
     .from('plato_land_temp_player_id_history')
