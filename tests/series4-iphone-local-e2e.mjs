@@ -24,7 +24,7 @@ const report={chrome:null,viewport:{width:390,height:844,dpr:3},candidateServer:
 let server,chrome,session,buf='',seq=0;const pending=new Map(),events=[];
 async function waitHttp(){for(let i=0;i<80;i++){try{const r=await fetch(base);if(r.ok)return}catch{}await delay(250)}throw new Error('Loopback preview did not start')}
 await mkdir(dir,{recursive:true});
-server=spawn('npm',['run','preview','--','--host','127.0.0.1','--port','4173','--strictPort'],{stdio:'ignore'});await waitHttp();
+server=spawn('npx',['vite','preview','--host','127.0.0.1','--port','4173','--strictPort'],{stdio:'ignore'});await waitHttp();
 chrome=spawn(chromePath,['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--remote-debugging-pipe','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe','pipe','pipe']});
 chrome.stdio[4].setEncoding('utf8');chrome.stdio[4].on('data',c=>{buf+=c;let n;while((n=buf.indexOf('\0'))>=0){const raw=buf.slice(0,n);buf=buf.slice(n+1);if(!raw)continue;let x;try{x=JSON.parse(raw)}catch{continue}if(x.id&&pending.has(x.id)){const p=pending.get(x.id);pending.delete(x.id);x.error?p.reject(Error(x.error.message)):p.resolve(x.result)}else events.push(x)}});
 function cdp(method,params={},sid){const n=++seq;return new Promise((resolve,reject)=>{pending.set(n,{resolve,reject});chrome.stdio[3].write(JSON.stringify({id:n,method,params,...(sid?{sessionId:sid}:{})})+'\0');setTimeout(()=>{if(pending.has(n)){pending.delete(n);reject(Error('CDP timeout '+method))}},20000).unref?.()})}
