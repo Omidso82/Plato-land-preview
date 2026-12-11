@@ -7,6 +7,7 @@ AS $function$
  SELECT EXISTS (
  SELECT 1 FROM public.tournaments t
  WHERE t.id=p_tournament_id
+ AND t.status IN ('published','ongoing','completed','cancelled')
  AND (
  regexp_replace(translate(lower(btrim(coalesce(t.series_name,''))), 'يىك‌','ییک '), '\\s+', ' ', 'g') NOT IN ('سری اول','series 1','series one')
  OR (t.status IN ('published','ongoing','completed','cancelled') AND coalesce(btrim(t.game_type),'') <> '' AND regexp_replace(translate(lower(btrim(t.game_type)), 'يىك‌','ییک '), '[[:space:]_-]+','','g') !~ '(تخته.*نرد|backgammon)')
@@ -43,6 +44,7 @@ BEGIN
  END IF;
 
  v_new_slots := greatest(1,coalesce(NEW.slot_count,1));
+ NEW.slot_count := v_new_slots;
  v_reserve_enabled := coalesce((v_tournament.platform_settings->>'reserve_enabled')::boolean,false);
  IF v_tournament.capacity IS NULL THEN
   NEW.is_reserve := false;
