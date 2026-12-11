@@ -86,8 +86,8 @@ as $$
         q.item->'exactScore' || jsonb_build_object('displayPlayers',
           (select coalesce(jsonb_agg(to_jsonb(private.series4_resolve_current_plato_id(player.value)) order by player.ordinality),'[]'::jsonb)
            from jsonb_array_elements_text(q.item->'exactScore'->'players') with ordinality player(value,ordinality)))) else '{}'::jsonb end
-      order by q.ordinality),'[]'::jsonb)
-      from jsonb_array_elements(coalesce(c.questions,'[]'::jsonb)) with ordinality q(item,ordinality)),
+      order by q.ordinality)
+      from jsonb_array_elements(coalesce(c.questions,'[]'::jsonb)) with ordinality q(item,ordinality)), '[]'::jsonb),
     c.prize_rules,
     case when c.public_config #>> '{result,status}'='published' then jsonb_build_object('result',
       (c.public_config->'result' - 'winner_plato_ids' - 'prize_winner_plato_id') || jsonb_build_object(
