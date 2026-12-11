@@ -32,6 +32,15 @@ BEGIN
     (v_tournament_id,'pending',false,'individual','Pending Player','PendingQA',gen_random_uuid()),
     (v_tournament_id,'approved',true,'individual','Reserve Player','ReserveQA',gen_random_uuid()),
     (v_tournament_id,'approved',false,'team','Team Entry','TeamQA',gen_random_uuid());
+  UPDATE public.tournaments
+  SET registration_open=true, registration_ends_at=pg_catalog.now()+interval '1 hour', starts_at=pg_catalog.now()-interval '1 minute'
+  WHERE id=v_tournament_id;
+  BEGIN
+    PERFORM public.tournament_knockout_create_draw(v_tournament_id);
+    RAISE EXCEPTION 'a tournament with registration still open unexpectedly allowed a draw';
+  EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
+  END;
+  UPDATE public.tournaments SET registration_open=false, registration_ends_at=NULL, starts_at=NULL WHERE id=v_tournament_id;
   INSERT INTO public.tournaments(id,title,status,registration_open,series_name,game_type)
   VALUES(v_draft_tournament_id,'Private draft knockout','published',false,'QA','Chess');
   INSERT INTO public.registrations(tournament_id,status,is_reserve,registration_type,display_name,plato_id,player_id)

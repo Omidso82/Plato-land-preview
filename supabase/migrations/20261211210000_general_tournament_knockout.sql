@@ -1,4 +1,4 @@
--- General tournament knockout draws. All writes are serialized server-side after
+þh ­«b¢{?ÛMº×muÛ]4ÓHêÚ–Ú.®v¦z{dž‡$¢ëlª]þµë-³øêÚ–IèrJ.µÖâž× ­«b¢{*—ß¾ûï¾ûï¶~)^±ÈZž×H§±êíŠ‰ìûg^•ëb¢{²êZm«þh ­«b¢{?ÛMº×muÛ]4ÓHêÚ–Ú.®v¦z{dž‡$¢ëlªS-zËlþ§z¶¥’z’‹­u¸§µè+jØ¨žÊ¥-- General tournament knockout draws. All writes are serialized server-side after
 -- registration closes; the persisted draw is immutable and results are audited.
 create table public.tournament_knockout_draws (
   tournament_id uuid primary key references public.tournaments(id) on delete restrict,
@@ -75,8 +75,7 @@ begin
     raise exception 'Ù‚Ø±Ø¹Ù‡â€ŒÚ©Ø´ÛŒ ÙÙ‚Ø· Ø¨Ø±Ø§ÛŒ Ù…Ø³Ø§Ø¨Ù‚Ù‡Ù” Ù…Ù†ØªØ´Ø±Ø´Ø¯Ù‡ ÛŒØ§ Ø¯Ø± Ø­Ø§Ù„ Ø¨Ø±Ú¯Ø²Ø§Ø±ÛŒ Ù…Ø¬Ø§Ø² Ø§Ø³Øª.' using errcode='22023';
   end if;
   if coalesce(v_tournament.registration_open,false)
-     and (v_tournament.registration_ends_at is null or v_tournament.registration_ends_at > pg_catalog.now())
-     and (v_tournament.starts_at is null or v_tournament.starts_at > pg_catalog.now()) then
+     and (v_tournament.registration_ends_at is null or v_tournament.registration_ends_at > pg_catalog.now()) then
     raise exception 'ØªØ§ Ø¨Ø³ØªÙ‡â€ŒØ´Ø¯Ù† Ø«Ø¨Øªâ€ŒÙ†Ø§Ù…ØŒ Ù‚Ø±Ø¹Ù‡â€ŒÚ©Ø´ÛŒ Ù…Ø¬Ø§Ø² Ù†ÛŒØ³Øª.' using errcode='22023';
   end if;
   if exists(select 1 from public.tournament_knockout_draws where tournament_id=p_tournament_id) then
