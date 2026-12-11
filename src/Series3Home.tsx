@@ -4,10 +4,17 @@ import {supabase} from './supabase';
 import type {PublicTournamentEntry} from './PublicTournamentDirectory';
 
 type TournamentRow={
- id:string;title:string;game_type:string|null;series_name:string|null;description:string|null;rules:string|null;
+ id:string;title:string;game_type:string|null;series_name:string|null;description:string|null;rules:string|null;prize_details:unknown;
  status:string;registration_open:boolean;registration_starts_at:string|null;registration_ends_at:string|null;
  starts_at:string|null;capacity:number|null;
 };
+function publicPrizeText(value:unknown){
+ if(typeof value==='string')return value.trim();
+ if(!value||typeof value!=='object'||Array.isArray(value))return '';
+ const prize=value as Record<string,unknown>;
+ for(const key of ['text','display'])if(typeof prize[key]==='string'&&prize[key].trim())return prize[key].trim();
+ return '';
+}
 function persianDateTime(value:string|null){
  if(!value)return '';
  const date=new Date(value);
@@ -26,7 +33,7 @@ function lifecycleEntry(row:TournamentRow, now:number):PublicTournamentEntry|nul
  const registrationReady=row.registration_open===true&&(starts===null||starts<=now)&&(ends===null||ends>now)&&(eventStart===null||eventStart>now);
  const state=status==='ongoing'?'active':status==='completed'||status==='cancelled'?'archive':registrationReady?'registration':'published';
  const format=[row.starts_at?'آغاز مسابقه: '+persianDateTime(row.starts_at):'',row.registration_starts_at?'ثبت‌نام از: '+persianDateTime(row.registration_starts_at):''].filter(Boolean).join(' · ');
- return {id:'tournament-'+row.id,title:row.title||'مسابقه',game:game||'بازی',state,href:state==='registration'?'/account?page=register':'/?tournament='+encodeURIComponent(row.id),format:format||undefined,description:row.description||'',rules:row.rules||'',registrationStartsAt:row.registration_starts_at||undefined,startsAt:row.starts_at||undefined,capacity:row.capacity};
+ return {id:'tournament-'+row.id,title:row.title||'مسابقه',game:game||'بازی',state,href:state==='registration'?'/account?page=register':'/?tournament='+encodeURIComponent(row.id),format:format||undefined,description:row.description||'',rules:row.rules||'',prizeDetails:publicPrizeText(row.prize_details)||undefined,registrationStartsAt:row.registration_starts_at||undefined,startsAt:row.starts_at||undefined,capacity:row.capacity};
 }
 
 export default function Series3Home() {
@@ -43,7 +50,7 @@ export default function Series3Home() {
    const request=++latestRequest;
    try{
     const {data,error}=await client.from('tournaments')
-     .select('id,title,game_type,series_name,description,rules,status,registration_open,registration_starts_at,registration_ends_at,starts_at,capacity')
+     .select('id,title,game_type,series_name,description,rules,prize_details,status,registration_open,registration_starts_at,registration_ends_at,starts_at,capacity')
      .in('status',['published','ongoing','completed','cancelled'])
      .order('starts_at',{ascending:true,nullsFirst:false});
     if(error)throw error;
