@@ -307,7 +307,7 @@ begin
 
   return v_registration_id;
 end;
-$function$
+$function$;
 
 
 -- Retire the legacy overload: it lacks verified player identity and rule input.
