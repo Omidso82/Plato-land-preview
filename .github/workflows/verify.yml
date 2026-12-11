@@ -47,3 +47,25 @@ jobs:
           name: series4-iphone-local-390x844
           path: artifacts/series4-iphone/
           if-no-files-found: warn
+
+  series4-postgres-rpc:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: plato_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d plato_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Series 4 RPC tests in isolated PostgreSQL 17
+        env:
+          PGPASSWORD: postgres
+        run: psql --host 127.0.0.1 --username postgres --dbname plato_test --set ON_ERROR_STOP=1 --file tests/series4-rpc-integration.sql
