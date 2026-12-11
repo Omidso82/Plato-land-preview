@@ -68,7 +68,9 @@ try{
  await second.context.close();
 
  const owner=await login(fixture.ownerEmail,fixture.ownerPassword);
- await owner.page.goto(`${base}/account?page=admin&section=requests`);
+ await owner.page.goto(`${base}/account?page=admin`);
+ await owner.page.getByRole('button',{name:/درخواست‌ها/}).waitFor({state:'visible',timeout:30000});
+ await owner.page.getByRole('button',{name:/درخواست‌ها/}).click();
  await owner.page.getByText('درخواست‌های ثبت‌نام همه مسابقات',{exact:false}).waitFor({timeout:30000});
  const panel=owner.page.locator('.manager-dashboard');
  await panel.getByText('R02 QA Player One',{exact:false}).waitFor({timeout:30000});
