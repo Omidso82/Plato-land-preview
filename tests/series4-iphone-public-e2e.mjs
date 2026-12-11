@@ -29,6 +29,8 @@ async function waitForLoaded() { const until=Date.now()+45000; let state; while(
 async function screenshot(name) { const shot=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,fromSurface:true},sessionId); const path=`${outDir}/${name}.png`; await writeFile(path,Buffer.from(shot.data,'base64')); return path; }
 try {
  const created=await cdp('Target.createTarget',{url:'about:blank'});const attached=await cdp('Target.attachToTarget',{targetId:created.targetId,flatten:true});sessionId=attached.sessionId;
+ const readonlyGuard=`(()=>{const original=window.fetch.bind(window);const safe=new Set(['plato_temp_public_series4_active','plato_public_prediction_series_status','plato_temp_public_archive_status','series4_public_prediction_campaigns','plato_temp_public_series3_active']);window.__r140BlockedWrites=[];window.fetch=(input,init={})=>{const u=new URL(typeof input==='string'?input:input.url,location.href);const method=String(init.method||(input instanceof Request?input.method:'GET')).toUpperCase();const rpc=u.pathname.match(/\\/rpc\\/([^/]+)$/)?.[1];if(u.hostname.endsWith('.supabase.co')&&!['GET','HEAD','OPTIONS'].includes(method)&&!(method==='POST'&&rpc&&safe.has(rpc))){window.__r140BlockedWrites.push({method,path:u.pathname});return Promise.reject(new Error('R140 read-only browser guard blocked '+method+' '+u.pathname));}return original(input,init)}})()`;
+ await cdp('Page.addScriptToEvaluateOnNewDocument',{source:readonlyGuard},sessionId);
  await cdp('Page.enable',{},sessionId); await cdp('Runtime.enable',{},sessionId); await cdp('Network.enable',{},sessionId);
  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:3,mobile:true,screenWidth:390,screenHeight:844},sessionId);
  const s3=new URL('/series3/',base); await navigate(s3.href); let s3State=await waitForLoaded();
@@ -68,6 +70,10 @@ try {
  }
  report.screenshots.push(await screenshot('series4-current-viewport'));
  const back=await cdp('Page.navigate',{url:new URL('/#temporary-competition-entry',base).href},sessionId); await delay(600); report.competitionDirectory={url:await evaluate('location.href'),title:await evaluate('document.title')};
+ report.blockedWrites=await evaluate('window.__r140BlockedWrites||[]');
+ const unsafeApi=report.apiRequests.filter(x=>x.method!=='GET'&&x.method!=='HEAD'&&x.method!=='OPTIONS'&&!(x.method==='POST'&&x.path.startsWith('/rest/v1/rpc/')&&['plato_temp_public_series4_active','plato_public_prediction_series_status','plato_temp_public_archive_status','series4_public_prediction_campaigns','plato_temp_public_series3_active'].includes(x.path.split('/').pop())));
+ report.checks.push({name:'production-backed browser stayed read-only',pass:report.blockedWrites.length===0&&unsafeApi.length===0,detail:{blocked:report.blockedWrites,unsafeApi}});
+
 } catch(error) { report.fatal=String(error?.stack||error); }
 finally {
  report.failedRequests=report.failedRequests.slice(0,50); report.httpResponses=report.httpResponses.slice(0,50);
