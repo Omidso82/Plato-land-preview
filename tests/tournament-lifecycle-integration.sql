@@ -109,12 +109,11 @@ VALUES
  ('30000000-0000-4000-8000-000000000003','سری اول تخته‌نرد','تخته نرد','سری اول','', 'published',false,NULL,NULL,NULL,NULL,'{}'),
  ('30000000-0000-4000-8000-000000000004','ظرفیت محدود','منچ','سری آزمایشی','', 'published',true,1,now()-interval '1 hour',NULL,now()+interval '6 days','{"participation":"individual","capacity_unit":"players","require_profile_screenshot":false,"reserve_enabled":false}'),
  ('30000000-0000-4000-8000-000000000005','ظرفیت محدود مستقیم','منچ','سری آزمایشی','', 'published',true,1,now()-interval '1 hour',NULL,now()+interval '6 days','{"participation":"individual","capacity_unit":"players","require_profile_screenshot":false,"reserve_enabled":false}');
+BEGIN;
 ALTER TABLE public.registrations DISABLE TRIGGER registrations_assign_reserve;
 INSERT INTO public.registrations(tournament_id,player_id,status,rules_accepted_at,registration_type,display_name,plato_id)
 VALUES('30000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','approved',now(),'individual','Player 1','P1');
 ALTER TABLE public.registrations ENABLE TRIGGER registrations_assign_reserve;
-
-BEGIN;
 \i supabase/migrations/20261211143000_tournament_lifecycle_registration_guards.sql
 DO $$
 BEGIN
