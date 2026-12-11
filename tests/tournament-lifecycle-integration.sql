@@ -113,7 +113,7 @@ BEGIN;
 \i supabase/migrations/20261211143000_tournament_lifecycle_registration_guards.sql
 DO $$
 BEGIN
- IF NOT has_function_privilege('anon','public.submit_tournament_registration(uuid,text,jsonb,text,text,text,text,text,jsonb)','EXECUTE') THEN RAISE EXCEPTION 'anon unexpectedly can execute new registration RPC'; END IF;
+ IF has_function_privilege('anon','public.submit_tournament_registration(uuid,text,jsonb,text,text,text,text,text,jsonb)','EXECUTE') THEN RAISE EXCEPTION 'anon unexpectedly can execute new registration RPC'; END IF;
  IF NOT has_function_privilege('authenticated','public.submit_tournament_registration(uuid,text,jsonb,text,text,text,text,text,jsonb)','EXECUTE') THEN RAISE EXCEPTION 'authenticated execute grant missing'; END IF;
  IF has_function_privilege('authenticated','public.submit_tournament_registration(uuid,text,jsonb)','EXECUTE') THEN RAISE EXCEPTION 'legacy overload remains executable'; END IF;
 END $$;
