@@ -116,13 +116,14 @@ BEGIN
  EXCEPTION WHEN OTHERS THEN IF SQLERRM='stale version unexpectedly accepted' THEN RAISE; END IF; END;
 END $$;
 SELECT public.series4_owner_score_knockout_slots('R16-1',5,1,1);
-DO $$
+SELECT public.series4_owner_score_knockout_slots(id,a,b,0)
+FROM (VALUES ('R8-1',5,2),('R8-2',2,5),('R8-3',5,2),('R8-4',5,1)) v(id,a,b);
+DO $
 BEGIN
  BEGIN PERFORM public.series4_owner_score_knockout_slots('R16-1',2,5,2);RAISE EXCEPTION 'downstream winner change unexpectedly accepted';
  EXCEPTION WHEN OTHERS THEN IF SQLERRM='downstream winner change unexpectedly accepted' THEN RAISE; END IF; END;
-END $$;
-SELECT public.series4_owner_score_knockout_slots(id,a,b,0)
-FROM (VALUES ('R8-1',5,2),('R8-2',2,5),('R8-3',5,2),('R8-4',5,1)) v(id,a,b);
+END $;
+
 SELECT public.series4_owner_score_knockout_slots(id,a,b,0)
 FROM (VALUES ('R4-1',5,3),('R4-2',2,5)) v(id,a,b);
 SELECT public.series4_owner_score_knockout_slots('R2-1',5,2,0);
