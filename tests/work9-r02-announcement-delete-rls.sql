@@ -52,6 +52,13 @@ do $$ begin
     raise exception 'owner DELETE policy failed';
   end if;
 end $$;
+drop policy upcoming_owner_delete on public.plato_temp_upcoming_announcements;
+revoke delete on public.plato_temp_upcoming_announcements from authenticated;
+do $$ begin
+  if has_table_privilege('authenticated','public.plato_temp_upcoming_announcements','DELETE') then
+    raise exception 'migration rollback left authenticated DELETE privilege enabled';
+  end if;
+end $$;
 drop table public.plato_temp_upcoming_announcements;
 drop table public.work9_test_roles;
 drop function public.current_user_role();
