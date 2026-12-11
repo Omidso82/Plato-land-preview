@@ -62,6 +62,23 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Create disposable local test accounts and tournament fixtures
         run: SUPABASE_URL="$R02_SUPABASE_URL" SUPABASE_SERVICE_ROLE_KEY="$R02_SERVICE_ROLE_KEY" R02_FIXTURE_PATH=/tmp/work9-r02-fixture-private.json node tests/work9-r02-prepare-ui-fixture.mjs
+      - name: Serve the real submission Edge Function against the isolated local database
+        run: |
+          mkdir -p /tmp/work9-r02-supabase/supabase/functions
+          cp -R "$GITHUB_WORKSPACE/supabase/functions/plato-land-predictions-submit" /tmp/work9-r02-supabase/supabase/functions/
+          # Only the disposable test copy accepts the local Vite origin; production and staging keep the exact ORG/IR allowlist.
+          sed -i '/https:\/\/platoland.ir/a\  "http://127.0.0.1:4173",' /tmp/work9-r02-supabase/supabase/functions/plato-land-predictions-submit/cors.ts
+          printf 'SUPABASE_URL=%s\nSUPABASE_SERVICE_ROLE_KEY=%s\n' "$R02_SUPABASE_URL" "$R02_SERVICE_ROLE_KEY" > /tmp/work9-r02-supabase/.env.local
+          cd /tmp/work9-r02-supabase
+          npx supabase functions serve plato-land-predictions-submit --env-file .env.local --no-verify-jwt > /tmp/work9-r02-edge.log 2>&1 &
+          endpoint="$R02_SUPABASE_URL/functions/v1/plato-land-predictions-submit"
+          for i in $(seq 1 60); do
+            code=$(curl --silent --output /dev/null --write-out '%{http_code}' --request OPTIONS "$endpoint" --header 'Origin: http://127.0.0.1:4173' --header 'Access-Control-Request-Method: POST' --header 'Access-Control-Request-Headers: apikey,authorization,content-type' || true)
+            if [ "$code" = 200 ]; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/work9-r02-edge.log
+          exit 1
       - name: Start the frontend on the same runner
         run: |
           VITE_SUPABASE_URL="$R02_SUPABASE_URL" VITE_SUPABASE_PUBLISHABLE_KEY="$R02_ANON_KEY" npm run dev -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/work9-r02-vite.log 2>&1 &

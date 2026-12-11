@@ -14,7 +14,7 @@ const fixture={
   playerEmail:`r02-player-${tag}@example.test`,playerPassword:password,
   rejectEmail:`r02-reject-${tag}@example.test`,rejectPassword:password,
   ownerEmail:`r02-owner-${tag}@example.test`,ownerPassword:password,
-  manch:randomUUID(),reject:randomUUID(),
+  manch:randomUUID(),reject:randomUUID(),predictionCampaign:randomUUID(),
 };
 async function user(email,name,platoId,role){
   const {data,error}=await admin.auth.admin.createUser({email,password,email_confirm:true,user_metadata:{display_name:name,plato_id:platoId}});
@@ -33,4 +33,11 @@ const tournaments=[
 ].map(t=>({...t,game_type:'منچ',series_name:'R02 TEST ONLY',description:'آزمون محلی رابط ثبت‌نام',rules, status:'published',registration_open:true,capacity:8,registration_starts_at:null,registration_ends_at:null,starts_at:new Date(Date.now()+86400000).toISOString(),prize_details:{text:'جایزه آزمایشی محلی'},platform_settings:{participation:'individual',require_profile_screenshot:false,registration_permission:true,game:'منچ'}}));
 const inserted=await admin.from('tournaments').insert(tournaments);
 if(inserted.error)throw inserted.error;
+const prediction=await admin.from('plato_land_prediction_campaigns').insert({
+  id:fixture.predictionCampaign,event_key:'series4',title:'R02 TEST ONLY — پیش‌بینی محلی سری چهارم',
+  description:'این کمپین کاملاً محلی و آزمایشی است.',campaign_type:'champion',status:'published',is_open:true,
+  opens_at:null,closes_at:null,questions:[{id:'winner',label:'قهرمان مسابقه',type:'select',options:['Player A','Player B'],displayOptions:['Player A','Player B']}],
+  prize_rules:{description:'جایزه آزمایشی محلی'},public_config:{},
+});
+if(prediction.error)throw prediction.error;
 await writeFile(fixturePath,JSON.stringify({...fixture,playerId,rejectId,ownerId,rules}),{mode:0o600});

@@ -29,6 +29,17 @@ create table public.site_settings(key text primary key,value jsonb not null defa
 create table public.site_announcements(id text primary key,title text,video_path text,enabled boolean default false,updated_at timestamptz);
 create table public.tournament_manager_access(tournament_id uuid,user_id uuid,permissions_configured boolean default false);
 create table public.tournament_manager_section_permissions(tournament_id uuid,user_id uuid,permission_key text);
+create table public.plato_land_prediction_campaigns(
+ id uuid primary key,event_key text not null,title text not null,description text not null default '',campaign_type text not null default 'champion',
+ status text not null,is_open boolean not null,opens_at timestamptz,closes_at timestamptz,questions jsonb not null default '[]',
+ prize_rules jsonb not null default '{}',public_config jsonb not null default '{}'
+);
+create table public.plato_land_prediction_entries(
+ id uuid primary key default gen_random_uuid(),campaign_id uuid not null references public.plato_land_prediction_campaigns(id),
+ voter_plato_id text not null,voter_plato_id_normalized text not null,response jsonb not null,created_at timestamptz not null default now(),
+ constraint prediction_entry_one_per_plato unique(campaign_id,voter_plato_id_normalized)
+);
+grant all on public.plato_land_prediction_campaigns,public.plato_land_prediction_entries to service_role;
 
 alter table public.profiles enable row level security;
 alter table public.user_roles enable row level security;
@@ -86,4 +97,12 @@ begin
  return found;
 end $$;
 grant execute on function public.review_tournament_registration(uuid,boolean) to authenticated;
+create or replace function public.plato_public_prediction_series_status(p_event_key text) returns jsonb language sql stable security definer set search_path=public,pg_temp as $$
+ select jsonb_build_object('event_key',p_event_key,'lifecycle_status','active')
+$$;
+create or replace function public.series4_public_prediction_campaigns() returns setof public.plato_land_prediction_campaigns language sql stable security definer set search_path=public,pg_temp as $$
+ select * from public.plato_land_prediction_campaigns where event_key='series4' and status='published'
+$$;
+grant execute on function public.plato_public_prediction_series_status(text) to anon,authenticated,service_role;
+grant execute on function public.series4_public_prediction_campaigns() to anon,authenticated,service_role;
 notify pgrst,'reload schema';
