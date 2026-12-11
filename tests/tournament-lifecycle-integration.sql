@@ -108,6 +108,8 @@ VALUES
  ('30000000-0000-4000-8000-000000000002','فوتبال معوق','فوتبال','فصل نامشخص','', 'draft',false,NULL,NULL,NULL,NULL,'{"participation":"individual","capacity_unit":"players"}'),
  ('30000000-0000-4000-8000-000000000003','سری اول تخته‌نرد','تخته نرد','سری اول','', 'published',false,NULL,NULL,NULL,NULL,'{}'),
  ('30000000-0000-4000-8000-000000000004','ظرفیت محدود','منچ','سری آزمایشی','', 'published',true,1,now()-interval '1 hour',NULL,now()+interval '6 days','{"participation":"individual","capacity_unit":"players","require_profile_screenshot":false,"reserve_enabled":false}');
+INSERT INTO public.registrations(tournament_id,player_id,status,rules_accepted_at,registration_type,display_name,plato_id)
+VALUES('30000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','approved',now(),'individual','Player 1','P1');
 
 BEGIN;
 \i supabase/migrations/20261211143000_tournament_lifecycle_registration_guards.sql
@@ -127,6 +129,8 @@ BEGIN
  IF n<>0 THEN RAISE EXCEPTION 'legacy first-edition backgammon archive became public'; END IF;
  SELECT count(*) INTO n FROM public.tournaments WHERE id='30000000-0000-4000-8000-000000000002';
  IF n<>0 THEN RAISE EXCEPTION 'postponed draft football was exposed'; END IF;
+ SELECT count(*) INTO n FROM public.registrations WHERE tournament_id='30000000-0000-4000-8000-000000000002';
+ IF n<>0 THEN RAISE EXCEPTION 'approved registration from unpublished tournament was exposed'; END IF;
  BEGIN PERFORM public.submit_tournament_registration('30000000-0000-4000-8000-000000000001',NULL,'{}'::jsonb,'Guest','GUEST',''); RAISE EXCEPTION 'guest registration unexpectedly succeeded';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
