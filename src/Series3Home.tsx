@@ -3,7 +3,7 @@ import Series3Gallery from './Series3Gallery';
 import {supabase} from './supabase';
 
 export default function Series3Home() {
-  const [series4Active,setSeries4Active]=useState(false);
+  const [series4Active,setSeries4Active]=useState<boolean|null>(null);
 
   useEffect(()=>{
     const client=supabase;
@@ -33,7 +33,7 @@ export default function Series3Home() {
     };
   },[]);
 
-  return <Series3Gallery showTournamentEntry tournamentEntries={series4Active ? [{
+  return <Series3Gallery showTournamentEntry tournamentEntriesPending={series4Active===null} tournamentEntries={series4Active ? [{
     id:'series4',
     title:'سری چهارم تخته‌نرد',
     game:'تخته‌نرد',
