@@ -77,8 +77,8 @@ as $$
   select c.id,c.title,c.description,c.campaign_type,c.status,c.is_open,
     c.opens_at,c.closes_at,
     coalesce((select jsonb_agg(
-      (q.item - 'actualAnswer' - 'actual_answer' - 'answer' - 'answerKey' - 'answer_key'
-        - 'correctAnswer' - 'correct_answer' - 'result' - 'resultValue') ||
+      (q.item - ARRAY['actualAnswer','actual_answer','answer','answerKey','answer_key',
+        'correctAnswer','correct_answer','result','resultValue']::text[]) ||
       case when jsonb_typeof(q.item->'options')='array' then jsonb_build_object('displayOptions',
         (select coalesce(jsonb_agg(to_jsonb(private.series4_resolve_current_plato_id(option.value)) order by option.ordinality),'[]'::jsonb)
          from jsonb_array_elements_text(q.item->'options') with ordinality option(value,ordinality))) else '{}'::jsonb end ||
@@ -90,7 +90,7 @@ as $$
       from jsonb_array_elements(coalesce(c.questions,'[]'::jsonb)) with ordinality q(item,ordinality)), '[]'::jsonb),
     c.prize_rules,
     case when c.public_config #>> '{result,status}'='published' then jsonb_build_object('result',
-      (c.public_config->'result' - 'winner_plato_ids' - 'prize_winner_plato_id') || jsonb_build_object(
+      (c.public_config->'result' - ARRAY['winner_plato_ids','prize_winner_plato_id']::text[]) || jsonb_build_object(
         'winner_plato_ids',(select coalesce(jsonb_agg(to_jsonb(private.series4_resolve_current_plato_id(winner.value))),'[]'::jsonb)
           from jsonb_array_elements_text(coalesce(c.public_config->'result'->'winner_plato_ids','[]'::jsonb)) winner(value)),
         'prize_winner_plato_id',case when nullif(c.public_config->'result'->>'prize_winner_plato_id','') is null then ''
