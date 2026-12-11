@@ -5,6 +5,103 @@ on:
   push:
     branches: [main, rewards/h19-integration]
 jobs:
+  work9-r02-staging-edge-cors:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify the deployed staging Edge Function preflight via its real gateway
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint='https://vgezfuztgzxbmvkmaoqn.supabase.co/functions/v1/plato-land-predictions-submit'
+          for origin in https://platoland.org https://platoland.ir; do
+            code=$(curl --silent --show-error --output /tmp/r02-preflight-body --dump-header /tmp/r02-preflight-headers --write-out '%{http_code}' --request OPTIONS "$endpoint" \
+              --header "Origin: $origin" \
+              --header 'Access-Control-Request-Method: POST' \
+              --header 'Access-Control-Request-Headers: apikey,authorization,content-type')
+            test "$code" = 200
+            tr -d '\r' < /tmp/r02-preflight-headers | grep -iFx "access-control-allow-origin: $origin"
+            tr -d '\r' < /tmp/r02-preflight-headers | grep -qi '^vary:.*origin'
+          done
+          code=$(curl --silent --show-error --output /tmp/r02-preflight-body --dump-header /tmp/r02-preflight-headers --write-out '%{http_code}' --request OPTIONS "$endpoint" \
+            --header 'Origin: https://platoland.xyz' \
+            --header 'Access-Control-Request-Method: POST' \
+            --header 'Access-Control-Request-Headers: apikey,authorization,content-type')
+          test "$code" = 403
+          if tr -d '\r' < /tmp/r02-preflight-headers | grep -qi '^access-control-allow-origin:'; then
+            echo 'Unapproved origin received CORS access.' >&2
+            exit 1
+          fi
+  work9-r02-local-playwright-e2e:
+    if: startsWith(github.head_ref, 'fix/work9-r02-public-registration')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund
+      - run: npm install --no-save --no-package-lock --no-audit --no-fund @playwright/test@1.66.0
+      - name: Install Playwright Chromium on this runner
+        run: npx playwright install --with-deps chromium
+      - name: Start isolated local Supabase services
+        run: |
+          mkdir -p /tmp/work9-r02-supabase
+          cd /tmp/work9-r02-supabase
+          npx supabase init --force
+          npx supabase start --exclude studio,mailpit,logflare,vector
+          npx supabase status -o env > /tmp/work9-r02-supabase.env
+          set -a
+          . /tmp/work9-r02-supabase.env
+          set +a
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/tests/work9-r02-ui-bootstrap.sql"
+          {
+            echo "R02_SUPABASE_URL=$API_URL"
+            echo "R02_ANON_KEY=$ANON_KEY"
+            echo "R02_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+            echo "R02_DB_URL=$DB_URL"
+          } >> "$GITHUB_ENV"
+      - name: Create disposable local test accounts and tournament fixtures
+        run: SUPABASE_URL="$R02_SUPABASE_URL" SUPABASE_SERVICE_ROLE_KEY="$R02_SERVICE_ROLE_KEY" R02_FIXTURE_PATH=/tmp/work9-r02-fixture-private.json node tests/work9-r02-prepare-ui-fixture.mjs
+      - name: Serve the real submission Edge Function against the isolated local database
+        run: |
+          mkdir -p /tmp/work9-r02-supabase/supabase/functions
+          cp -R "$GITHUB_WORKSPACE/supabase/functions/plato-land-predictions-submit" /tmp/work9-r02-supabase/supabase/functions/
+          # Only the disposable test copy accepts the local Vite origin; production and staging keep the exact ORG/IR allowlist.
+          sed -i '/https:\/\/platoland.ir/a\  "http://127.0.0.1:4173",' /tmp/work9-r02-supabase/supabase/functions/plato-land-predictions-submit/cors.ts
+          printf 'SUPABASE_URL=%s\nSUPABASE_SERVICE_ROLE_KEY=%s\n' "$R02_SUPABASE_URL" "$R02_SERVICE_ROLE_KEY" > /tmp/work9-r02-supabase/.env.local
+          cd /tmp/work9-r02-supabase
+          npx supabase functions serve plato-land-predictions-submit --env-file .env.local --no-verify-jwt > /tmp/work9-r02-edge.log 2>&1 &
+          endpoint="$R02_SUPABASE_URL/functions/v1/plato-land-predictions-submit"
+          for i in $(seq 1 60); do
+            code=$(curl --silent --output /dev/null --write-out '%{http_code}' --request OPTIONS "$endpoint" --header 'Origin: http://127.0.0.1:4173' --header 'Access-Control-Request-Method: POST' --header 'Access-Control-Request-Headers: apikey,authorization,content-type' || true)
+            if [ "$code" = 200 ]; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/work9-r02-edge.log
+          exit 1
+      - name: Start the frontend on the same runner
+        run: |
+          VITE_SUPABASE_LOCAL_TEST=true VITE_SUPABASE_URL="$R02_SUPABASE_URL" VITE_SUPABASE_PUBLISHABLE_KEY="$R02_ANON_KEY" npm run build
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/work9-r02-vite.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/work9-r02-vite.log
+          exit 1
+      - name: Exercise registration, duplicate protection and owner review at 390x844
+        run: R02_BASE_URL=http://127.0.0.1:4173 R02_FIXTURE_PATH=/tmp/work9-r02-fixture-private.json R02_ARTIFACT_DIR=artifacts/work9-r02-iphone-390x844 node tests/work9-r02-playwright.mjs
+      - name: Save Playwright screens and test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: work9-r02-iphone-registration-admin-390x844
+          path: artifacts/work9-r02-iphone-390x844/
+          if-no-files-found: warn
+      - name: Stop isolated local Supabase
+        if: always()
+        run: cd /tmp/work9-r02-supabase && npx supabase stop --no-backup
   verify:
     runs-on: ubuntu-latest
     steps:
@@ -29,6 +126,7 @@ jobs:
       - run: deno test supabase/functions/_shared/plato-id-scanner-daily-report.test.ts
       - run: deno test supabase/functions/_shared/plato-id-scanner-xlsx.test.ts
       - run: deno test supabase/functions/plato-land-series4-telegram/cors.test.ts
+      - run: deno test supabase/functions/plato-land-predictions-submit/cors.test.ts
       - run: deno check supabase/functions/plato-id-scanner-telegram-report/index.ts
       - run: deno check supabase/functions/plato-land-series3-telegram/index.ts
       - run: deno check supabase/functions/plato-land-series4-telegram/index.ts
@@ -103,3 +201,9 @@ jobs:
         run: |
           createdb --host 127.0.0.1 --username postgres plato_tournament_lifecycle
           psql --host 127.0.0.1 --username postgres --dbname plato_tournament_lifecycle --set ON_ERROR_STOP=1 --file tests/tournament-lifecycle-integration.sql
+      - name: Run announcement deletion permission tests in isolated PostgreSQL 17
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb --host 127.0.0.1 --username postgres plato_work9_announcements
+          psql --host 127.0.0.1 --username postgres --dbname plato_work9_announcements --set ON_ERROR_STOP=1 --file tests/work9-r02-announcement-delete-rls.sql

@@ -1,22 +1,14 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const allowedOrigin = "https://platoland.org";
-const cors = {
-  "Access-Control-Allow-Origin": allowedOrigin,
-  "Vary": "Origin",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Content-Type": "application/json; charset=utf-8",
-  "Cache-Control": "no-store",
-};
-const reply = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: cors });
+import { predictionAllowedOrigins, predictionCorsHeaders } from "./cors.ts";
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("Origin");
-  if (origin && origin !== allowedOrigin) return reply({ error: "Origin not allowed." }, 403);
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const headers = predictionCorsHeaders(origin);
+  const reply = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers });
+  if (origin && !predictionAllowedOrigins.has(origin)) return reply({ error: "Origin not allowed." }, 403);
+  if (req.method === "OPTIONS") return new Response("ok", { headers });
   if (req.method !== "POST") return reply({ error: "Method not allowed." }, 405);
 
   try {

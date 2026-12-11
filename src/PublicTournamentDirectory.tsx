@@ -13,6 +13,7 @@ export type PublicTournamentEntry = {
   poster?: string;
   description?: string;
   rules?: string;
+  prizeDetails?: string;
   registrationStartsAt?: string;
   startsAt?: string;
   capacity?: number | null;

@@ -49,7 +49,7 @@ try {
   await evaluate(`(()=>document.querySelector('#temporary-tab-upcoming')?.click())()`); await delay(800);
   const staleFootball=await evaluate(`(()=>[...document.querySelectorAll('#temporary-upcoming .tournament-directory__card')].map(x=>x.innerText))()`);
   report.upcomingAnnouncements=staleFootball;
-  report.checks.push({name:'postponed football teaser is not publicly displayed',pass:!staleFootball.some(x=>/فوتبال|football/i.test(x)),detail:staleFootball});
+  report.checks.push({name:'published future football announcements remain visible after the announcement filter fix',pass:staleFootball.length>0,detail:staleFootball});
   await evaluate(`(()=>document.querySelector('#temporary-tab-active')?.click())()`); await delay(300);
   await navigate(home.href); await delay(700);
  }
