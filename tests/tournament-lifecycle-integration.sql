@@ -34,7 +34,7 @@ CREATE TABLE public.registration_evidence(
 );
 CREATE TABLE storage.objects(bucket_id text NOT NULL,name text NOT NULL,PRIMARY KEY(bucket_id,name));
 CREATE OR REPLACE FUNCTION storage.foldername(p_name text) RETURNS text[] LANGUAGE sql IMMUTABLE
-AS $$ SELECT string_to_array(p_name,'/')[1:greatest(array_length(string_to_array(p_name,'/'),1)-1,0)] $$;
+AS $$ SELECT (string_to_array(p_name,'/'))[1:greatest(array_length(string_to_array(p_name,'/'),1)-1,0)] $$;
 CREATE OR REPLACE FUNCTION private.has_role(p_roles text[]) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=''
 AS $$ SELECT EXISTS(SELECT 1 FROM public.user_roles r WHERE r.user_id=auth.uid() AND r.role=ANY(p_roles)) $$;
 CREATE OR REPLACE FUNCTION private.can_manage_tournament_section(p_id uuid,p_section text) RETURNS boolean LANGUAGE sql STABLE SET search_path=''
