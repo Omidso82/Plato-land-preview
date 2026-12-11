@@ -24,7 +24,7 @@ async function login(email,password){
  await emailInput.fill(email);
  await page.locator('input[type="password"]').first().fill(password);
  await page.getByRole('button',{name:/ورود به حساب کاربری/}).click();
- await page.waitForFunction(()=>['حساب من','پنل مالک','R02 QA Player','R02 QA Owner'].some(text=>document.body.innerText.includes(text)),null,{timeout:30000});
+ await page.waitForFunction(()=>window.location.pathname==='/',null,{timeout:30000}).catch(async error=>{report.loginDiagnostics={url:page.url(),body:(await page.locator('body').innerText().catch(()=>'' )).slice(0,1200),browserDiagnostics};await capture(page,'login-failure-390x844').catch(()=>{});throw error});
  await page.waitForTimeout(500);
  return {context,page};
 }
