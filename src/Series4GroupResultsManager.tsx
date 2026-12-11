@@ -188,7 +188,7 @@ export default function Series4GroupResultsManager() {
   let playoffPlayers:Series4PlayoffRequired['players']|undefined;
   const currentPlayoff=playoff&&Object.keys(playoff.group_versions).length===rows.length&&
     rows.every(row=>playoff.group_versions[row.match_id]===row.version)?playoff:null;
-  if(groupStageComplete&&!locked){
+  if(groupStageComplete){
     try{
       qualifiers=selectSeries4Qualifiers(standings.map(({group,players})=>
         players.map(player=>({...player,group,rank:player.rank!}))),currentPlayoff);
@@ -216,11 +216,11 @@ export default function Series4GroupResultsManager() {
     }catch{setExtrasMessage('ذخیره نتیجه پلی‌آف انجام نشد. نتایج گروهی و پلی‌آف را تازه‌سازی کن.');}
     finally{setKnockoutBusy(false);}
   }
-  const stageKeys=knockout?[...new Set([
+  const routeStages=knockout?[...new Set([
     knockout.firstRound[0].id.split('-')[0],
     ...knockout.laterRounds.map(stage=>stage[0].id.split('-')[0]),
-    ...(knockout.mode==='pre_draw_slots'?[]:['THIRD']),
   ])]:[];
+  const stageKeys=knockout?[...routeStages.filter(stage=>stage!=='R2'),'THIRD',...routeStages.filter(stage=>stage==='R2')]:[];
   const formatStageDate=(stage:string)=>stageDates[stage]
     ? new Date(stageDates[stage]+'T12:00:00').toLocaleDateString('fa-IR',{dateStyle:'long'})
     : 'تاریخ تعیین نشده';
@@ -270,6 +270,11 @@ export default function Series4GroupResultsManager() {
     for(const match of round) participants.set(match.id,[advance(match.fromA),advance(match.fromB)]);
   }
   if(knockout)participants.set(knockout.thirdPlace.id,[advance(knockout.thirdPlace.fromA,true),advance(knockout.thirdPlace.fromB,true)]);
+  const finalPair=knockout?.laterRounds.at(-1)?.[0];
+  const champion=finalPair?advance(finalPair.id):undefined;
+  const runnerUp=finalPair?advance(finalPair.id,true):undefined;
+  const thirdPlace=knockout?.thirdPlace?advance(knockout.thirdPlace.id):undefined;
+  const fourthPlace=knockout?.thirdPlace?advance(knockout.thirdPlace.id,true):undefined;
   function scoreForm(id:string) {
     if(!locked)return null;
     if(knockout?.mode==='pre_draw_slots'&&(!groupStageComplete||qualifiers.length!==16))
@@ -414,7 +419,7 @@ export default function Series4GroupResultsManager() {
 
     <details style={{...card,marginTop:12}}>
       <summary>مرحله حذفی سری چهارم</summary>
-      <p style={muted}>{knockout?.mode==='pre_draw_slots'?'مسیر ۱۵ مسابقه پیش از پایان مرحله گروهی ذخیره شده است؛ جایگاه‌ها با صعودکنندگان واقعی جایگزین می‌شوند.':'پس از تکمیل نتایج گروهی، مسیر صعود و بازی‌های حذفی قابل پیش‌نمایش است.'}</p>
+      <p style={muted}>{knockout?.mode==='pre_draw_slots'?'۱۵ شناسه و مسیر قرعهٔ قفل‌شده حفظ شده است؛ مسابقهٔ رده‌بندی به همان براکت افزوده می‌شود. جایگاه‌ها با صعودکنندگان واقعی جایگزین می‌شوند.':'پس از تکمیل نتایج گروهی، مسیر صعود و بازی‌های حذفی قابل پیش‌نمایش است.'}</p>
       {!knockoutLoaded&&<span role="status" style={muted}>در حال بررسی وضعیت قرعه…</span>}
       {knockoutLoaded&&!locked&&!knockout&&<span style={muted}>قرعه هنوز با تأیید مالک در پنل ذخیره نشده است.</span>}
       <button type="button" style={secondary} disabled={knockoutBusy} onClick={()=>void loadKnockout()}>تازه‌سازی براکت</button>
@@ -444,13 +449,22 @@ export default function Series4GroupResultsManager() {
 
       {knockout&&<>
         <ul>{knockout.firstRound.map(match=><li key={match.id}>
-          <bdi>{match.id}</bdi> · <bdi>{match.a.plato_id}</bdi> در برابر <bdi>{match.b.plato_id}</bdi>{scoreForm(match.id)}
+          <bdi>{match.id}</bdi> · <bdi>{participants.get(match.id)?.[0]||('label' in match.a?match.a.label:match.a.plato_id)}</bdi> در برابر <bdi>{participants.get(match.id)?.[1]||('label' in match.b?match.b.label:match.b.plato_id)}</bdi>{scoreForm(match.id)}
         </li>)}</ul>
         {knockout.laterRounds.map(stage=><ul key={stage[0].id}>{stage.map(match=><li key={match.id}>
           <bdi>{match.id}</bdi> · برنده <bdi>{match.fromA}</bdi> در برابر برنده <bdi>{match.fromB}</bdi>{scoreForm(match.id)}
         </li>)}</ul>)}
-        {knockout.mode!=='pre_draw_slots'&&<><p>رده‌بندی · بازنده <bdi>{knockout.thirdPlace.fromA}</bdi> در برابر بازنده <bdi>{knockout.thirdPlace.fromB}</bdi></p>
-        {scoreForm(knockout.thirdPlace.id)}</>}
+        <p>رده‌بندی · بازندگان نیمه‌نهایی <bdi>{knockout.thirdPlace.fromA}</bdi> و <bdi>{knockout.thirdPlace.fromB}</bdi> به‌صورت خودکار وارد این مسابقه می‌شوند.</p>
+        {scoreForm(knockout.thirdPlace.id)}
+        <section style={{...card,marginTop:10}} aria-label="مقام‌های نهایی سری چهارم">
+          <strong style={{color:'#e4c77e'}}>مقام‌های نهایی</strong>
+          <ol style={{margin:'8px 0 0',paddingInlineStart:22,lineHeight:2}}>
+            <li>قهرمان: {champion?<bdi>{champion}</bdi>:'در انتظار نتیجهٔ فینال'}</li>
+            <li>نایب‌قهرمان: {runnerUp?<bdi>{runnerUp}</bdi>:'در انتظار نتیجهٔ فینال'}</li>
+            <li>مقام سوم: {thirdPlace?<bdi>{thirdPlace}</bdi>:'در انتظار نتیجهٔ رده‌بندی'}</li>
+            <li>مقام چهارم: {fourthPlace?<bdi>{fourthPlace}</bdi>:'در انتظار نتیجهٔ رده‌بندی'}</li>
+          </ol>
+        </section>
       </>}
     </details>
     <p style={{...muted,marginTop:10}}>هر اصلاح، نسخه قبلی را در تاریخچه نگه می‌دارد. برنامه بازی‌ها و جای بازیکنان قابل تغییر نیست.</p>

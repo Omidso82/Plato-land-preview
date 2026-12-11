@@ -1,0 +1,86 @@
+import { spawn } from 'node:child_process';
+import { access, mkdir, rm, writeFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createHash, randomUUID } from 'node:crypto';
+
+const base = new URL(process.env.SERIES4_PREVIEW_URL || 'https://work5-r138-series4-completio.plato-land-preview.pages.dev');
+const outDir = process.env.E2E_ARTIFACT_DIR || 'artifacts/series4-iphone';
+const profile = `/tmp/plato-series4-guest-${process.pid}-${randomUUID()}`;
+const chromeCandidates = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/opt/google/chrome/chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
+let chromePath;
+for (const path of chromeCandidates) { try { await access(path); chromePath = path; break; } catch {} }
+if (!chromePath) throw new Error(`No preinstalled Chrome/Chromium found; checked ${chromeCandidates.join(', ')}`);
+await mkdir(outDir, { recursive: true });
+let sessionId;
+const report={chrome:chromePath,viewport:{width:390,height:844,deviceScaleFactor:3,isMobile:true},guestProfile:true,checks:[],screenshots:[],console:[],failedRequests:[],httpResponses:[],apiRequests:[]};
+const requestUrls=new Map();
+const child = spawn(chromePath, ['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--remote-debugging-pipe',`--user-data-dir=${profile}`,'about:blank'], { stdio:['ignore','ignore','pipe','pipe','pipe'] });
+let stderr = '';
+child.stderr.setEncoding('utf8'); child.stderr.on('data', chunk => { stderr += chunk; });
+let pipeBuffer=''; const pending=new Map(); const events=[];
+child.stdio[4].setEncoding('utf8');
+child.stdio[4].on('data',chunk=>{pipeBuffer+=chunk;let end;while((end=pipeBuffer.indexOf('\0'))>=0){const raw=pipeBuffer.slice(0,end);pipeBuffer=pipeBuffer.slice(end+1);if(!raw)continue;let msg;try{msg=JSON.parse(raw);}catch{continue;}if(msg.id&&pending.has(msg.id)){const p=pending.get(msg.id);pending.delete(msg.id);msg.error?p.reject(new Error(msg.error.message)):p.resolve(msg.result);}else {events.push(msg);if(sessionId&&msg.sessionId===sessionId&&msg.method==='Network.requestWillBeSent'){const u=new URL(msg.params.request.url);if(u.hostname.endsWith('.supabase.co')){const safe={host:u.hostname,path:u.pathname,method:msg.params.request.method};requestUrls.set(msg.params.requestId,safe);report.apiRequests.push({...safe,status:'pending'});}}if(sessionId&&msg.sessionId===sessionId&&msg.method==='Network.loadingFailed'){const req=requestUrls.get(msg.params.requestId);if(req)report.failedRequests.push({...req,errorText:msg.params.errorText});}if(sessionId&&msg.sessionId===sessionId&&msg.method==='Network.responseReceived'){const req=requestUrls.get(msg.params.requestId);if(req){const hit={...req,status:msg.params.response.status};report.httpResponses.push(hit);const pendingEntry=report.apiRequests.findLast(x=>x.path===req.path&&x.status==='pending');if(pendingEntry)pendingEntry.status=hit.status;}}if(sessionId&&msg.sessionId===sessionId&&msg.method==='Runtime.consoleAPICalled'&&msg.params.type==='error')report.console.push('console error');}}});
+if(!child.stdio[3]||!child.stdio[4]){child.kill('SIGTERM');throw new Error('Chrome did not expose DevTools pipe descriptors');}
+let id=0;
+function cdp(method,params={},sessionId) { const requestId=++id; return new Promise((resolve,reject)=>{ pending.set(requestId,{resolve,reject}); child.stdio[3].write(JSON.stringify({id:requestId,method,params,...(sessionId?{sessionId}:{})})+'\0'); setTimeout(()=>{if(pending.has(requestId)){pending.delete(requestId);reject(new Error(`CDP timeout: ${method}`));}},20000).unref?.(); }); }
+async function evaluate(expression) { const result=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true},sessionId); if(result.exceptionDetails) throw new Error(result.exceptionDetails.text || 'Runtime evaluation failed'); return result.result.value; }
+async function navigate(url) { events.length=0; await cdp('Page.navigate',{url},sessionId); const until=Date.now()+45000; while(Date.now()<until){ if(events.some(e=>e.method==='Page.loadEventFired'&&e.sessionId===sessionId)) break; await delay(100); } }
+async function waitForLoaded() { const until=Date.now()+45000; let state; while(Date.now()<until){ state=await evaluate(`(()=>({title:document.title,text:document.body?.innerText||'',ready:document.readyState}))()`); if(/اطلاعات مسابقه ناموفق بود/.test(state.text)||(/گروه A/.test(state.text)&&/جدول/.test(state.text))) return state; await delay(250); } return state; }
+async function screenshot(name) { const shot=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,fromSurface:true},sessionId); const path=`${outDir}/${name}.png`; await writeFile(path,Buffer.from(shot.data,'base64')); return path; }
+try {
+ const created=await cdp('Target.createTarget',{url:'about:blank'});const attached=await cdp('Target.attachToTarget',{targetId:created.targetId,flatten:true});sessionId=attached.sessionId;
+ const readonlyGuard=`(()=>{const original=window.fetch.bind(window);const safe=new Set(['plato_temp_public_series4_active','plato_public_prediction_series_status','plato_temp_public_archive_status','series4_public_prediction_campaigns','plato_temp_public_series3_active']);window.__r140BlockedWrites=[];window.fetch=(input,init={})=>{const u=new URL(typeof input==='string'?input:input.url,location.href);const method=String(init.method||(input instanceof Request?input.method:'GET')).toUpperCase();const rpc=u.pathname.match(/\\/rpc\\/([^/]+)$/)?.[1];if(u.hostname.endsWith('.supabase.co')&&!['GET','HEAD','OPTIONS'].includes(method)&&!(method==='POST'&&((rpc&&safe.has(rpc))||u.pathname==='/storage/v1/object/list/series3-slides'))){window.__r140BlockedWrites.push({method,path:u.pathname});return Promise.reject(new Error('R140 read-only browser guard blocked '+method+' '+u.pathname));}return original(input,init)}})()`;
+ await cdp('Page.addScriptToEvaluateOnNewDocument',{source:readonlyGuard},sessionId);
+ await cdp('Page.enable',{},sessionId); await cdp('Runtime.enable',{},sessionId); await cdp('Network.enable',{},sessionId);
+ await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:3,mobile:true,screenWidth:390,screenHeight:844},sessionId);
+ const s3=new URL('/series3/',base); await navigate(s3.href); let s3State=await waitForLoaded();
+ report.screenshots.push(await screenshot('series3-iphone-390x844'));
+ report.series3={title:s3State?.title,visibleText:s3State?.text?.slice(0,1500)};
+ const home=new URL('/#temporary-competition-entry',base); await navigate(home.href);
+ let link=null;const homeDeadline=Date.now()+20000;while(Date.now()<homeDeadline){link=await evaluate(`(()=>{const card=[...document.querySelectorAll('.tournament-directory__card')].find(x=>/سری چهارم/.test(x.innerText));const a=card?.querySelector('a[href]');return a?{text:a.innerText.trim(),href:a.getAttribute('href')}:null})()`);if(link)break;await delay(250);}
+ report.activeCard=link;
+ if(!link) report.checks.push({name:'home active series 4 card',pass:false,detail:'No visible Series 4 card in guest home'});
+ else {
+  report.checks.push({name:'home active series 4 card',pass:true});
+  if(link.href!=='/series4/') report.checks.push({name:'card destination',pass:false,detail:link.href});
+  else { report.checks.push({name:'card destination',pass:true}); await cdp('Page.getNavigationHistory',{},sessionId).then(async h=>{report.historyBeforeCardClick=h}); await evaluate(`(()=>{const card=[...document.querySelectorAll('.tournament-directory__card')].find(x=>/سری چهارم/.test(x.innerText));card?.querySelector('a[href]')?.click()})()`); await delay(700); const clickUrl=await evaluate('location.href');report.checks.push({name:'card navigation',pass:new URL(clickUrl).pathname==='/series4/',detail:clickUrl});const history=await cdp('Page.getNavigationHistory',{},sessionId);if(history.entries[history.currentIndex-1]){await cdp('Page.navigateToHistoryEntry',{entryId:history.entries[history.currentIndex-1].id},sessionId);await delay(400);const backUrl=await evaluate('location.href');report.checks.push({name:'browser back returns to competition list',pass:backUrl.includes('#temporary-competition-entry'),detail:backUrl});} }
+ }
+ await navigate(new URL('/series4/',base).href); const page=await waitForLoaded(); await delay(400);
+ const initialRoute=await evaluate('location.pathname');await cdp('Page.reload',{ignoreCache:true},sessionId);const refreshedPage=await waitForLoaded();const refreshedRoute=await evaluate('location.pathname');
+ report.checks.push({name:'direct /series4/ access and refresh in blank guest profile',pass:initialRoute==='/series4/'&&refreshedRoute==='/series4/'&&/گروه A/.test(refreshedPage?.text||''),detail:{initialRoute,refreshedRoute,loaded:/گروه A/.test(refreshedPage?.text||'')}});
+
+ report.screenshots.push(await screenshot('series4-iphone-390x844'));
+ const dom=await evaluate(`(()=>{const text=document.body?.innerText||'';const tables=[...document.querySelectorAll('table')].map(t=>({scrollWidth:t.scrollWidth,clientWidth:t.clientWidth,headers:[...t.querySelectorAll('th')].map(x=>({text:x.innerText,visible:x.getBoundingClientRect().width>0}))}));const root=document.documentElement;const body=document.body;return {url:location.href,title:document.title,viewport:{innerWidth,innerHeight,dpr:devicePixelRatio},page:{scrollWidth:root.scrollWidth,clientWidth:root.clientWidth,bodyScrollWidth:body.scrollWidth,bodyClientWidth:body.clientWidth},text:text.slice(0,24000),tables,tabLabels:[...document.querySelectorAll('[role=tab]')].map(x=>x.innerText.trim()),headings:[...document.querySelectorAll('h2')].map(x=>x.innerText.trim()),sections:[...document.querySelectorAll('.series4-section-list > section')].map(x=>x.innerText.slice(0,160)),guest:{hasCookie:document.cookie.length>0,localStorageKeyCount:Object.keys(localStorage).length,sessionStorageKeyCount:Object.keys(sessionStorage).length}}})()`);
+ report.page=dom;
+ const failed=/اطلاعات مسابقه ناموفق بود/.test(dom.text);
+ if(failed){ report.checks.push({name:'guest data load',pass:false,detail:'Candidate rendered the data-load error state'}); }
+ else {
+  report.checks.push({name:'guest data load',pass:/گروه A/.test(dom.text)&&/جدول/.test(dom.text)});
+  report.checks.push({name:'summary tab removed',pass:!dom.tabLabels.some(x=>x.includes('خلاصه'))&&!dom.text.includes('خلاصهٔ مسابقه')});
+  report.checks.push({name:'no page horizontal overflow at iPhone viewport',pass:dom.page.scrollWidth<=dom.page.clientWidth,detail:dom.page});
+  report.checks.push({name:'all group table columns visible without horizontal overflow',pass:dom.tables.length===8&&dom.tables.every(t=>t.scrollWidth<=t.clientWidth&&t.headers.length>=7&&t.headers.every(h=>h.visible)),detail:dom.tables});
+  await evaluate(`(()=>{const b=[...document.querySelectorAll('[role=tab]')].find(x=>x.innerText.includes('برنامه و نتایج'));b?.click()})()`);await delay(150);const scheduleText=await evaluate('document.body.innerText');report.scheduleText=scheduleText.slice(0,16000);
+  const groupsSchedule=await evaluate(`(()=>({dayHeadings:[...document.querySelectorAll('.series4-round-heading')].map(x=>x.innerText.trim()).filter(x=>x.includes('مرحلهٔ گروهی')),dates:[...new Set([...document.querySelectorAll('time[datetime]')].map(x=>x.getAttribute('datetime')))].sort(),groupFixtureCount:[...document.querySelectorAll('.series4-section-list > section')].filter(section=>section.querySelector('.series4-round-heading')?.innerText.includes('مرحلهٔ گروهی')).reduce((n,section)=>n+section.querySelectorAll('.series4-fixture').length,0)}))()`);
+  report.groupsSchedule=groupsSchedule;report.checks.push({name:'group fixtures grouped by three actual dates',pass:['روز ۱ مرحلهٔ گروهی','روز ۲ مرحلهٔ گروهی','روز ۳ مرحلهٔ گروهی'].every(x=>groupsSchedule.dayHeadings.some(y=>y.includes(x)))&&JSON.stringify(groupsSchedule.dates)===JSON.stringify(['2026-12-12','2026-12-13','2026-12-14']),detail:groupsSchedule});
+  report.checks.push({name:'group stage fixture count',pass:groupsSchedule.groupFixtureCount===48,detail:groupsSchedule.groupFixtureCount});
+  report.checks.push({name:'knockout schedule stages separated',pass:['یک‌هشتم نهایی','یک‌چهارم نهایی','نیمه‌نهایی','رده‌بندی','فینال'].every(x=>scheduleText.includes(x))});
+  report.checks.push({name:'saved bracket slots and progression are shown',pass:/نفر اول گروه/.test(scheduleText)&&/برندهٔ بازی/.test(scheduleText)&&/بازندهٔ بازی/.test(scheduleText)});
+  report.checks.push({name:'schedule has all 16 knockout fixtures incl THIRD-1',pass:['R16-1','R16-8','R8-1','R8-4','R4-1','R4-2','R2-1','THIRD-1'].every(x=>scheduleText.includes(x))});
+  await evaluate(`(()=>{const b=[...document.querySelectorAll('[role=tab]')].find(x=>x.innerText.includes('مسیر تا قهرمانی'));b?.click()})()`);await delay(150);const bracketText=await evaluate('document.body.innerText');report.bracketText=bracketText.slice(0,16000);
+  const bracketCounts=await evaluate(`(()=>[...document.querySelectorAll('.series4-section-list > section')].map(s=>({stage:s.querySelector('.series4-round-heading')?.innerText.split('\\n')[0],count:s.querySelectorAll('.series4-knockout-list article').length})).filter(x=>x.count))()`);
+  report.bracketCounts=bracketCounts;report.checks.push({name:'public bracket renders the five required stages and 16 matches',pass:JSON.stringify(bracketCounts.map(x=>x.count))===JSON.stringify([8,4,2,1,1]),detail:bracketCounts});report.checks.push({name:'public bracket displays all five stages',pass:['یک‌هشتم نهایی','یک‌چهارم نهایی','نیمه‌نهایی','رده‌بندی','فینال'].every(x=>bracketText.includes(x))});
+  report.checks.push({name:'public bracket shows saved qualifier labels and feeder match IDs',pass:/نفر اول گروه/.test(bracketText)&&/برندهٔ بازی/.test(bracketText)&&/بازندهٔ بازی/.test(bracketText)});
+ }
+ report.screenshots.push(await screenshot('series4-current-viewport'));
+ const back=await cdp('Page.navigate',{url:new URL('/#temporary-competition-entry',base).href},sessionId); await delay(600); report.competitionDirectory={url:await evaluate('location.href'),title:await evaluate('document.title')};
+ report.blockedWrites=await evaluate('window.__r140BlockedWrites||[]');
+ const unsafeApi=report.apiRequests.filter(x=>x.method!=='GET'&&x.method!=='HEAD'&&x.method!=='OPTIONS'&&!(x.method==='POST'&&((x.path.startsWith('/rest/v1/rpc/')&&['plato_temp_public_series4_active','plato_public_prediction_series_status','plato_temp_public_archive_status','series4_public_prediction_campaigns','plato_temp_public_series3_active'].includes(x.path.split('/').pop()))||x.path==='/storage/v1/object/list/series3-slides')));
+ report.checks.push({name:'production-backed browser stayed read-only',pass:report.blockedWrites.length===0&&unsafeApi.length===0,detail:{blocked:report.blockedWrites,unsafeApi}});
+
+} catch(error) { report.fatal=String(error?.stack||error); }
+finally {
+ report.failedRequests=report.failedRequests.slice(0,50); report.httpResponses=report.httpResponses.slice(0,50);
+ const json=JSON.stringify(report,null,2); await writeFile(`${outDir}/report.json`,json); console.log(json);
+ child.kill('SIGTERM'); await delay(100); try { await rm(profile,{recursive:true,force:true}); } catch {}
+}
+if(report.fatal||report.checks.some(c=>!c.pass)) process.exitCode=1;

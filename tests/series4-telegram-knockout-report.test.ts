@@ -1,0 +1,32 @@
+import {assert,assertStringIncludes} from 'jsr:@std/assert';
+import {buildSeries4KnockoutReport} from '../src/series4TelegramKnockoutReport.ts';
+const p=(g:string,r:number)=>({plato_id:g+r,group:g,rank:r,label:(r===1?'نفر اول گروه ':'نفر دوم گروه ')+g});
+const m=(id:string,fromA:string,fromB:string)=>({id,fromA,fromB});
+const pairs=[['A',1,'F',2],['B',1,'G',2],['C',1,'H',2],['D',1,'E',2],['E',1,'A',2],['F',1,'B',2],['G',1,'C',2],['H',1,'D',2]] as const;
+const bracket={firstRound:pairs.map((x,i)=>({id:'R16-'+(i+1),a:p(x[0],x[1]),b:p(x[2],x[3])})),laterRounds:[
+ [m('R8-1','R16-1','R16-2'),m('R8-2','R16-3','R16-4'),m('R8-3','R16-5','R16-6'),m('R8-4','R16-7','R16-8')],
+ [m('R4-1','R8-1','R8-2'),m('R4-2','R8-3','R8-4')],[m('R2-1','R4-1','R4-2')],
+],thirdPlace:m('THIRD-1','R4-1','R4-2')};
+const qualifiedBracket={...bracket,resolvedSlots:Object.fromEntries('ABCDEFGH'.split('').flatMap(g=>[[g+'1',g+'1'],[g+'2',g+'2']]))};
+const scores=[...Array.from({length:8},(_,i)=>({match_id:'R16-'+(i+1),score_a:5,score_b:2})),
+ {match_id:'R8-1',score_a:5,score_b:2},{match_id:'R8-2',score_a:2,score_b:5},{match_id:'R8-3',score_a:5,score_b:2},{match_id:'R8-4',score_a:2,score_b:5},
+ {match_id:'R4-1',score_a:5,score_b:2},{match_id:'R4-2',score_a:2,score_b:5},{match_id:'THIRD-1',score_a:2,score_b:5},{match_id:'R2-1',score_a:5,score_b:2}];
+Deno.test('all five stages generate independent schedules and result reports',()=>{
+ for(const stage of ['R16','R8','R4','THIRD','R2'] as const){
+  const schedule=buildSeries4KnockoutReport(bracket,scores,{[stage]:'2026-12-15'},stage,false);
+  const result=buildSeries4KnockoutReport(bracket,scores,{[stage]:'2026-12-15'},stage,true);
+  assert(schedule.text.length>0,stage+' schedule missing');assert(result.text.length>0,stage+' results missing');
+  assertStringIncludes(schedule.text,stage==='THIRD'?'THIRD-1':stage+'-1');assertStringIncludes(result.text,stage==='THIRD'?'THIRD-1':stage+'-1');
+ }
+});
+Deno.test('reports use saved slots and transfer semifinal winners and losers',()=>{
+ const round16=buildSeries4KnockoutReport(bracket,[],undefined,'R16').text;
+ assertStringIncludes(round16,'نفر اول گروه A');assertStringIncludes(round16,'نفر دوم گروه F');
+ assertStringIncludes(buildSeries4KnockoutReport(qualifiedBracket,scores,undefined,'R2',true).text,'R2-1 · A1 — H1 · 5–2');
+ assertStringIncludes(buildSeries4KnockoutReport(qualifiedBracket,scores,undefined,'THIRD',true).text,'THIRD-1 · D1 — E1 · 2–5');
+});
+Deno.test('empty result and missing bracket fail closed without sending',()=>{
+ assert(buildSeries4KnockoutReport(undefined,[],undefined).emptyReason==='bracket_missing');
+ assert(buildSeries4KnockoutReport(bracket,[],undefined,'THIRD',true).emptyReason==='results_missing');
+ assert(buildSeries4KnockoutReport(bracket,scores,undefined,'THIRD',true).text.includes('THIRD-1'));
+});

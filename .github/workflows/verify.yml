@@ -18,6 +18,7 @@ jobs:
 
       - uses: denoland/setup-deno@v2
       - run: deno test tests/exact-score.test.ts
+      - run: deno test tests/series4-telegram-knockout-report.test.ts
       - run: deno test supabase/functions/_shared/series2-qualification.test.ts
       - run: deno test supabase/functions/_shared/series3-third-place-qualification.test.ts
       - run: deno test supabase/functions/_shared/series3-knockout-bracket.test.ts
@@ -31,3 +32,62 @@ jobs:
       - run: deno check supabase/functions/plato-id-scanner-telegram-report/index.ts
       - run: deno check supabase/functions/plato-land-series3-telegram/index.ts
       - run: deno check supabase/functions/plato-land-series4-telegram/index.ts
+      - name: Use Node 24 for system Chrome guest e2e
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Start local candidate build and run controlled iPhone guest e2e
+        env:
+          SERIES4_CANDIDATE_URL: http://127.0.0.1:4173
+          SERIES3_REFERENCE_URL: http://127.0.0.1:4173/series3/#series3-dashboard
+        run: node tests/series4-iphone-local-e2e.mjs
+      - name: Start local candidate for real read-only guest integration
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4174 --strictPort > /tmp/r140-vite-preview.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4174/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/r140-vite-preview.log
+          exit 1
+      - name: Run guest iPhone test against real public data with write guard
+        env:
+          SERIES4_PREVIEW_URL: http://127.0.0.1:4174
+          E2E_ARTIFACT_DIR: artifacts/series4-real-readonly-iphone
+        run: node tests/series4-iphone-public-e2e.mjs
+      - name: Save real read-only mobile evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: series4-real-readonly-iphone-390x844
+          path: artifacts/series4-real-readonly-iphone/
+          if-no-files-found: warn
+      - name: Save mobile comparison evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: series4-iphone-local-390x844
+          path: artifacts/series4-iphone/
+          if-no-files-found: warn
+
+  series4-postgres-rpc:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: plato_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d plato_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Series 4 RPC tests in isolated PostgreSQL 17
+        env:
+          PGPASSWORD: postgres
+        run: psql --host 127.0.0.1 --username postgres --dbname plato_test --set ON_ERROR_STOP=1 --file tests/series4-rpc-integration.sql
