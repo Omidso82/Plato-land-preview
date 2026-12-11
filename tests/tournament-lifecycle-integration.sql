@@ -157,6 +157,11 @@ END $$;
 RESET ROLE;
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+SELECT private.plato_land_registration_plato_id_available('30000000-0000-4000-8000-000000000001','P1') AS identity_allowed,
+       (auth.uid()='10000000-0000-4000-8000-000000000002') AS actor_ok,
+       EXISTS(SELECT 1 FROM public.profiles p WHERE p.id=auth.uid() AND lower(btrim(p.plato_id))=lower(btrim('P1'))) AS profile_ok,
+       EXISTS(SELECT 1 FROM public.profiles p WHERE p.id=auth.uid() AND NOT private.is_banned(p.plato_id,'30000000-0000-4000-8000-000000000001')) AS ban_ok,
+       EXISTS(SELECT 1 FROM public.tournaments t WHERE t.id='30000000-0000-4000-8000-000000000001' AND t.status='published' AND t.registration_open AND (t.registration_starts_at IS NULL OR t.registration_starts_at<=now()) AND (t.registration_ends_at IS NULL OR t.registration_ends_at>now()) AND coalesce((t.platform_settings->>'require_profile_screenshot')::boolean,true)=false) AS schedule_ok;
 SELECT public.submit_tournament_registration('30000000-0000-4000-8000-000000000001',NULL,'{}'::jsonb,'Player 1','P1','','individual',NULL,'[]'::jsonb);
 DO $$
 BEGIN
