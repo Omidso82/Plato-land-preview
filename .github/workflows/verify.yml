@@ -82,7 +82,7 @@ jobs:
           exit 1
       - name: Start the frontend on the same runner
         run: |
-          VITE_SUPABASE_URL="$R02_SUPABASE_URL" VITE_SUPABASE_PUBLISHABLE_KEY="$R02_ANON_KEY" npm run build
+          VITE_SUPABASE_LOCAL_TEST=true VITE_SUPABASE_URL="$R02_SUPABASE_URL" VITE_SUPABASE_PUBLISHABLE_KEY="$R02_ANON_KEY" npm run build
           npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/work9-r02-vite.log 2>&1 &
           for i in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then exit 0; fi
