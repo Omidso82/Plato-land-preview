@@ -221,6 +221,7 @@ SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000005'
 SELECT public.submit_tournament_registration('30000000-0000-4000-8000-000000000004',NULL,'{}'::jsonb,'Player 4','P4','','individual',NULL,'[]'::jsonb);
 DO $$
 BEGIN
+ PERFORM set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
  BEGIN PERFORM public.submit_tournament_registration('30000000-0000-4000-8000-000000000004',NULL,'{}'::jsonb,'Player 2','P2','','individual',NULL,'[]'::jsonb); RAISE EXCEPTION 'limited-capacity overflow unexpectedly succeeded';
  EXCEPTION WHEN SQLSTATE '22023' THEN NULL; END;
 END $$;
