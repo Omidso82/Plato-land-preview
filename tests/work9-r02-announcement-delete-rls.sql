@@ -52,6 +52,7 @@ do $$ begin
     raise exception 'owner DELETE policy failed';
   end if;
 end $$;
+drop table public.plato_temp_upcoming_announcements;
+drop table public.work9_test_roles;
 drop function public.current_user_role();
 drop function auth.uid();
-drop table public.work9_test_roles;
