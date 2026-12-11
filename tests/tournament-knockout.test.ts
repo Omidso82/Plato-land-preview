@@ -1,0 +1,86 @@
+import { planKnockout, resolveKnockoutSlot, knockoutRankings, type KnockoutEntrant } from '../src/tournamentKnockout.ts';
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+const players: KnockoutEntrant[] = Array.from({ length: 23 }, (_, index) => ({
+  registrationId: `registration-${index + 1}`,
+  displayName: `Player ${index + 1}`,
+  platoId: `Player${index + 1}`,
+}));
+let seed = 41;
+function seededRandom() {
+  seed = (seed * 48271) % 2147483647;
+  return (seed - 1) / 2147483646;
+}
+
+Deno.test('23 approved players produce 7 preliminary matches and 9 byes into a 16-player round', () => {
+  const plan = planKnockout(players, seededRandom);
+  assert(plan.preliminaryCount === 7, `expected 7 preliminary matches; got ${plan.preliminaryCount}`);
+  assert(plan.byeCount === 9, `expected 9 byes; got ${plan.byeCount}`);
+  assert(plan.mainRoundSize === 16, `expected a 16-player main round; got ${plan.mainRoundSize}`);
+  assert(new Set(plan.byeEntrants.map(player => player.registrationId)).size === 9, 'bye entrants must be unique');
+  const preliminary = plan.matches.filter(match => match.stage === 'preliminary');
+  assert(preliminary.length === 7, 'preliminary bracket must contain exactly 7 matches');
+  assert(new Set(preliminary.flatMap(match => [
+    match.slotOne.kind === 'entrant' ? match.slotOne.entrant.registrationId : '',
+    match.slotTwo.kind === 'entrant' ? match.slotTwo.entrant.registrationId : '',
+  ])).size === 14, '14 distinct players must play the preliminary round');
+  for (const player of [...plan.byeEntrants, ...preliminary.flatMap(match => [
+    match.slotOne.kind === 'entrant' ? match.slotOne.entrant : null,
+    match.slotTwo.kind === 'entrant' ? match.slotTwo.entrant : null,
+  ]).filter((player): player is KnockoutEntrant => player !== null)]) {
+    assert(players.some(original => original.registrationId === player.registrationId), 'every drawn player must be in the approved roster');
+  }
+  assert(plan.matches.filter(match => match.stage === 'R16').length === 8, 'main round must have 8 matches');
+  assert(plan.matches.filter(match => match.stage === 'R8').length === 4, 'quarterfinals must have 4 matches');
+  assert(plan.matches.filter(match => match.stage === 'R4').length === 2, 'semifinals must have 2 matches');
+  assert(plan.matches.filter(match => match.stage === 'final').length === 1, 'final must have 1 match');
+  assert(plan.matches.length === 22, '23-player knockout requires 22 total matches');
+});
+
+Deno.test('winners advance through source links and rankings follow completed rounds', () => {
+  const plan = planKnockout(players.slice(0, 8), seededRandom);
+  for (const match of plan.matches.filter(item => item.stage !== 'final')) {
+    const one = resolveKnockoutSlot(match.slotOne, plan.matches);
+    const two = resolveKnockoutSlot(match.slotTwo, plan.matches);
+    assert(one && two, `${match.id} must resolve two entrants before scoring`);
+    match.scoreOne = 5;
+    match.scoreTwo = 3;
+    match.winnerRegistrationId = one.registrationId;
+  }
+  const final = plan.matches.find(match => match.stage === 'final');
+  assert(final, 'final must exist');
+  const finalOne = resolveKnockoutSlot(final.slotOne, plan.matches);
+  const finalTwo = resolveKnockoutSlot(final.slotTwo, plan.matches);
+  assert(finalOne && finalTwo, 'finalists must advance automatically');
+  final.scoreOne = 6;
+  final.scoreTwo = 4;
+  final.winnerRegistrationId = finalOne.registrationId;
+  const rankings = knockoutRankings(plan);
+  assert(rankings[0]?.entrants[0]?.registrationId === finalOne.registrationId, 'champion must rank first');
+  assert(rankings[1]?.entrants[0]?.registrationId === finalTwo.registrationId, 'final loser must rank second');
+  assert(rankings[2]?.placement === 3 && rankings[2]?.entrants.length === 2, 'semifinal losers must share third place');
+  assert(rankings[3]?.placement === 5 && rankings[3]?.entrants.length === 4, 'quarterfinal losers must share fifth place');
+});
+
+Deno.test('invalid roster and unsafe random values are rejected', () => {
+  let failed = false;
+  try { planKnockout(players.slice(0, 1)); } catch { failed = true; }
+  assert(failed, 'a one-player roster must be rejected');
+  failed = false;
+  try { planKnockout([players[0], players[0]]); } catch { failed = true; }
+  assert(failed, 'duplicate registration IDs must be rejected');
+  failed = false;
+  try { planKnockout(players.slice(0, 2), () => 1); } catch { failed = true; }
+  assert(failed, 'out-of-range random values must be rejected');
+});
+
+Deno.test('power-of-two rosters enter the bracket without artificial byes', () => {
+  const four = planKnockout(players.slice(0, 4), seededRandom);
+  assert(four.preliminaryCount === 0 && four.byeCount === 0 && four.byeEntrants.length === 0, 'four players should start directly in the four-player round');
+  assert(four.matches.filter(match => match.stage === 'R4').length === 2, 'four players should have two semifinals');
+  const two = planKnockout(players.slice(0, 2), seededRandom);
+  assert(two.preliminaryCount === 0 && two.byeCount === 0, 'two finalists should not be reported as byes');
+  assert(two.matches.filter(match => match.stage === 'final').length === 1, 'two players should proceed directly to the final');
+});

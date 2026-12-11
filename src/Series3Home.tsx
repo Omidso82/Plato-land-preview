@@ -33,7 +33,7 @@ function lifecycleEntry(row:TournamentRow, now:number):PublicTournamentEntry|nul
  const registrationReady=row.registration_open===true&&(starts===null||starts<=now)&&(ends===null||ends>now)&&(eventStart===null||eventStart>now);
  const state=status==='ongoing'?'active':status==='completed'||status==='cancelled'?'archive':registrationReady?'registration':'published';
  const format=[row.starts_at?'آغاز مسابقه: '+persianDateTime(row.starts_at):'',row.registration_starts_at?'ثبت‌نام از: '+persianDateTime(row.registration_starts_at):''].filter(Boolean).join(' · ');
- return {id:'tournament-'+row.id,title:row.title||'مسابقه',game:game||'بازی',state,href:state==='registration'?'/account?page=register':'/?tournament='+encodeURIComponent(row.id),format:format||undefined,description:row.description||'',rules:row.rules||'',prizeDetails:publicPrizeText(row.prize_details)||undefined,registrationStartsAt:row.registration_starts_at||undefined,startsAt:row.starts_at||undefined,capacity:row.capacity};
+ return {id:'tournament-'+row.id,knockoutId:row.id,title:row.title||'مسابقه',game:game||'بازی',state,href:state==='registration'?'/account?page=register':'/?tournament='+encodeURIComponent(row.id),format:format||undefined,description:row.description||'',rules:row.rules||'',prizeDetails:publicPrizeText(row.prize_details)||undefined,registrationStartsAt:row.registration_starts_at||undefined,startsAt:row.starts_at||undefined,capacity:row.capacity};
 }
 
 export default function Series3Home() {
