@@ -2,7 +2,8 @@ import {assert,assertStringIncludes} from 'jsr:@std/assert';
 import {buildSeries4KnockoutReport} from '../src/series4TelegramKnockoutReport.ts';
 const p=(g:string,r:number)=>({plato_id:g+r,group:g,rank:r,label:(r===1?'نفر اول گروه ':'نفر دوم گروه ')+g});
 const m=(id:string,fromA:string,fromB:string)=>({id,fromA,fromB});
-const bracket={firstRound:[['A',1,'F',2],['B',1,'G',2],['C',1,'H',2],['D',1,'E',2],['E',1,'A',2],['F',1,'B',2],['G',1,'C',2],['H',1,'D',2]].map((x,i)=>({id:'R16-'+(i+1),a:p(x[0],x[1]),b:p(x[2],x[3]))})),laterRounds:[
+const pairs=[['A',1,'F',2],['B',1,'G',2],['C',1,'H',2],['D',1,'E',2],['E',1,'A',2],['F',1,'B',2],['G',1,'C',2],['H',1,'D',2]] as const;
+const bracket={firstRound:pairs.map((x,i)=>({id:'R16-'+(i+1),a:p(x[0],x[1]),b:p(x[2],x[3])})),laterRounds:[
  [m('R8-1','R16-1','R16-2'),m('R8-2','R16-3','R16-4'),m('R8-3','R16-5','R16-6'),m('R8-4','R16-7','R16-8')],
  [m('R4-1','R8-1','R8-2'),m('R4-2','R8-3','R8-4')],[m('R2-1','R4-1','R4-2')],
 ],thirdPlace:m('THIRD-1','R4-1','R4-2')};
