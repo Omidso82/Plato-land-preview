@@ -41,6 +41,7 @@ jobs:
         with:
           node-version: 24
       - run: npm install --no-audit --no-fund
+      - run: npm install --no-save --no-package-lock --no-audit --no-fund @playwright/test@1.66.0
       - name: Install Playwright Chromium on this runner
         run: npx playwright install --with-deps chromium
       - name: Start isolated local Supabase services
