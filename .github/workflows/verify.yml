@@ -5,6 +5,32 @@ on:
   push:
     branches: [main, rewards/h19-integration]
 jobs:
+  work9-r02-staging-edge-cors:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify the deployed staging Edge Function preflight via its real gateway
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint='https://vgezfuztgzxbmvkmaoqn.supabase.co/functions/v1/plato-land-predictions-submit'
+          for origin in https://platoland.org https://platoland.ir; do
+            code=$(curl --silent --show-error --output /tmp/r02-preflight-body --dump-header /tmp/r02-preflight-headers --write-out '%{http_code}' --request OPTIONS "$endpoint" \
+              --header "Origin: $origin" \
+              --header 'Access-Control-Request-Method: POST' \
+              --header 'Access-Control-Request-Headers: apikey,authorization,content-type')
+            test "$code" = 200
+            tr -d '\r' < /tmp/r02-preflight-headers | grep -iFx "access-control-allow-origin: $origin"
+            tr -d '\r' < /tmp/r02-preflight-headers | grep -qi '^vary:.*origin'
+          done
+          code=$(curl --silent --show-error --output /tmp/r02-preflight-body --dump-header /tmp/r02-preflight-headers --write-out '%{http_code}' --request OPTIONS "$endpoint" \
+            --header 'Origin: https://platoland.xyz' \
+            --header 'Access-Control-Request-Method: POST' \
+            --header 'Access-Control-Request-Headers: apikey,authorization,content-type')
+          test "$code" = 403
+          if tr -d '\r' < /tmp/r02-preflight-headers | grep -qi '^access-control-allow-origin:'; then
+            echo 'Unapproved origin received CORS access.' >&2
+            exit 1
+          fi
   verify:
     runs-on: ubuntu-latest
     steps:
@@ -29,6 +55,7 @@ jobs:
       - run: deno test supabase/functions/_shared/plato-id-scanner-daily-report.test.ts
       - run: deno test supabase/functions/_shared/plato-id-scanner-xlsx.test.ts
       - run: deno test supabase/functions/plato-land-series4-telegram/cors.test.ts
+      - run: deno test supabase/functions/plato-land-predictions-submit/cors.test.ts
       - run: deno check supabase/functions/plato-id-scanner-telegram-report/index.ts
       - run: deno check supabase/functions/plato-land-series3-telegram/index.ts
       - run: deno check supabase/functions/plato-land-series4-telegram/index.ts
@@ -103,3 +130,9 @@ jobs:
         run: |
           createdb --host 127.0.0.1 --username postgres plato_tournament_lifecycle
           psql --host 127.0.0.1 --username postgres --dbname plato_tournament_lifecycle --set ON_ERROR_STOP=1 --file tests/tournament-lifecycle-integration.sql
+      - name: Run announcement deletion permission tests in isolated PostgreSQL 17
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb --host 127.0.0.1 --username postgres plato_work9_announcements
+          psql --host 127.0.0.1 --username postgres --dbname plato_work9_announcements --set ON_ERROR_STOP=1 --file tests/work9-r02-announcement-delete-rls.sql
