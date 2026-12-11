@@ -1,0 +1,83 @@
+import { spawn } from 'node:child_process';
+import { access, mkdir, rm, writeFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createHash, randomUUID } from 'node:crypto';
+
+const base = new URL(process.env.SERIES4_PREVIEW_URL || 'https://work5-r138-series4-completio.plato-land-preview.pages.dev');
+const outDir = process.env.E2E_ARTIFACT_DIR || 'artifacts/series4-iphone';
+const profile = `/tmp/plato-series4-guest-${process.pid}-${randomUUID()}`;
+const chromeCandidates = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/opt/google/chrome/chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
+let chromePath;
+for (const path of chromeCandidates) { try { await access(path); chromePath = path; break; } catch {} }
+if (!chromePath) throw new Error(`No preinstalled Chrome/Chromium found; checked ${chromeCandidates.join(', ')}`);
+await mkdir(outDir, { recursive: true });
+const child = spawn(chromePath, ['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--remote-debugging-port=0',`--user-data-dir=${profile}`,'about:blank'], { stdio:['ignore','ignore','pipe'] });
+let stderr = '';
+child.stderr.setEncoding('utf8'); child.stderr.on('data', chunk => { stderr += chunk; });
+let wsUrl;
+for (let i=0;i<100 && !wsUrl;i++) { wsUrl = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/)?.[1]; if(!wsUrl) await delay(100); }
+if (!wsUrl) { child.kill('SIGTERM'); throw new Error(`Chrome did not expose DevTools: ${stderr.slice(-1000)}`); }
+const httpBase = wsUrl.replace(/^ws:/,'http:').replace(/\/devtools\/browser\/.*$/, '');
+const targetsUrl = new URL('/json/new?about:blank', httpBase);
+const targetResponse = await fetch(targetsUrl, { method:'PUT' });
+if (!targetResponse.ok) throw new Error(`Chrome target creation failed: HTTP ${targetResponse.status}`);
+const target = await targetResponse.json();
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((resolve,reject)=>{ ws.addEventListener('open',resolve,{once:true}); ws.addEventListener('error',reject,{once:true}); });
+let id=0; const pending=new Map(); const events=[];
+ws.addEventListener('message', event=>{ const msg=JSON.parse(event.data); if(msg.id&&pending.has(msg.id)){ const p=pending.get(msg.id); pending.delete(msg.id); msg.error?p.reject(new Error(msg.error.message)):p.resolve(msg.result); } else events.push(msg); });
+function cdp(method,params={}) { const requestId=++id; return new Promise((resolve,reject)=>{ pending.set(requestId,{resolve,reject}); ws.send(JSON.stringify({id:requestId,method,params})); setTimeout(()=>{if(pending.has(requestId)){pending.delete(requestId);reject(new Error(`CDP timeout: ${method}`));}},20000).unref?.(); }); }
+async function evaluate(expression) { const result=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true}); if(result.exceptionDetails) throw new Error(result.exceptionDetails.text || 'Runtime evaluation failed'); return result.result.value; }
+async function navigate(url) { events.length=0; await cdp('Page.navigate',{url}); const until=Date.now()+45000; while(Date.now()<until){ if(events.some(e=>e.method==='Page.loadEventFired')) break; await delay(100); } }
+async function waitForLoaded() { const until=Date.now()+45000; let state; while(Date.now()<until){ state=await evaluate(`(()=>({title:document.title,text:document.body?.innerText||'',ready:document.readyState}))()`); if(/اطلاعات مسابقه ناموفق بود/.test(state.text)||(/گروه A/.test(state.text)&&/جدول/.test(state.text))) return state; await delay(250); } return state; }
+async function screenshot(name) { const shot=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,fromSurface:true}); const path=`${outDir}/${name}.png`; await writeFile(path,Buffer.from(shot.data,'base64')); return path; }
+const report={chrome:chromePath,viewport:{width:390,height:844,deviceScaleFactor:3,isMobile:true},guestProfile:true,checks:[],screenshots:[],console:[],failedRequests:[],httpResponses:[]};
+ws.addEventListener('message',event=>{const m=JSON.parse(event.data);if(m.method==='Runtime.consoleAPICalled'&&m.params.type==='error')report.console.push(m.params.args?.map(x=>x.value||x.description).join(' ').slice(0,300));if(m.method==='Network.loadingFailed')report.failedRequests.push({requestId:m.params.requestId,errorText:m.params.errorText});if(m.method==='Network.responseReceived'&&m.params.response.status>=400)report.httpResponses.push({status:m.params.response.status,url:m.params.response.url});});
+try {
+ await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Network.enable');
+ await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:3,mobile:true,screenWidth:390,screenHeight:844});
+ const s3=new URL('/series3/',base); await navigate(s3.href); let s3State=await waitForLoaded();
+ report.screenshots.push(await screenshot('series3-iphone-390x844'));
+ report.series3={title:s3State?.title,visibleText:s3State?.text?.slice(0,1500)};
+ const home=new URL('/#temporary-competition-entry',base); await navigate(home.href); await delay(700);
+ const link=await evaluate(`(()=>{const a=[...document.querySelectorAll('a')].find(x=>/سری چهارم/.test(x.innerText));return a?{text:a.innerText.trim(),href:a.getAttribute('href')}:null})()`);
+ report.activeCard=link;
+ if(!link) report.checks.push({name:'home active series 4 card',pass:false,detail:'No visible Series 4 card in guest home'});
+ else {
+  report.checks.push({name:'home active series 4 card',pass:true});
+  if(link.href!=='/series4/') report.checks.push({name:'card destination',pass:false,detail:link.href});
+  else { report.checks.push({name:'card destination',pass:true}); await cdp('Page.getNavigationHistory').then(async h=>{report.historyBeforeCardClick=h}); await evaluate(`(()=>{const a=[...document.querySelectorAll('a')].find(x=>/سری چهارم/.test(x.innerText));a?.click()})()`); await delay(700); const clickUrl=await evaluate('location.href');report.checks.push({name:'card navigation',pass:new URL(clickUrl).pathname==='/series4/',detail:clickUrl});const history=await cdp('Page.getNavigationHistory');if(history.entries[history.currentIndex-1]){await cdp('Page.navigateToHistoryEntry',{entryId:history.entries[history.currentIndex-1].id});await delay(400);const backUrl=await evaluate('location.href');report.checks.push({name:'browser back returns to competition list',pass:backUrl.includes('#temporary-competition-entry'),detail:backUrl});} }
+ }
+ await navigate(new URL('/series4/',base).href); const page=await waitForLoaded(); await delay(400);
+ report.screenshots.push(await screenshot('series4-iphone-390x844'));
+ const dom=await evaluate(`(()=>{const text=document.body?.innerText||'';const tables=[...document.querySelectorAll('table')].map(t=>({scrollWidth:t.scrollWidth,clientWidth:t.clientWidth,headers:[...t.querySelectorAll('th')].map(x=>({text:x.innerText,visible:x.getBoundingClientRect().width>0}))}));const root=document.documentElement;const body=document.body;return {url:location.href,title:document.title,viewport:{innerWidth,innerHeight,dpr:devicePixelRatio},page:{scrollWidth:root.scrollWidth,clientWidth:root.clientWidth,bodyScrollWidth:body.scrollWidth,bodyClientWidth:body.clientWidth},text:text.slice(0,24000),tables,tabLabels:[...document.querySelectorAll('[role=tab]')].map(x=>x.innerText.trim()),headings:[...document.querySelectorAll('h2')].map(x=>x.innerText.trim()),sections:[...document.querySelectorAll('.series4-section-list > section')].map(x=>x.innerText.slice(0,160)),guest:{hasCookie:document.cookie.length>0,localStorageKeyCount:Object.keys(localStorage).length,sessionStorageKeyCount:Object.keys(sessionStorage).length}}})()`);
+ report.page=dom;
+ const failed=/اطلاعات مسابقه ناموفق بود/.test(dom.text);
+ if(failed){ report.checks.push({name:'guest data load',pass:false,detail:'Candidate rendered the data-load error state'}); }
+ else {
+  report.checks.push({name:'guest data load',pass:/گروه A/.test(dom.text)&&/جدول/.test(dom.text)});
+  report.checks.push({name:'summary tab removed',pass:!dom.tabLabels.some(x=>x.includes('خلاصه'))&&!dom.text.includes('خلاصهٔ مسابقه')});
+  report.checks.push({name:'no page horizontal overflow at iPhone viewport',pass:dom.page.scrollWidth<=dom.page.clientWidth,detail:dom.page});
+  report.checks.push({name:'all group table columns visible without horizontal overflow',pass:dom.tables.length===8&&dom.tables.every(t=>t.scrollWidth<=t.clientWidth&&t.headers.length>=7&&t.headers.every(h=>h.visible)),detail:dom.tables});
+  const scheduleButton=[...document.querySelectorAll('[role=tab]')].find(x=>x.innerText.includes('برنامه و نتایج'));
+  await evaluate(`(()=>{const b=[...document.querySelectorAll('[role=tab]')].find(x=>x.innerText.includes('برنامه و نتایج'));b?.click()})()`);await delay(150);const scheduleText=await evaluate('document.body.innerText');report.scheduleText=scheduleText.slice(0,16000);
+  const groupsSchedule=await evaluate(`(()=>({dayHeadings:[...document.querySelectorAll('.series4-round-heading')].map(x=>x.innerText.trim()).filter(x=>x.includes('مرحلهٔ گروهی')),dates:[...new Set([...document.querySelectorAll('time[datetime]')].map(x=>x.getAttribute('datetime')))].sort(),groupFixtureCount:[...document.querySelectorAll('.series4-section-list > section')].filter(section=>section.querySelector('.series4-round-heading')?.innerText.includes('مرحلهٔ گروهی')).reduce((n,section)=>n+section.querySelectorAll('.series4-fixture').length,0)}))()`);
+  report.groupsSchedule=groupsSchedule;report.checks.push({name:'group fixtures grouped by three actual dates',pass:['روز ۱ مرحلهٔ گروهی','روز ۲ مرحلهٔ گروهی','روز ۳ مرحلهٔ گروهی'].every(x=>groupsSchedule.dayHeadings.some(y=>y.includes(x)))&&JSON.stringify(groupsSchedule.dates)===JSON.stringify(['2026-12-12','2026-12-13','2026-12-14']),detail:groupsSchedule});
+  report.checks.push({name:'group stage fixture count',pass:groupsSchedule.groupFixtureCount===48,detail:groupsSchedule.groupFixtureCount});
+  report.checks.push({name:'knockout schedule stages separated',pass:['یک‌هشتم نهایی','یک‌چهارم نهایی','نیمه‌نهایی','رده‌بندی','فینال'].every(x=>scheduleText.includes(x))});
+  report.checks.push({name:'saved bracket slots and progression are shown',pass:/نفر اول گروه/.test(scheduleText)&&/برندهٔ بازی/.test(scheduleText)&&/بازندهٔ بازی/.test(scheduleText)});
+  report.checks.push({name:'schedule has all 16 knockout fixtures incl THIRD-1',pass:['R16-1','R16-8','R8-1','R8-4','R4-1','R4-2','R2-1','THIRD-1'].every(x=>scheduleText.includes(x))});
+  await evaluate(`(()=>{const b=[...document.querySelectorAll('[role=tab]')].find(x=>x.innerText.includes('مسیر تا قهرمانی'));b?.click()})()`);await delay(150);const bracketText=await evaluate('document.body.innerText');report.bracketText=bracketText.slice(0,16000);
+  const bracketCounts=await evaluate(`(()=>{const ids=[...document.querySelectorAll('.series4-knockout-list article')].map(x=>x.innerText);return {count:ids.length,legacy:['R16-1','R16-2','R16-3','R16-4','R16-5','R16-6','R16-7','R16-8','R8-1','R8-2','R8-3','R8-4','R4-1','R4-2','R2-1'].every(id=>ids.some(x=>x.includes(id))),third:ids.some(x=>x.includes('THIRD-1')),duplicate:ids.length!==new Set(ids.map(x=>x.match(/(?:R16|R8|R4|R2)-\d+|THIRD-1/)?.[0])).size}})()`);
+  report.bracketCounts=bracketCounts;report.checks.push({name:'public bracket preserves all 15 legacy match IDs and adds THIRD-1',pass:bracketCounts.count===16&&bracketCounts.legacy&&bracketCounts.third&&!bracketCounts.duplicate,detail:bracketCounts});report.checks.push({name:'public bracket displays all five stages',pass:['یک‌هشتم نهایی','یک‌چهارم نهایی','نیمه‌نهایی','رده‌بندی','فینال'].every(x=>bracketText.includes(x))});
+  report.checks.push({name:'public bracket shows saved qualifier labels and feeder match IDs',pass:/نفر اول گروه/.test(bracketText)&&/برندهٔ بازی/.test(bracketText)&&/بازندهٔ بازی/.test(bracketText)});
+ }
+ report.screenshots.push(await screenshot('series4-current-viewport'));
+ const back=await cdp('Page.navigate',{url:new URL('/#temporary-competition-entry',base).href}); await delay(600); report.competitionDirectory={url:await evaluate('location.href'),title:await evaluate('document.title')};
+} catch(error) { report.fatal=String(error?.stack||error); }
+finally {
+ report.failedRequests=report.failedRequests.slice(0,50); report.httpResponses=report.httpResponses.slice(0,50);
+ const json=JSON.stringify(report,null,2); await writeFile(`${outDir}/report.json`,json); console.log(json);
+ try { ws.close(); } catch {} child.kill('SIGTERM'); await delay(100); try { await rm(profile,{recursive:true,force:true}); } catch {}
+}
+if(report.fatal||report.checks.some(c=>!c.pass)) process.exitCode=1;

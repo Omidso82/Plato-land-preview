@@ -31,3 +31,18 @@ jobs:
       - run: deno check supabase/functions/plato-id-scanner-telegram-report/index.ts
       - run: deno check supabase/functions/plato-land-series3-telegram/index.ts
       - run: deno check supabase/functions/plato-land-series4-telegram/index.ts
+      - name: Use Node 24 for system Chrome guest e2e
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Guest iPhone viewport Series 4 acceptance (system Chrome; no browser downloads)
+        env:
+          SERIES4_PREVIEW_URL: https://work5-r138-series4-completio.plato-land-preview.pages.dev
+        run: node tests/series4-iphone-public-e2e.mjs
+      - name: Save mobile comparison evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: series4-iphone-390x844
+          path: artifacts/series4-iphone/
+          if-no-files-found: warn
