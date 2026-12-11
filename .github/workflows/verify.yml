@@ -31,6 +31,58 @@ jobs:
             echo 'Unapproved origin received CORS access.' >&2
             exit 1
           fi
+  work9-r02-local-playwright-e2e:
+    if: startsWith(github.head_ref, 'fix/work9-r02-public-registration')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund
+      - name: Install Playwright Chromium on this runner
+        run: npx playwright install --with-deps chromium
+      - name: Start isolated local Supabase services
+        run: |
+          mkdir -p /tmp/work9-r02-supabase
+          cd /tmp/work9-r02-supabase
+          npx supabase init --force
+          npx supabase start --exclude studio,mailpit,logflare,vector
+          npx supabase status -o env > /tmp/work9-r02-supabase.env
+          set -a
+          . /tmp/work9-r02-supabase.env
+          set +a
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/tests/work9-r02-ui-bootstrap.sql"
+          {
+            echo "R02_SUPABASE_URL=$API_URL"
+            echo "R02_ANON_KEY=$ANON_KEY"
+            echo "R02_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+            echo "R02_DB_URL=$DB_URL"
+          } >> "$GITHUB_ENV"
+      - name: Create disposable local test accounts and tournament fixtures
+        run: SUPABASE_URL="$R02_SUPABASE_URL" SUPABASE_SERVICE_ROLE_KEY="$R02_SERVICE_ROLE_KEY" R02_FIXTURE_PATH=/tmp/work9-r02-fixture-private.json node tests/work9-r02-prepare-ui-fixture.mjs
+      - name: Start the frontend on the same runner
+        run: |
+          VITE_SUPABASE_URL="$R02_SUPABASE_URL" VITE_SUPABASE_PUBLISHABLE_KEY="$R02_ANON_KEY" npm run dev -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/work9-r02-vite.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/work9-r02-vite.log
+          exit 1
+      - name: Exercise registration, duplicate protection and owner review at 390x844
+        run: R02_BASE_URL=http://127.0.0.1:4173 R02_FIXTURE_PATH=/tmp/work9-r02-fixture-private.json R02_ARTIFACT_DIR=artifacts/work9-r02-iphone-390x844 node tests/work9-r02-playwright.mjs
+      - name: Save Playwright screens and test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: work9-r02-iphone-registration-admin-390x844
+          path: artifacts/work9-r02-iphone-390x844/
+          if-no-files-found: warn
+      - name: Stop isolated local Supabase
+        if: always()
+        run: cd /tmp/work9-r02-supabase && npx supabase stop --no-backup
   verify:
     runs-on: ubuntu-latest
     steps:
