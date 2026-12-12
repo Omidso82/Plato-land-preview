@@ -1,0 +1,102 @@
+name: Isolated Auth with Mailpit
+on:
+  push:
+    branches:
+      - test/auth-mailpit-r05
+    paths:
+      - .github/workflows/auth-mailpit-r05.yml
+      - tests/auth-mailpit-e2e.mjs
+permissions:
+  contents: read
+jobs:
+  local-auth-mailpit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install application dependencies
+        run: npm install --no-audit --no-fund
+      - name: Install pinned Supabase CLI
+        run: npm install --global supabase@2.122.1
+      - name: Run isolated signup, resend, confirmation and login
+        shell: bash
+        run: |
+          set -euo pipefail
+          local_project="$RUNNER_TEMP/work10-auth-mailpit"
+          mkdir -p "$local_project"
+          cleanup() {
+            (cd "$local_project" && supabase stop --no-backup >/dev/null 2>&1) || true
+          }
+          trap cleanup EXIT
+
+          cd "$local_project"
+          supabase init --force
+          python3 - <<'PY'
+          import json
+          import re
+          import tomllib
+          from pathlib import Path
+
+          path = Path("supabase/config.toml")
+          text = path.read_text()
+          auth_start = re.search(r"(?m)^\[auth\]\s*$", text)
+          email_start = re.search(r"(?m)^\[auth\.email\]\s*$", text)
+          if not auth_start or not email_start:
+              raise SystemExit("Required local Auth config sections were not generated")
+          auth_end = re.search(r"(?m)^\[", text[auth_start.end():])
+          auth_limit = auth_start.end() + auth_end.start() if auth_end else len(text)
+          auth_block = text[auth_start.end():auth_limit]
+          redirects = re.search(r"(?m)^additional_redirect_urls\s*=\s*(\[[^\n]*\])\s*$", auth_block)
+          current_redirects = tomllib.loads("urls = " + redirects.group(1)).get("urls", []) if redirects else []
+          exact_target = "https://platoland.ir/account/"
+          if exact_target not in current_redirects:
+              current_redirects.append(exact_target)
+          replacement = "additional_redirect_urls = " + json.dumps(current_redirects)
+          if redirects:
+              start = auth_start.end() + redirects.start()
+              end = auth_start.end() + redirects.end()
+              text = text[:start] + replacement + text[end:]
+          else:
+              insertion = auth_start.end()
+              text = text[:insertion] + "\n" + replacement + text[insertion:]
+
+          email_start = re.search(r"(?m)^\[auth\.email\]\s*$", text)
+          next_section = re.search(r"(?m)^\[", text[email_start.end():])
+          email_limit = email_start.end() + next_section.start() if next_section else len(text)
+          email_block = text[email_start.end():email_limit]
+          confirmation = re.search(r"(?m)^enable_confirmations\s*=\s*(?:true|false)\s*$", email_block)
+          if not confirmation:
+              insertion = email_start.end()
+              text = text[:insertion] + "\nenable_confirmations = true" + text[insertion:]
+          else:
+              start = email_start.end() + confirmation.start()
+              end = email_start.end() + confirmation.end()
+              text = text[:start] + "enable_confirmations = true" + text[end:]
+
+          config = tomllib.loads(text)
+          if config["auth"]["email"]["enable_confirmations"] is not True:
+              raise SystemExit("Local email confirmation is not enabled")
+          if exact_target not in config["auth"]["additional_redirect_urls"]:
+              raise SystemExit("Exact IR redirect is not allowlisted in the disposable local config")
+          if not config.get("local_smtp", {}).get("enabled", False):
+              raise SystemExit("Local Mailpit server is not enabled")
+          path.write_text(text)
+          print("PASS: disposable local Auth config requires confirmation and allows the exact IR URL")
+          PY
+
+          if ! supabase start --exclude studio,logflare,vector > "$RUNNER_TEMP/work10-auth-mailpit-start.log" 2>&1; then
+            echo "Local Supabase did not start; service log omitted to avoid exposing local keys."
+            exit 1
+          fi
+          supabase status -o env > "$RUNNER_TEMP/work10-auth-mailpit.env"
+          set -a
+          . "$RUNNER_TEMP/work10-auth-mailpit.env"
+          set +a
+          test -n "${API_URL:-}"
+          test -n "${ANON_KEY:-}"
+          cd "$GITHUB_WORKSPACE"
+          SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" MAILPIT_API_URL="http://127.0.0.1:54324" node tests/auth-mailpit-e2e.mjs
