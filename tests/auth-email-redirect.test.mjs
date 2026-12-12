@@ -6,6 +6,7 @@ test('signup confirmation keeps the domain-specific destinations', () => {
   assert.equal(signupEmailRedirectTo('https://platoland.ir'), 'https://platoland.ir/account/');
   assert.equal(signupEmailRedirectTo('https://platoland.xyz'), 'https://platoland.xyz/account/');
   assert.equal(signupEmailRedirectTo('https://platoland.org'), 'https://platoland.org/');
+  assert.equal(signupEmailRedirectTo('https://hotfix-auth-profile-registra.plato-land-preview.pages.dev'), 'https://c80f140d.plato-land-preview.pages.dev/account/');
 });
 
 test('only IR resend overrides the Supabase Site URL', () => {
@@ -14,6 +15,9 @@ test('only IR resend overrides the Supabase Site URL', () => {
   });
   assert.deepEqual(resendSignupEmailOptions('https://platoland.xyz'), {});
   assert.deepEqual(resendSignupEmailOptions('https://platoland.org'), {});
+  assert.deepEqual(resendSignupEmailOptions('https://hotfix-auth-profile-registra.plato-land-preview.pages.dev'), {
+    options: { emailRedirectTo: 'https://c80f140d.plato-land-preview.pages.dev/account/' },
+  });
 });
 
 test('only an IR signup callback is treated as email confirmation', () => {
