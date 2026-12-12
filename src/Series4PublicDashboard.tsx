@@ -11,7 +11,7 @@ type Match={id:string;a:Slot;b:Slot};
 type Progression={id:string;fromA:string;fromB:string};
 type SavedBracket={mode?:string;resolvedSlots?:Record<string,string>;firstRound:Match[];laterRounds:Progression[][];thirdPlace?:Progression};
 type Score={match_id:string;score_a:number;score_b:number};
-type PublicData={active:boolean;groups:Group[];fixtures:Fixture[];bracket:SavedBracket|null;scores:Score[];schedule:{dates:Record<string,string>}|null};
+export type PublicData={active:boolean;groups:Group[];fixtures:Fixture[];bracket:SavedBracket|null;scores:Score[];schedule:{dates:Record<string,string>}|null};
 type Standing={plato_id:string;played:number;wins:number;losses:number;points:number;setsFor:number;setsAgainst:number;diff:number;rank?:number};
 
 const fa=(n:number)=>n.toLocaleString('fa-IR');
@@ -54,12 +54,13 @@ function calculateStandings(group:string,players:Player[],fixtures:Fixture[]):St
 function stageFromId(id:string){return id.split('-')[0];}
 function dateLabel(value?:string){return value?new Date(value+'T12:00:00').toLocaleDateString('fa-IR',{dateStyle:'long'}):'تاریخ تعیین نشده';}
 
-export default function Series4PublicDashboard(){
- const [data,setData]=useState<PublicData|null>(null),[loading,setLoading]=useState(true),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
+export default function Series4PublicDashboard({fixtureData}:{fixtureData?:PublicData}={}){
+ const [data,setData]=useState<PublicData|null>(fixtureData||null),[loading,setLoading]=useState(!fixtureData),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
  const [tab,setTab]=useState<'groups'|'schedule'|'bracket'>('groups');
  const [expandedDays,setExpandedDays]=useState<Record<string,boolean>>({});
  const tabRefs=useRef<Partial<Record<typeof tab,HTMLButtonElement>>>({});
  useEffect(()=>{
+  if(fixtureData){setData(fixtureData);setFailed(false);setLoading(false);return}
   let live=true;
   async function load(){
    try{
@@ -72,7 +73,7 @@ export default function Series4PublicDashboard(){
   }
   setLoading(!data);void load();window.addEventListener('focus',load);
   return()=>{live=false;window.removeEventListener('focus',load);};
- },[retry]);
+ },[fixtureData,retry]);
 
  const fixtures=useMemo(()=>[...(data?.fixtures||[])].sort((a,b)=>a.match_date.localeCompare(b.match_date)||a.group_name.localeCompare(b.group_name)||a.match_no-b.match_no),[data]);
  const standings=useMemo(()=>data?groupsOrder.map(group=>({group,players:calculateStandings(group,data.groups.find(g=>g.name===group)?.players||[],fixtures)})):[],[data,fixtures]);

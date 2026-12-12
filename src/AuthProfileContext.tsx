@@ -32,7 +32,7 @@ async function resolveAvatar(value:string,userId:string,accessToken:string){
  return error||!data?.signedUrl?'':data.signedUrl;
 }
 
-export function AuthProfileProvider({children}:{children:React.ReactNode}){
+export function AuthProfileProvider({children,isolatedGuestPreview=false}:{children:React.ReactNode;isolatedGuestPreview?:boolean}){
  const [profile,setProfileState]=useState<SharedProfile>(empty);
  const [sessionStatus,setSessionStatus]=useState<SessionStatus>('checking');
  const [sessionResolved,setSessionResolved]=useState(false);
@@ -56,6 +56,7 @@ export function AuthProfileProvider({children}:{children:React.ReactNode}){
  });
 
  useEffect(()=>{
+  if(isolatedGuestPreview){setSessionStatus('signed-out');setSessionResolved(true);return}
   if(!supabase){setSessionStatus('error');setSessionResolved(true);return}
   let live=true;
   let seq=0;
