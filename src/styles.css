@@ -542,8 +542,8 @@ img,video{max-width:100%}
 /* H36: keep Rewards tables and native date controls within mobile panels. */
 .rewards-table-scroll{width:100%;max-width:100%;min-width:0;overflow-x:auto;-webkit-overflow-scrolling:touch}
 
-/* Series 4 public page follows the Series 3 public dashboard while keeping every
-   table column inside the iPhone viewport. */
+/* Series 4 public page follows the Series 3 public dashboard while keeping the
+   standings readable through a touch-scroll region on narrow screens. */
 .series4-public{width:100%;max-width:100%;min-width:0;overflow-x:clip;box-sizing:border-box}
 .series4-title{text-align:center;padding:10px 0 16px;border-bottom:1px solid #705b31;min-width:0}
 .series4-title p:first-child{color:#e4c77e;font-size:12px;letter-spacing:1px;margin:0 0 4px}
@@ -556,9 +556,9 @@ img,video{max-width:100%}
 .series4-stats span{max-width:100%;border:1px solid #59472a;border-radius:20px;padding:5px 9px;color:#d7c79e;font-size:10px;line-height:1.6;text-align:center}
 .series4-section-list{display:grid;gap:10px;min-width:0}
 .series4-section-list h2{color:#e4c77e;font-size:15px;line-height:1.6;margin:0 0 8px;overflow-wrap:anywhere}
-.series4-table-wrap{width:100%;max-width:100%;min-width:0;overflow:hidden}
-.series4-standings{width:100%;table-layout:fixed;border-collapse:collapse}
-.series4-standings th,.series4-standings td{padding:7px 2px;border-bottom:1px solid #30291d;text-align:center;font-size:clamp(8px,2.4vw,10px);line-height:1.5;overflow-wrap:anywhere}
+.series4-table-wrap{width:100%;max-width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;-webkit-overflow-scrolling:touch}
+.series4-standings{width:100%;min-width:752px;table-layout:fixed;border-collapse:collapse}
+.series4-standings th,.series4-standings td{padding:7px 5px;border-bottom:1px solid #30291d;text-align:center;font-size:12px;line-height:1.5;white-space:nowrap;overflow-wrap:normal}
 .series4-standings th{color:#e6d3a7;border-bottom:1px solid #67532f;font-weight:800}
 .series4-standings td[dir="ltr"]{text-align:left;font-size:clamp(9px,2.6vw,11px);font-weight:700;unicode-bidi:plaintext}
 .series4-round-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;margin-bottom:9px}
