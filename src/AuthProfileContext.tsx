@@ -1,11 +1,12 @@
 import React, {createContext, useContext, useEffect, useMemo, useRef, useState} from 'react';
 import {supabase} from './supabase';
+import {profileFromAuthUser, profileFromDbRow, profileLoadErrorMessage} from './authProfileState.js';
 
 export type SharedProfile = {name:string; platoId:string; avatar:string; loggedIn:boolean};
 export type SessionStatus = 'checking'|'signed-in'|'signed-out'|'error';
 type SharedAuth = {
- profile:SharedProfile; setProfile:React.Dispatch<React.SetStateAction<SharedProfile>>;
- sessionStatus:SessionStatus; sessionResolved:boolean; userId:string|null; accountEmail:string;
+ profile:SharedProfile; setProfile:React.Dispatch<React.SetStateAction<SharedProfile>>; profileReady:boolean; setProfileReady:React.Dispatch<React.SetStateAction<boolean>>; profileUserId:string|null;
+ sessionStatus:SessionStatus; sessionResolved:boolean; userId:string|null; accountEmail:string; refreshProfile:()=>Promise<void>;
  authenticated:boolean; setAuthenticated:React.Dispatch<React.SetStateAction<boolean>>;
  role:'مالک کل'|'مدیر مسابقات'; setRole:React.Dispatch<React.SetStateAction<'مالک کل'|'مدیر مسابقات'>>;
  roleLoading:boolean; setRoleLoading:React.Dispatch<React.SetStateAction<boolean>>;
@@ -36,6 +37,8 @@ export function AuthProfileProvider({children}:{children:React.ReactNode}){
  const [profile,setProfileState]=useState<SharedProfile>(empty);
  const [sessionStatus,setSessionStatus]=useState<SessionStatus>('checking');
  const [sessionResolved,setSessionResolved]=useState(false);
+ const [profileReady,setProfileReady]=useState(false);
+ const [profileUserId,setProfileUserId]=useState<string|null>(null);
  const [userId,setUserId]=useState<string|null>(null);
  const [accountEmail,setAccountEmail]=useState('');
  const [authenticated,setAuthenticated]=useState(false);
@@ -43,7 +46,7 @@ export function AuthProfileProvider({children}:{children:React.ReactNode}){
  const [roleLoading,setRoleLoading]=useState(false);
  const [recovering,setRecovering]=useState(false);
  const [authNotice,setAuthNotice]=useState('');
- const generation=useRef(0);
+ const retryProfileRef=useRef<null|(()=>Promise<void>)>(null);
  const activeUser=useRef<string|null>(null);
  const latestToken=useRef('');
  const avatarSource=useRef('');
@@ -56,18 +59,20 @@ export function AuthProfileProvider({children}:{children:React.ReactNode}){
  });
 
  useEffect(()=>{
-  if(!supabase){setSessionStatus('error');setSessionResolved(true);return}
+  if(!supabase){setSessionStatus('error');setSessionResolved(true);setProfileReady(false);return}
   let live=true;
   let seq=0;
   const current=(version:number)=>live&&version===seq;
   const resolveSession=async(user:any,accessToken:string|undefined,version:number)=>{
    if(!current(version))return;
-   if(!user){activeUser.current=null;latestToken.current='';avatarSource.current='';setUserId(null);setAccountEmail('');setProfile(empty);setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(false);setSessionStatus('signed-out');setSessionResolved(true);return}
+   if(!user){activeUser.current=null;latestToken.current='';avatarSource.current='';setUserId(null);setAccountEmail('');setProfileUserId(null);setProfileReady(false);setProfile(empty);setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(false);setSessionStatus('signed-out');setSessionResolved(true);return}
    const changed=activeUser.current!==user.id;
    activeUser.current=user.id;
    if(accessToken)latestToken.current=accessToken;
    setUserId(user.id);setAccountEmail(user.email||'');setSessionStatus('signed-in');setAuthNotice('');
-   if(changed){avatarSource.current='';setProfile(empty);setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(true);setSessionResolved(false)}
+   // Keep Auth state separate from profile persistence. Metadata is only a display fallback.
+   setProfile(profileFromAuthUser(user));setProfileUserId(user.id);setProfileReady(false);
+   if(changed){avatarSource.current='';setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(true);setSessionResolved(false)}
    try{
     let {data:row,error}=await supabase.from('profiles').select('display_name,plato_id,avatar_url').eq('id',user.id).maybeSingle();
     if(!current(version))return;
@@ -76,9 +81,9 @@ export function AuthProfileProvider({children}:{children:React.ReactNode}){
      const saved=await supabase.from('profiles').upsert({id:user.id,display_name:user.user_metadata.display_name,plato_id:user.user_metadata.plato_id,avatar_url:null,updated_at:new Date().toISOString()},{onConflict:'id'}).select('display_name,plato_id,avatar_url').single();
      if(!current(version))return;if(saved.error)throw saved.error;row=saved.data;
     }
-    if(!row){setAuthNotice('ورود انجام شد، اما پروفایل پیدا نشد. لطفاً با مدیر سایت تماس بگیر.');setRoleLoading(false);setSessionResolved(true);return}
+    if(!row){setAuthNotice('حساب وارد شده است، اما پروفایل ذخیره‌شده‌ای برای آن پیدا نشد. اطلاعات نمایشی از متادیتای ثبت‌نام نشان داده می‌شود؛ تا زمان ذخیرهٔ پروفایل، ثبت‌نام مسابقه غیرفعال است.');setRoleLoading(false);setSessionResolved(true);return}
     avatarSource.current=typeof row.avatar_url==='string'?row.avatar_url:'';
-    setProfile({name:row.display_name||'',platoId:row.plato_id||'',avatar:'',loggedIn:true});
+    setProfile(profileFromDbRow(row));setProfileUserId(user.id);setProfileReady(true);
     setSessionResolved(true);
     if(avatarSource.current){
      const source=avatarSource.current;const token=accessToken||latestToken.current;
@@ -96,20 +101,29 @@ export function AuthProfileProvider({children}:{children:React.ReactNode}){
      else{setRole('مدیر مسابقات');setAuthenticated(false)}
      setRoleLoading(false);
     },()=>{if(current(version)){setRole('مدیر مسابقات');setAuthenticated(false);setRoleLoading(false);setAuthNotice('پروفایل بارگذاری شد، اما خواندن نقش مدیریت ناموفق بود.')}});
-   }catch(error:any){if(current(version)){setAuthNotice('خطا در دریافت اطلاعات حساب از سامانه. لطفاً دوباره تلاش کن.');setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(false);setSessionResolved(true)}}
+   }catch(error:any){if(current(version)){setAuthNotice(profileLoadErrorMessage(error));setProfileReady(false);setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(false);setSessionResolved(true)}}
+  };
+  retryProfileRef.current=async()=>{
+   if(!supabase)return;
+   const {data:{session},error}=await supabase.auth.getSession();
+   if(error){setAuthNotice(profileLoadErrorMessage(error));return}
+   if(!session?.user){setAuthNotice('نشست فعالی برای بازیابی پروفایل پیدا نشد. دوباره وارد شو.');return}
+   const version=++seq;
+   void resolveSession(session.user,session.access_token,version);
   };
   const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
    if(event==='PASSWORD_RECOVERY'&&session?.user)setRecovering(true);
    if(event==='SIGNED_OUT')setRecovering(false);
    if(event==='TOKEN_REFRESHED'&&session?.user?.id===activeUser.current){latestToken.current=session.access_token||latestToken.current;return}
    const version=++seq;
-   if(session?.user&&activeUser.current!==session.user.id){activeUser.current=session.user.id;setProfile(empty);setAccountEmail(session.user.email||'');setUserId(session.user.id);setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(true);setSessionResolved(false);setSessionStatus('signed-in')}
-   if(!session?.user&&event==='SIGNED_OUT'){activeUser.current=null;setProfile(empty);setAccountEmail('');setUserId(null);setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(false);setSessionResolved(false);setSessionStatus('checking')}
+   if(session?.user&&activeUser.current!==session.user.id){activeUser.current=session.user.id;setProfile(profileFromAuthUser(session.user));setProfileUserId(session.user.id);setProfileReady(false);setAccountEmail(session.user.email||'');setUserId(session.user.id);setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(true);setSessionResolved(false);setSessionStatus('signed-in')}
+   if(!session?.user&&event==='SIGNED_OUT'){activeUser.current=null;setProfile(empty);setProfileUserId(null);setProfileReady(false);setAccountEmail('');setUserId(null);setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(false);setSessionResolved(false);setSessionStatus('checking')}
    setTimeout(()=>{if(current(version))void resolveSession(session?.user,session?.access_token,version)},0);
   });
-  return()=>{live=false;subscription.unsubscribe();for(const url of ownedBlobUrls.current)URL.revokeObjectURL(url);ownedBlobUrls.current.clear()};
+  return()=>{live=false;retryProfileRef.current=null;subscription.unsubscribe();for(const url of ownedBlobUrls.current)URL.revokeObjectURL(url);ownedBlobUrls.current.clear()};
  },[]);
- const value=useMemo(()=>({profile,setProfile,sessionStatus,sessionResolved,userId,accountEmail,authenticated,setAuthenticated,role,setRole,roleLoading,setRoleLoading,recovering,setRecovering,authNotice,setAuthNotice}),[profile,sessionStatus,sessionResolved,userId,accountEmail,authenticated,role,roleLoading,recovering,authNotice]);
+ const refreshProfile=async()=>{await retryProfileRef.current?.()};
+ const value=useMemo(()=>({profile,setProfile,profileReady,setProfileReady,profileUserId,sessionStatus,sessionResolved,userId,accountEmail,refreshProfile,authenticated,setAuthenticated,role,setRole,roleLoading,setRoleLoading,recovering,setRecovering,authNotice,setAuthNotice}),[profile,profileReady,profileUserId,sessionStatus,sessionResolved,userId,accountEmail,authenticated,role,roleLoading,recovering,authNotice]);
  return <SharedAuthContext.Provider value={value}>{children}</SharedAuthContext.Provider>;
 }
 export function useAuthProfile(){const value=useContext(SharedAuthContext);if(!value)throw new Error('useAuthProfile must be used within AuthProfileProvider');return value;}
