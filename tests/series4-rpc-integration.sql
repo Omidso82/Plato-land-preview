@@ -69,10 +69,16 @@ SELECT true,
   'thirdPlace',jsonb_build_object('id','THIRD-1','fromA','R4-1','fromB','R4-2')
  ),coalesce((SELECT jsonb_object_agg(match_id,version) FROM public.plato_land_series4_group_match_results WHERE event_key='series4'),'{}'::jsonb);
 INSERT INTO public.plato_land_series4_knockout_schedule VALUES(true,'{}'::jsonb,0);
+UPDATE public.plato_land_series4_knockout_draw
+SET bracket=jsonb_set(bracket,'{firstRound}',bracket->'firstRound'||jsonb_build_array(
+ jsonb_build_object('id','MATRIX-SLOTS','a','A1','b','B2'),
+ jsonb_build_object('id','MATRIX-LEGACY','a','A1','b','B2')
+));
 
 BEGIN;
 \i supabase/migrations/20261211081944_series4_third_place_scoring.sql
 \i supabase/migrations/20261211105000_series4_knockout_revision_dependency_guard.sql
+\i supabase/migrations/20261212143413_series4_knockout_extended_score_range.sql
 
 DO $$
 BEGIN
@@ -141,6 +147,59 @@ BEGIN
  IF (SELECT score_a<=score_b FROM public.plato_land_series4_knockout_scores WHERE match_id='R2-1') THEN RAISE EXCEPTION 'Final champion direction mismatch'; END IF;
  IF (SELECT score_a>=score_b FROM public.plato_land_series4_knockout_scores WHERE match_id='THIRD-1') THEN RAISE EXCEPTION 'Third-place winner direction mismatch'; END IF;
 END $r140_verify$;
+
+-- Exercise all 30 legal directional score pairs through both RPC versions.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+DO $score_matrix$
+DECLARE winner integer; loser integer; expected_version integer:=0; a integer; b integer;
+BEGIN
+ FOR winner IN 5..7 LOOP
+  FOR loser IN 0..4 LOOP
+   expected_version:=public.series4_owner_score_knockout_slots('MATRIX-SLOTS',winner,loser,expected_version);
+   expected_version:=public.series4_owner_score_knockout_slots('MATRIX-SLOTS',loser,winner,expected_version);
+  END LOOP;
+ END LOOP;
+ expected_version:=0;
+ FOR winner IN 5..7 LOOP
+  FOR loser IN 0..4 LOOP
+   expected_version:=public.series4_owner_score_knockout('MATRIX-LEGACY',winner,loser,expected_version);
+   expected_version:=public.series4_owner_score_knockout('MATRIX-LEGACY',loser,winner,expected_version);
+  END LOOP;
+ END LOOP;
+ FOR a IN -1..8 LOOP
+  FOR b IN -1..8 LOOP
+   IF NOT ((a BETWEEN 5 AND 7 AND b BETWEEN 0 AND 4) OR (b BETWEEN 5 AND 7 AND a BETWEEN 0 AND 4)) THEN
+    BEGIN PERFORM public.series4_owner_score_knockout_slots('MATRIX-SLOTS',a,b,expected_version);
+      RAISE EXCEPTION 'slot RPC accepted invalid result %-%',a,b;
+    EXCEPTION WHEN SQLSTATE '22023' THEN NULL; END;
+    BEGIN PERFORM public.series4_owner_score_knockout('MATRIX-LEGACY',a,b,expected_version);
+      RAISE EXCEPTION 'legacy RPC accepted invalid result %-%',a,b;
+    EXCEPTION WHEN SQLSTATE '22023' THEN NULL; END;
+   END IF;
+  END LOOP;
+ END LOOP;
+END $score_matrix$;
+RESET ROLE;
+
+DO $constraint_matrix$
+DECLARE a integer; b integer; score_rejected boolean; history_rejected boolean;
+BEGIN
+ FOR a IN -1..8 LOOP
+  FOR b IN -1..8 LOOP
+   IF NOT ((a BETWEEN 5 AND 7 AND b BETWEEN 0 AND 4) OR (b BETWEEN 5 AND 7 AND a BETWEEN 0 AND 4)) THEN
+    score_rejected:=false; history_rejected:=false;
+    BEGIN INSERT INTO public.plato_land_series4_knockout_scores VALUES('INVALID-'||a||'-'||b,a,b,1);
+    EXCEPTION WHEN check_violation THEN score_rejected:=true; END;
+    BEGIN INSERT INTO public.plato_land_series4_knockout_score_history VALUES('INVALID-'||a||'-'||b,1,a,b,'10000000-0000-4000-8000-000000000001');
+    EXCEPTION WHEN check_violation THEN history_rejected:=true; END;
+    IF NOT score_rejected OR NOT history_rejected THEN RAISE EXCEPTION 'a score/history table accepted invalid result %-%',a,b; END IF;
+   END IF;
+  END LOOP;
+ END LOOP;
+END $constraint_matrix$;
+DELETE FROM public.plato_land_series4_knockout_score_history WHERE match_id IN ('MATRIX-SLOTS','MATRIX-LEGACY');
+DELETE FROM public.plato_land_series4_knockout_scores WHERE match_id IN ('MATRIX-SLOTS','MATRIX-LEGACY');
 ROLLBACK;
 
 DO $r140_rollback$

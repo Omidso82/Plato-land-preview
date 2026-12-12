@@ -7,6 +7,58 @@
 @media(max-width:680px){.topline{padding:0 16px;height:30px;font-size:9px}.topline-right{display:none}.header-inner{height:70px;padding:0 16px;justify-content:space-between;gap:10px}.brand-mark{width:41px;height:41px}.brand-mark svg{width:23px}.brand-copy strong{font-size:16px}.brand-copy small{font-size:9px}.desktop-nav{display:none}.header-actions{gap:8px}.header-actions>.gold-button{display:none}.admin-link{font-size:0}.mobile-menu-button{display:grid;place-items:center}.mobile-nav{display:flex;flex-direction:column;background:#171715;border-top:1px solid #302c23;padding:8px 16px 13px}.mobile-nav button{background:none;border:0;text-align:right;padding:12px 5px;color:#d7d1c2;border-bottom:1px solid #292720;font-size:12px}.page{padding:0 16px}.hero{grid-template-columns:1fr;padding:43px 0 25px;gap:0}.hero-copy{order:1}.hero h1{font-size:48px;line-height:1.27;margin:17px 0 13px}.hero-description{font-size:12px;line-height:2;margin-bottom:20px}.hero-art{order:0;min-height:265px;transform:none;margin-bottom:15px}.crest{width:175px;height:190px;border-radius:90px 90px 25px 25px}.crest:before{border-radius:85px 85px 18px 18px}.crest svg{width:75px;height:75px;margin-bottom:10px}.crest>span{font-size:14px}.crest small{font-size:6px}.orbit-one{width:290px;height:200px}.orbit-two{width:220px;height:290px}.art-caption{bottom:0;font-size:10px}.star-a{right:16%;top:15%}.star-b{left:12%;top:34%}.star-c{right:17%;bottom:18%}.hero-proof{gap:9px;margin-top:22px;font-size:9px}.hero-proof i{height:12px}.stats-strip{padding:14px 7px;margin:30px 0 52px}.stats-strip>div{padding:0 7px;gap:7px;flex-direction:column;text-align:center;border-left:1px solid #39342a}.stat-icon{width:35px;height:35px}.stat-icon svg{width:17px}.stats-strip strong{font-size:11px}.stats-strip small{font-size:8px;line-height:1.6}.section-block{margin-bottom:50px}.section-heading{align-items:flex-start;gap:10px}.section-heading h2{font-size:22px}.section-heading p{font-size:10px;line-height:1.8}.section-heading>.text-link{font-size:10px;white-space:nowrap;margin-top:20px}.tournament-card{grid-template-columns:1fr}.tournament-art{min-height:190px;border-left:0;border-bottom:1px solid #383125}.tournament-art-circle{width:100px;height:100px}.tournament-art-circle svg{width:48px}.tournament-content{padding:19px}.tournament-meta{gap:10px}.tournament-content h3{font-size:18px;margin-top:15px}.tournament-content>p{font-size:11px}.tournament-facts{gap:20px;margin:18px 0;padding:13px 0}.tournament-facts strong{font-size:12px}.tournament-actions{gap:15px}.tournament-actions .gold-button{flex:1}.bottom-cta{padding:18px;display:grid;grid-template-columns:48px 1fr;gap:12px;margin-bottom:48px}.cta-icon{width:46px;height:46px}.cta-icon svg{width:25px}.bottom-cta h2{font-size:16px;line-height:1.7}.bottom-cta p{font-size:10px}.bottom-cta>.gold-button{grid-column:1/-1;width:100%}.site-footer{padding:25px 16px 0}.footer-main{grid-template-columns:1fr;gap:14px}.footer-main>p{font-size:10px}.footer-links{gap:17px;flex-wrap:wrap}.footer-bottom{font-size:9px}.inner-page{padding-top:33px;padding-bottom:55px}.page-heading h1{font-size:28px}.page-heading p{font-size:11px}.panel{padding:17px}.form-grid{gap:10px}.form-panel label{font-size:11px}.upload-placeholder{align-items:flex-start;flex-wrap:wrap}.tag-muted{margin-right:0}.admin-toolbar{align-items:flex-start;flex-direction:column}.registration-row{align-items:flex-start;flex-wrap:wrap}.player-data{min-width:calc(100% - 60px)}.registration-actions{width:100%;justify-content:flex-start;padding-right:51px}.registration-actions .status{margin-left:auto}.admin-panel{padding:15px}.admin-gate{padding:28px 20px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important}}
 
+/* Work 10: mobile readability and approved public UX refinements. */
+.series4-table-wrap{overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;-webkit-overflow-scrolling:touch;scrollbar-color:#8f7440 #171819;}
+.series4-table-wrap:focus-visible{outline:2px solid #e6c677;outline-offset:3px;}
+.series4-standings{min-width:752px;table-layout:fixed;}
+.series4-standings th,.series4-standings td{padding:9px 7px;font-size:12px;white-space:nowrap;overflow-wrap:normal;}
+.series4-standings td[dir="ltr"]{text-align:right;white-space:normal;overflow-wrap:anywhere;}
+.series4-table-hint{margin:0 0 8px;color:#a99e89;font-size:10px;line-height:1.7;}
+.tournament-summary h3{margin:0 0 24px;font-size:22px;line-height:1.7;}
+.tournament-summary .tournament-actions{gap:10px;}
+.tournament-details-head h2{font-size:clamp(22px,3vw,26px);line-height:1.7;}
+.tournament-details-facts strong{font-size:14px;line-height:1.8;}
+.tournament-details-content h3{font-size:18px;line-height:1.7;}
+.tournament-details-content p{font-size:14px;line-height:2;}
+.player-dashboard-identity{margin:0 0 18px;}
+.player-dashboard-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 16px;}
+.player-dashboard-cards button{min-height:70px;display:flex;align-items:center;justify-content:flex-start;gap:9px;padding:12px;border:1px solid #51452b;border-radius:10px;background:#171715;color:#d4c397;text-align:right;font-size:12px;}
+.player-dashboard-cards button svg{flex:0 0 auto;color:#d9b65d;}
+.player-dashboard-cards button.active{border-color:#d0aa55;background:#2a2418;color:#f0d991;}
+.player-dashboard-card h2,.player-insights h2{margin:0 0 8px;font-size:18px;}
+.player-dashboard-card p,.player-insights p{line-height:1.9;}
+.player-schedule-tournament{margin-top:16px;padding:14px;border:1px solid #3c3323;border-radius:10px;background:#141516;}
+.player-schedule-tournament h3{margin:0 0 9px;color:#e6c677;font-size:14px;}
+.player-schedule-match{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #302e29;font-size:11px;}
+.player-schedule-match>div{display:grid;gap:5px;}
+.player-schedule-match span{color:#aaa69b;}
+.player-schedule-match>span:last-child{color:#e6d3a7;text-align:left;}
+.player-stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:16px 0;}
+.player-stats-grid article{display:grid;gap:6px;padding:13px;border:1px solid #3c3323;border-radius:9px;background:#141516;}
+.player-stats-grid span,.player-results-list span,.player-honor-row span{color:#aaa69b;font-size:10px;}
+.player-stats-grid strong{color:#e6c677;font-size:16px;}
+.player-results-list{display:grid;gap:7px;}
+.player-results-list article,.player-honor-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-top:1px solid #302e29;font-size:11px;}
+.player-honor-row{justify-content:flex-start;}
+.player-honor-row svg{color:#d9b65d;flex:0 0 auto;}
+.player-honor-row div{display:grid;gap:5px;}
+.guide-step{display:block;padding:0;}
+.guide-step summary{display:flex;align-items:center;gap:13px;padding:17px;cursor:pointer;list-style:none;color:#f0d991;}
+.guide-step summary::-webkit-details-marker{display:none;}
+.guide-step summary>span{display:grid;place-items:center;flex:0 0 34px;height:34px;border:1px solid var(--gold,#d6b35b);border-radius:50%;color:var(--gold,#d6b35b);font-weight:800;}
+.guide-step summary>strong{font-size:14px;}
+.guide-step[open] summary{border-bottom:1px solid #39342a;}
+.guide-step>p{margin:0;padding:14px 18px 18px;white-space:pre-line;line-height:2;}
+@media(max-width:680px){
+ .player-dashboard-cards{grid-template-columns:repeat(2,minmax(0,1fr));}
+ .player-dashboard-cards button{min-height:62px;padding:10px;font-size:11px;}
+ .player-stats-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+ .player-schedule-match{align-items:flex-start;flex-direction:column;}
+ .tournament-summary h3{font-size:18px;margin-bottom:16px;}
+ .tournament-summary .tournament-actions{display:grid;grid-template-columns:1fr;}
+ .series4-standings th,.series4-standings td{font-size:12px;}
+}
+
 /* Multi-tournament prototype additions */
 .form-panel select,.form-panel textarea{width:100%;background:#101113;border:1px solid #38362f;border-radius:7px;padding:11px 12px;color:#f5f0e5;outline:none;min-height:45px}
 .form-panel textarea{resize:vertical;line-height:1.9}
@@ -490,8 +542,8 @@ img,video{max-width:100%}
 /* H36: keep Rewards tables and native date controls within mobile panels. */
 .rewards-table-scroll{width:100%;max-width:100%;min-width:0;overflow-x:auto;-webkit-overflow-scrolling:touch}
 
-/* Series 4 public page follows the Series 3 public dashboard while keeping every
-   table column inside the iPhone viewport. */
+/* Series 4 public page follows the Series 3 public dashboard while keeping the
+   standings readable through a touch-scroll region on narrow screens. */
 .series4-public{width:100%;max-width:100%;min-width:0;overflow-x:clip;box-sizing:border-box}
 .series4-title{text-align:center;padding:10px 0 16px;border-bottom:1px solid #705b31;min-width:0}
 .series4-title p:first-child{color:#e4c77e;font-size:12px;letter-spacing:1px;margin:0 0 4px}
@@ -504,9 +556,9 @@ img,video{max-width:100%}
 .series4-stats span{max-width:100%;border:1px solid #59472a;border-radius:20px;padding:5px 9px;color:#d7c79e;font-size:10px;line-height:1.6;text-align:center}
 .series4-section-list{display:grid;gap:10px;min-width:0}
 .series4-section-list h2{color:#e4c77e;font-size:15px;line-height:1.6;margin:0 0 8px;overflow-wrap:anywhere}
-.series4-table-wrap{width:100%;max-width:100%;min-width:0;overflow:hidden}
-.series4-standings{width:100%;table-layout:fixed;border-collapse:collapse}
-.series4-standings th,.series4-standings td{padding:7px 2px;border-bottom:1px solid #30291d;text-align:center;font-size:clamp(8px,2.4vw,10px);line-height:1.5;overflow-wrap:anywhere}
+.series4-table-wrap{width:100%;max-width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;-webkit-overflow-scrolling:touch}
+.series4-standings{width:100%;min-width:752px;table-layout:fixed;border-collapse:collapse}
+.series4-standings th,.series4-standings td{padding:7px 5px;border-bottom:1px solid #30291d;text-align:center;font-size:12px;line-height:1.5;white-space:nowrap;overflow-wrap:normal}
 .series4-standings th{color:#e6d3a7;border-bottom:1px solid #67532f;font-weight:800}
 .series4-standings td[dir="ltr"]{text-align:left;font-size:clamp(9px,2.6vw,11px);font-weight:700;unicode-bidi:plaintext}
 .series4-round-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;margin-bottom:9px}
