@@ -27,7 +27,8 @@ const Work10AcceptancePreview=React.lazy(()=>import('./Work10AcceptancePreview')
 const hostname=window.location.hostname;
 const work10PreviewHost=hostname.endsWith('.plato-land-preview.pages.dev')&&hostname!=='plato-land-preview.pages.dev';
 const work10LocalHost=import.meta.env.DEV&&['localhost','127.0.0.1'].includes(hostname);
-const work10IsolatedAcceptance=window.location.pathname.replace(/\/+$/,'')==='/series4'&&new URLSearchParams(window.location.search).get('work10-acceptance')==='R03'&&(work10PreviewHost||work10LocalHost);
+const work10CiHost=import.meta.env.VITE_WORK10_ACCEPTANCE_CI==='true'&&hostname==='work10-acceptance.localhost';
+const work10IsolatedAcceptance=window.location.pathname.replace(/\/+$/,'')==='/series4'&&new URLSearchParams(window.location.search).get('work10-acceptance')==='R03'&&(work10PreviewHost||work10LocalHost||work10CiHost);
 const path=window.location.pathname.replace(/\/+$/,'')||'/';
 const retiredPaths=new Set([
   '/series2-results-manager',
