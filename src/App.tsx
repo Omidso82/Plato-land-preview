@@ -28,6 +28,7 @@ import {useAuthProfile} from './AuthProfileContext';
 import {navigateInternal} from './clientNavigation';
 import {trackDataRead} from './publicReadCache';
 import { isIrSignupConfirmationCallback, resendSignupEmailOptions, signupEmailRedirectTo } from './authEmailRedirect';
+const irSignupConfirmationCallback=typeof window!=='undefined'&&isIrSignupConfirmationCallback(window.location);
 import * as Lucide from 'lucide-react';
 const Series2SlidesManager=React.lazy(()=>import('./Series2SlidesManager'));
 const FallbackIcon = (props: any) => <span aria-hidden="true" style={{display:'inline-block',width:props.size||18,height:props.size||18,verticalAlign:'middle'}} />;
@@ -100,7 +101,7 @@ function App({publicAccountEntry=false,initialPage,initialAdminSection}:{publicA
  useEffect(()=>{setAvatar(profile.avatar);if(profile.loggedIn){setAccountName(profile.name);setAccountId(profile.platoId)}},[profile.name,profile.platoId,profile.avatar,profile.loggedIn]);
  useEffect(()=>{if(sessionEmail)setAccountEmail(sessionEmail)},[sessionEmail]);
  useEffect(()=>{
-  if(!publicAccountEntry||!isIrSignupConfirmationCallback(window.location)||!sessionResolved||!profile.loggedIn||!supabase)return;
+  if(!publicAccountEntry||!irSignupConfirmationCallback||!sessionResolved||!profile.loggedIn||!supabase)return;
   let active=true;
   const completeEmailConfirmation=async()=>{
    setAccountEmail(sessionEmail);
