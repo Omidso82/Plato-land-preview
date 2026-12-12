@@ -5,6 +5,32 @@ on:
   push:
     branches: [main, rewards/h19-integration]
 jobs:
+  general-knockout-postgres-e2e:
+    if: contains(github.head_ref, 'general-knockout') || contains(github.ref_name, 'general-knockout')
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: knockout-test-only
+          POSTGRES_DB: plato_knockout_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d plato_knockout_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bootstrap isolated synthetic database
+        env:
+          PGPASSWORD: knockout-test-only
+        run: psql -h 127.0.0.1 -U postgres -d plato_knockout_test -v ON_ERROR_STOP=1 -f tests/general-knockout-db-bootstrap.sql
+      - name: Test 23-player draw, lock, progression, corrections, public output and access control
+        env:
+          PGPASSWORD: knockout-test-only
+        run: psql -h 127.0.0.1 -U postgres -d plato_knockout_test -v ON_ERROR_STOP=1 -f tests/general-knockout-db-integration.sql
   work9-r02-staging-edge-cors:
     runs-on: ubuntu-latest
     steps:
@@ -116,6 +142,7 @@ jobs:
       - uses: denoland/setup-deno@v2
       - run: deno test tests/exact-score.test.ts
       - run: deno test tests/series4-telegram-knockout-report.test.ts
+      - run: deno test tests/tournament-knockout.test.ts
       - run: deno test supabase/functions/_shared/series2-qualification.test.ts
       - run: deno test supabase/functions/_shared/series3-third-place-qualification.test.ts
       - run: deno test supabase/functions/_shared/series3-knockout-bracket.test.ts

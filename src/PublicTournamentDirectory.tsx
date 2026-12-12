@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import './publicTournamentDirectory.css';
+import { supabase } from './supabase';
+import PublicTournamentKnockout from './PublicTournamentKnockout';
 
 type TournamentState = 'upcoming' | 'published' | 'registration' | 'active' | 'archive';
 
@@ -17,6 +19,7 @@ export type PublicTournamentEntry = {
   registrationStartsAt?: string;
   startsAt?: string;
   capacity?: number | null;
+  knockoutId?: string;
 };
 
 const statusLabels: Record<TournamentState, { status: string; action: string }> = {
@@ -27,7 +30,7 @@ const statusLabels: Record<TournamentState, { status: string; action: string }> 
   archive: { status: 'پایان‌یافته', action: 'مشاهدهٔ آرشیو' },
 };
 
-function TournamentCards({ entries }: { entries: readonly PublicTournamentEntry[] }) {
+function TournamentCards({ entries, knockoutIds }: { entries: readonly PublicTournamentEntry[]; knockoutIds: ReadonlySet<string> }) {
   return <ul className="tournament-directory__cards">
     {entries.map(entry => {
       const { status, action } = statusLabels[entry.state];
@@ -43,6 +46,7 @@ function TournamentCards({ entries }: { entries: readonly PublicTournamentEntry[
           </div>
           <a className="tournament-directory__action" href={entry.href} aria-label={action + '، ' + entry.title}>{action}</a>
         </div>
+        {entry.knockoutId && knockoutIds.has(entry.knockoutId) && <PublicTournamentKnockout tournamentId={entry.knockoutId} title={entry.title}/>}
       </li>;
     })}
   </ul>;
@@ -66,6 +70,7 @@ export function TournamentDirectoryEntry({ entries, activePending, activeContent
   activeContent?: React.ReactNode;
 }) {
   const [view, setView] = useState(viewFromHash);
+  const [knockoutIds, setKnockoutIds] = useState<Set<string>>(new Set());
   const tabList = useRef<HTMLDivElement>(null);
   const active = entries.filter(entry => entry.state === 'published' || entry.state === 'registration' || entry.state === 'active');
   const upcoming = entries.filter(entry => entry.state === 'upcoming');
@@ -75,6 +80,21 @@ export function TournamentDirectoryEntry({ entries, activePending, activeContent
     const sync = () => setView(viewFromHash());
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+    async function refreshKnockouts() {
+      try {
+        const { data, error } = await supabase!.rpc('tournament_knockout_public_index');
+        if (!active || error || !Array.isArray(data)) return;
+        setKnockoutIds(new Set(data.filter((id): id is string => typeof id === 'string')));
+      } catch { if (active) setKnockoutIds(new Set()); }
+    }
+    void refreshKnockouts();
+    window.addEventListener('focus', refreshKnockouts);
+    return () => { active = false; window.removeEventListener('focus', refreshKnockouts); };
   }, []);
 
   function selectTab(next: DirectoryView) {
@@ -128,7 +148,7 @@ export function TournamentDirectoryEntry({ entries, activePending, activeContent
       hidden={view !== key}
       tabIndex={0}
     >
-      {lists[key].length > 0 ? <TournamentCards entries={lists[key]} /> : key === 'active' && activePending
+      {lists[key].length > 0 ? <TournamentCards entries={lists[key]} knockoutIds={knockoutIds} /> : key === 'active' && activePending
         ? <p role="status" style={{minHeight:24,margin:'12px 0',textAlign:'center',color:'#c8b58c',fontSize:13}}>در حال بررسی وضعیت مسابقات فعال…</p>
         : <p>{empty[key]}</p>}
       {key === 'active' && view === 'active' && activeContent}
