@@ -1,12 +1,19 @@
+const R14_STAGING_CALLBACK = 'https://c80f140d.plato-land-preview.pages.dev/account/';
+const R14_STAGING_BRANCH_ORIGIN = 'https://hotfix-auth-profile-registra.plato-land-preview.pages.dev';
+
 export function signupEmailRedirectTo(origin) {
   if (origin === 'https://platoland.ir') return 'https://platoland.ir/account/';
   if (origin === 'https://platoland.xyz') return 'https://platoland.xyz/account/';
+  if (origin === R14_STAGING_BRANCH_ORIGIN) return R14_STAGING_CALLBACK;
   return 'https://platoland.org/';
 }
 
 export function resendSignupEmailOptions(origin) {
   if (origin === 'https://platoland.ir') {
     return { options: { emailRedirectTo: 'https://platoland.ir/account/' } };
+  }
+  if (origin === R14_STAGING_BRANCH_ORIGIN) {
+    return { options: { emailRedirectTo: R14_STAGING_CALLBACK } };
   }
   return {};
 }
