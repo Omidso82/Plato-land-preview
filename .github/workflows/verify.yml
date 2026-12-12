@@ -143,6 +143,7 @@ jobs:
       - run: deno test tests/exact-score.test.ts
       - run: deno test tests/series4-telegram-knockout-report.test.ts
       - run: deno test tests/tournament-knockout.test.ts
+      - run: deno test tests/series4-group-scoring.test.ts
       - run: deno test supabase/functions/_shared/series2-qualification.test.ts
       - run: deno test supabase/functions/_shared/series3-third-place-qualification.test.ts
       - run: deno test supabase/functions/_shared/series3-knockout-bracket.test.ts
@@ -222,6 +223,12 @@ jobs:
         run: |
           createdb --host 127.0.0.1 --username postgres plato_series4_projection
           psql --host 127.0.0.1 --username postgres --dbname plato_series4_projection --set ON_ERROR_STOP=1 --file tests/series4-current-id-prediction-integration.sql
+      - name: Test Series 4 group score rule migration and 30 legal outcomes in isolation
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb --host 127.0.0.1 --username postgres plato_series4_group_scores
+          psql --host 127.0.0.1 --username postgres --dbname plato_series4_group_scores --set ON_ERROR_STOP=1 --file tests/series4-group-score-rule.sql
       - name: Run R01 lifecycle, RLS, RPC and rollback tests in isolated PostgreSQL 17
         env:
           PGPASSWORD: postgres
