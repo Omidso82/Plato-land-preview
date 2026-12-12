@@ -69,16 +69,13 @@ SELECT true,
   'thirdPlace',jsonb_build_object('id','THIRD-1','fromA','R4-1','fromB','R4-2')
  ),coalesce((SELECT jsonb_object_agg(match_id,version) FROM public.plato_land_series4_group_match_results WHERE event_key='series4'),'{}'::jsonb);
 INSERT INTO public.plato_land_series4_knockout_schedule VALUES(true,'{}'::jsonb,0);
-UPDATE public.plato_land_series4_knockout_draw
-SET bracket=jsonb_set(bracket,'{firstRound}',bracket->'firstRound'||jsonb_build_array(
- jsonb_build_object('id','MATRIX-SLOTS','a','A1','b','B2'),
- jsonb_build_object('id','MATRIX-LEGACY','a','A1','b','B2')
-));
 
-BEGIN;
 \i supabase/migrations/20261211081944_series4_third_place_scoring.sql
 \i supabase/migrations/20261211105000_series4_knockout_revision_dependency_guard.sql
 \i supabase/migrations/20261212143413_series4_knockout_extended_score_range.sql
+
+-- Migration files own their transactions; isolate fixture calls in a fresh transaction.
+BEGIN;
 
 DO $$
 BEGIN
@@ -149,6 +146,11 @@ BEGIN
 END $r140_verify$;
 
 -- Exercise all 30 legal directional score pairs through both RPC versions.
+UPDATE public.plato_land_series4_knockout_draw
+SET bracket=jsonb_set(bracket,'{firstRound}',bracket->'firstRound'||jsonb_build_array(
+ jsonb_build_object('id','MATRIX-SLOTS','a','A1','b','B2'),
+ jsonb_build_object('id','MATRIX-LEGACY','a','A1','b','B2')
+));
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
 DO $score_matrix$
@@ -204,8 +206,11 @@ ROLLBACK;
 
 DO $r140_rollback$
 BEGIN
- IF position('baseline score RPC' in pg_get_functiondef('public.series4_owner_score_knockout_slots(text,integer,integer,integer)'::regprocedure))=0 THEN RAISE EXCEPTION 'score RPC rollback did not restore baseline'; END IF;
- IF position('baseline schedule RPC' in pg_get_functiondef('public.series4_owner_save_knockout_schedule(jsonb,integer)'::regprocedure))=0 THEN RAISE EXCEPTION 'schedule RPC rollback did not restore baseline'; END IF;
+ IF position('winner score of 5-7' in pg_get_functiondef('public.series4_owner_score_knockout_slots(text,integer,integer,integer)'::regprocedure))=0 THEN RAISE EXCEPTION 'slot score rule was not applied'; END IF;
+ IF position('winner score of 5-7' in pg_get_functiondef('public.series4_owner_score_knockout(text,integer,integer,integer)'::regprocedure))=0 THEN RAISE EXCEPTION 'legacy score rule was not applied'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='series4_knockout_scores_valid_result') THEN RAISE EXCEPTION 'score table constraint missing'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='series4_knockout_score_history_valid_result') THEN RAISE EXCEPTION 'score history constraint missing'; END IF;
  IF (SELECT count(*) FROM public.plato_land_series4_knockout_scores)<>0 OR (SELECT count(*) FROM public.plato_land_series4_knockout_score_history)<>0 THEN RAISE EXCEPTION 'rollback left synthetic tournament scores'; END IF;
+ IF (SELECT dates FROM public.plato_land_series4_knockout_schedule WHERE singleton)<>'{}'::jsonb THEN RAISE EXCEPTION 'rollback left a synthetic knockout schedule'; END IF;
 END $r140_rollback$;
-SELECT 'R140 ephemeral PostgreSQL RPC, progression, authorization, edit, schedule, and rollback checks passed' AS result;
+SELECT 'R02 ephemeral PostgreSQL RPC, all 30 legal scores per RPC, invalid inputs, constraints, progression, authorization, schedule, and fixture rollback checks passed' AS result;
