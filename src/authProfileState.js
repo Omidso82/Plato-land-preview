@@ -12,7 +12,7 @@ export function profileFromDbRow(row) {
   return {
     name: typeof row?.display_name === 'string' ? row.display_name : '',
     platoId: typeof row?.plato_id === 'string' ? row.plato_id : '',
-    avatar: typeof row?.avatar_url === 'string' ? row.avatar_url : '',
+    avatar: '',
     loggedIn: true,
   };
 }

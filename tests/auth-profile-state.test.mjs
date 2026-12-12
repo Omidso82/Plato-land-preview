@@ -24,7 +24,8 @@ test('Auth metadata is only a display fallback and a database row remains author
   const fallback = profileFromAuthUser(authUser);
   assert.deepEqual(fallback, { name: 'Test Player', platoId: 'TEST_42', avatar: '', loggedIn: true });
   assert.equal(profileFromDbRow({ display_name: 'Saved Name', plato_id: 'SAVED_7', avatar_url: null }).name, 'Saved Name');
-  assert.equal(profileFromDbRow({ display_name: 'Saved Name', plato_id: 'SAVED_7', avatar_url: null }).platoId, 'SAVED_7');
+  assert.equal(profileFromDbRow({ display_name: 'Saved Name', plato_id: 'SAVED_7', avatar_url: 'private/path' }).platoId, 'SAVED_7');
+  assert.equal(profileFromDbRow({ display_name: 'Saved Name', plato_id: 'SAVED_7', avatar_url: 'private/path' }).avatar, '');
 });
 
 test('a duplicate Plato ID is reported without treating an unpersisted fallback as ready', () => {
