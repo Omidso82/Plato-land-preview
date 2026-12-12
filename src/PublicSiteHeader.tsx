@@ -19,9 +19,10 @@ const links: readonly { key: PublicPage; label: string; href: string }[] = [
 ];
 
 export default function PublicSiteHeader({ current, showSlogan = false, profileAvatar, onManage }: { current: PublicPage; showSlogan?: boolean; profileAvatar?: string; onManage?:()=>void }) {
-  const {profile,sessionResolved,userId,setProfile}=useAuthProfile();
+  const {profile,sessionResolved,userId,setProfile,authenticated,role,roleLoading}=useAuthProfile();
   const ready=sessionResolved;
   const account=userId?{id:userId,avatar:profile.loggedIn?profile.avatar:''}:null;
+  const canManage=authenticated&&!roleLoading&&(role==='مالک کل'||role==='مدیر مسابقات');
   const [open, setOpen] = useState(false);
   const header = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -64,11 +65,22 @@ export default function PublicSiteHeader({ current, showSlogan = false, profileA
     <nav id="public-site-navigation" aria-label="منوی اصلی" hidden={!open}>
       {links.map(({ key, label, href }) => <a key={key} href={href}
         aria-current={key === current ? 'page' : undefined} onClick={() => setOpen(false)}>{label}</a>)}
-    {onManage&&<a href="/account/?page=admin" onClick={e=>{e.preventDefault();setOpen(false);onManage()}}>پنل مدیریت</a>}
+    {canManage&&<a href="/account/?page=admin" onClick={e=>{e.preventDefault();setOpen(false);onManage?onManage():navigateInternal('/account/?page=admin')}}>پنل مدیریت</a>}
     </nav>
   </header>
   {(['news','guide','about'].includes(current)||(current==='account'&&!showSlogan))&&<div dir="rtl" className="public-back-row"><a href="/" className="public-back-link"><ArrowRight size={15} aria-hidden="true"/>بازگشت به صفحه اصلی</a></div>}
   </>;
 }
 
-export function PublicSiteFooter(){return <footer className="public-common-footer" dir="rtl"><GroupInviteLink style={{color:"#d6b46d",display:"block",marginBottom:8}}>عضویت در گروه رسمی پلاتولند</GroupInviteLink>© 2026 PLATO LAND · تمامی حقوق محفوظ است.</footer>}
+export function PublicSiteFooter(){return <footer className="public-common-footer" dir="rtl">
+  <div className="public-common-footer__main">
+    <a className="public-common-footer__brand" href="/" aria-label="صفحهٔ اصلی پلاتولند"><Crown size={22} aria-hidden="true"/><strong dir="ltr">PLATO <em>LAND</em></strong></a>
+    <p>جایی برای بازی، رقابت و ساختن داستان‌های قهرمانی.</p>
+    <nav className="public-common-footer__links" aria-label="پیوندهای پایین صفحه">
+      <a href="/">صفحهٔ اصلی</a><a href="/#temporary-competition-entry">مسابقات</a>
+      <a href="/?page=news">اخبار و اطلاعیه‌ها</a><a href="/?page=guide">راهنما</a><a href="/?page=about">دربارهٔ ما</a>
+      <a href="/account/">ورود / ثبت‌نام</a><GroupInviteLink>عضویت در گروه رسمی پلاتولند</GroupInviteLink>
+    </nav>
+  </div>
+  <div className="public-common-footer__bottom"><span>© 2026 PLATO LAND · تمامی حقوق محفوظ است.</span><span>بازی، رقابت، قهرمانی</span></div>
+</footer>}

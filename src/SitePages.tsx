@@ -24,14 +24,18 @@ const defaults: Record<PageSlug, { title: string; content: PageContent }> = {
   guide: {
     title: 'راهنمای استفاده از PLATO LAND',
     content: {
-      intro: 'برای شرکت در مسابقات، مراحل زیر را دنبال کن.',
+      intro: 'موضوع موردنیاز را باز کن. وضعیت و امکانات هر مسابقه بر اساس اطلاعات منتشرشدهٔ همان رقابت نمایش داده می‌شود.',
       sections: [
-        { heading: 'ساخت حساب و ورود', body: 'از بخش ورود یا ثبت‌نام، حساب کاربری بساز و با ایمیل و رمز عبور وارد شو.' },
-        { heading: 'پیدا کردن مسابقه', body: 'به صفحهٔ مسابقات برو و مسابقهٔ موردنظر، بازی، ظرفیت و وضعیت ثبت‌نام را بررسی کن.' },
-        { heading: 'خواندن قوانین', body: 'پیش از ارسال درخواست، قوانین کامل همان مسابقه و شرایط شرکت را با دقت بخوان.' },
-        { heading: 'ارسال درخواست ثبت‌نام', body: 'نام نمایشی و Plato ID را وارد کن، پذیرش قوانین را تأیید کن و اگر برگزارکننده درخواست کرده باشد تصویر کامل پروفایل Plato را بارگذاری کن.' },
-        { heading: 'پیگیری وضعیت درخواست', body: 'پس از ورود، از بخش حساب بازیکن وضعیت ثبت‌نام‌ها و سوابق مسابقاتت را پیگیری کن.' },
-        { heading: 'مشاهدهٔ نتایج', body: 'نتایج و سوابق مسابقات پس از ثبت و انتشار رسمی در صفحهٔ مربوط به مسابقه نمایش داده می‌شوند.' }
+        { heading: 'ساخت حساب و ورود', body: '۱) از «ورود / ثبت‌نام» گزینهٔ ساخت حساب را انتخاب کن.\n۲) ایمیل، رمز عبور، نام نمایشی و Plato ID را وارد کن.\n۳) ایمیل را در صورت درخواست تأیید کن و سپس وارد شو. اگر رمز را فراموش کردی، از پیوند بازیابی در صفحهٔ ورود استفاده کن.' },
+        { heading: 'پروفایل و شناسهٔ Plato', body: '۱) پس از ورود، از «حساب من» پروفایل را باز کن.\n۲) Plato ID فعلی را بررسی کن؛ نام نمایشی و شناسهٔ حساب برای پیگیری مسابقات به کار می‌روند.\n۳) اگر بارگذاری عکس در دسترس است، فایل مجاز را از تنظیمات پروفایل انتخاب کن. عکس و مدارک ثبت‌نام خصوصی می‌مانند، مگر خود سایت برای یک کاربرد مشخص نسخهٔ عمومی را نمایش دهد.' },
+        { heading: 'ثبت‌نام و شرکت در مسابقه', body: '۱) در صفحهٔ مسابقات، بازی و وضعیت مسابقه را انتخاب کن.\n۲) پیش از شروع ثبت‌نام، جزئیات و زمان‌بندی را بخوان؛ دکمهٔ ثبت‌نام فقط هنگام بازبودن واقعی آن فعال می‌شود.\n۳) فرم را با Plato ID درست تکمیل کن، قوانین همان مسابقه را بپذیر و فقط مدارکی را بفرست که برگزارکننده الزام کرده است.\n۴) وضعیت درخواست را از حساب بازیکن پیگیری کن؛ تأیید نهایی را مدیر مسابقه انجام می‌دهد.' },
+        { heading: 'برنامهٔ بازی‌ها و مرحلهٔ حذفی', body: 'برنامهٔ گروهی، زمان بازی‌ها و مسیر حذفی پس از انتشار رسمی در صفحهٔ همان مسابقه دیده می‌شوند. جایگاه‌های صعود یا حریف بعدی تا زمانی که نتایج و صعودکنندگان تأیید نشده‌اند، قطعی نیستند. تاریخ اعلام‌نشده را از مدیر مسابقه پیگیری کن.' },
+        { heading: 'نتایج، جدول و افتخارات', body: 'نتایج ثبت‌شده، جدول گروه و رتبه‌بندی را در صفحهٔ عمومی مسابقه ببین. ترتیب رتبه‌بندی و امتیازها تابع قانون اعلام‌شدهٔ همان سری است. نتایج نهایی پس از تأیید و انتشار در سوابق بازیکن نمایش داده می‌شوند.' },
+        { heading: 'پیش‌بینی مسابقات', body: 'اگر بخش پیش‌بینی برای یک مسابقه منتشر و باز باشد، از پیوند همان کمپین وارد شو و مهلت و قوانین را پیش از ثبت پاسخ بخوان. پاسخ‌ها فقط در بازهٔ مجاز پذیرفته می‌شوند؛ کمپین بسته یا منتشرنشده در دسترس شرکت‌کنندگان نیست.' },
+        { heading: 'باشگاه بازیکنان و جوایز', body: 'اگر باشگاه بازیکنان برای حساب و دورهٔ موردنظر فعال باشد، وضعیت عضویت، امتیاز و درخواست جایزه را در بخش باشگاه ببین. موجودی، قوانین، بودجه و وضعیت درخواست از اطلاعات واقعی سامانه می‌آیند؛ جایزه فقط پس از تأیید و در محدودهٔ قواعد اعلام‌شده قابل دریافت است.' },
+        { heading: 'اخبار و اعلان‌ها', body: 'اخبار و اطلاعیه‌های منتشرشده را از منوی سایت دنبال کن. اعلان‌های حساب به نشست واردشده وابسته‌اند. اگر خبر یا اعلان تازه نمی‌شود، صفحه را دوباره بارگذاری کن و وضعیت اتصال حسابت را بررسی کن.' },
+        { heading: 'پرسش‌های متداول', body: 'اگر ثبت‌نام نمایش داده نمی‌شود، زمان شروع و پایان و وضعیت مسابقه را در جزئیات بررسی کن. اگر وضعیت درخواست نامشخص است، از حساب بازیکن دوباره بررسی کن. برای مغایرت در اطلاعات یا نتیجه، نام مسابقه و موضوع را به مدیر همان رقابت بفرست.' },
+        { heading: 'آموزش تصویری و ویدیویی', body: 'راهنمای تصویری یا ویدیویی فقط وقتی در بخش مربوطه منتشر شده باشد قابل مشاهده است. مراحل آموزش را به ترتیب دنبال کن و اطلاعات ورود یا مدارک خصوصی خود را در پیام یا تصویر عمومی قرار نده.' }
       ]
     }
   }
@@ -76,7 +80,11 @@ export default function SitePages({ slug, owner = false }: { slug: PageSlug; own
         const workingContent = owner ? data.content as Partial<PageContent> : data.published_content as Partial<PageContent>;
         setTitle((owner ? data.title : data.published_title) || fallback.title);
         setIntro(typeof workingContent?.intro === 'string' ? workingContent.intro : fallback.content.intro);
-        setSections(Array.isArray(workingContent?.sections) ? workingContent.sections.filter((item: any) => item && typeof item.heading === 'string' && typeof item.body === 'string') : fallback.content.sections);
+        const savedSections=Array.isArray(workingContent?.sections) ? workingContent.sections.filter((item: any) => item && typeof item.heading === 'string' && typeof item.body === 'string') as PageSection[] : [];
+        if(slug==='guide'&&!owner){
+          const savedByHeading=new Map(savedSections.map(item=>[item.heading.trim().toLocaleLowerCase(),item]));
+          setSections(fallback.content.sections.map(item=>savedByHeading.get(item.heading.trim().toLocaleLowerCase())||item));
+        }else setSections(savedSections.length?savedSections:fallback.content.sections);
         setStatus(owner && data.status === 'draft' ? 'draft' : 'published');
         setUpdatedAt(owner ? (data.updated_at || data.published_at || '') : (data.published_at || ''));
       } else {
@@ -178,6 +186,6 @@ export default function SitePages({ slug, owner = false }: { slug: PageSlug; own
       <button type="button" className="outline-button full-button" onClick={cancelEdit} disabled={busy}>لغو تغییرات</button><button type="button" className="reject-button full-button" onClick={() => void deleteSavedPage()} disabled={busy}><Trash2 size={15}/> حذف محتوای ذخیره‌شده و بازگشت به پیش‌فرض</button>
     </form></section>}
 {owner && versions.length > 0 && <section className="panel site-page-versions"><div className="section-heading"><div><span className="section-kicker">تاریخچه نسخه‌ها</span><h2>نسخه‌های قبلی صفحه</h2></div></div><div className="site-page-version-list">{versions.map(version=><article className="site-page-version" key={version.id}><div><strong>نسخه {version.version_number.toLocaleString('fa-IR')}</strong><small>{formatIranDateTime(version.created_at)} · {version.status === 'draft' ? 'پیش‌نویس' : 'منتشرشده'}</small></div><button type="button" className="outline-button" onClick={()=>void restoreVersion(version)} disabled={busy}>بازیابی این نسخه</button></article>)}</div></section>}
-    {slug === 'guide' ? <div className="guide-steps">{sections.map((section, index) => <section className="panel guide-step" key={index}><span>{(index + 1).toLocaleString('fa-IR')}</span><div><h2>{section.heading}</h2><p>{section.body}</p></div></section>)}</div> : <div className="public-info-grid">{sections.map((section, index) => { const Icon = sectionIcons[index % sectionIcons.length]; return <section className="panel public-info-card" key={index}><Icon/><h2>{section.heading}</h2><p>{section.body}</p></section>; })}</div>}
+    {slug === 'guide' ? <div className="guide-steps">{sections.filter(section=>section.heading.trim()&&section.body.trim()).map((section, index) => <details className="panel guide-step" key={section.heading}><summary><span>{(index + 1).toLocaleString('fa-IR')}</span><strong>{section.heading}</strong></summary><p>{section.body}</p></details>)}</div> : <div className="public-info-grid">{sections.map((section, index) => { const Icon = sectionIcons[index % sectionIcons.length]; return <section className="panel public-info-card" key={index}><Icon/><h2>{section.heading}</h2><p>{section.body}</p></section>; })}</div>}
   </div>;
 }

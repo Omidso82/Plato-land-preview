@@ -18,10 +18,17 @@ import './Series2Registration.css';
 import {AuthProfileProvider,useAuthProfile} from './AuthProfileContext';
 import {navigateInternal} from './clientNavigation';
 import PublicRequestStatus from './PublicRequestStatus';
+import {work10Series4Fixture} from './work10Series4Fixture';
 
 const root=createRoot(document.getElementById('root')!);
 const Series2SlidesManager=React.lazy(()=>import('./Series2SlidesManager'));
 const Series4PublicDashboard=React.lazy(()=>import('./Series4PublicDashboard'));
+const Work10AcceptancePreview=React.lazy(()=>import('./Work10AcceptancePreview'));
+const hostname=window.location.hostname;
+const work10PreviewHost=hostname.endsWith('.plato-land-preview.pages.dev')&&hostname!=='plato-land-preview.pages.dev';
+const work10LocalHost=import.meta.env.DEV&&['localhost','127.0.0.1'].includes(hostname);
+const work10CiHost=import.meta.env.VITE_WORK10_ACCEPTANCE_CI==='true'&&hostname==='work10-acceptance.localhost';
+const work10IsolatedAcceptance=window.location.pathname.replace(/\/+$/,'')==='/series4'&&new URLSearchParams(window.location.search).get('work10-acceptance')==='R03'&&(work10PreviewHost||work10LocalHost||work10CiHost);
 const path=window.location.pathname.replace(/\/+$/,'')||'/';
 const retiredPaths=new Set([
   '/series2-results-manager',
@@ -63,7 +70,7 @@ function RoutedPage(){
  if(path==='/series2-archive'||((path==='/'||path==='/index.html')&&page==='series2-archive'))return <React.StrictMode><Series2Archive/><PublicSiteFooter/></React.StrictMode>;
  if(path==='/series1-archive')return <React.StrictMode><Series1PublicArchive/><PublicSiteFooter/></React.StrictMode>;
  if(path==='/series4-archive')return <React.StrictMode><Series4PublicArchive/><PublicSiteFooter/></React.StrictMode>;
- if(path==='/series4')return <React.StrictMode><React.Suspense fallback={<main className="public-site-content" dir="rtl">در حال بارگذاری صفحه مسابقه…</main>}><Series4PublicDashboard/></React.Suspense><PublicSiteFooter/></React.StrictMode>;
+ if(path==='/series4')return <React.StrictMode><React.Suspense fallback={<main className="public-site-content" dir="rtl">در حال بارگذاری صفحه مسابقه…</main>}>{work10IsolatedAcceptance?<Work10AcceptancePreview fixtureData={work10Series4Fixture}/>:<Series4PublicDashboard/>}</React.Suspense><PublicSiteFooter/></React.StrictMode>;
  if(path==='/predictions')return <React.StrictMode><PublicPredictions/><PublicSiteFooter/></React.StrictMode>;
  if(/^\/series[1-9][0-9]*-predictions$/.test(path)){const seriesNumber=Number(path.match(/^\/series([1-9][0-9]*)-predictions$/)?.[1]||3);return <React.StrictMode><PublicPredictions series={seriesNumber}/><PublicSiteFooter/></React.StrictMode>}
  if(path==='/series3')return <React.StrictMode><Series3Gallery/><PublicSiteFooter/></React.StrictMode>;
@@ -76,7 +83,7 @@ function RoutedPage(){
  if(path==='/'||path==='/index.html'||retiredPaths.has(path)||retiredResultsQuery){if(retiredPaths.has(path)||retiredResultsQuery)window.history.replaceState(null,'','/');return <React.StrictMode><Series3Home/></React.StrictMode>}
  return null;
 }
-root.render(<AuthProfileProvider><RoutedPage/><PublicRequestStatus/></AuthProfileProvider>);
+root.render(<AuthProfileProvider isolatedGuestPreview={work10IsolatedAcceptance}><RoutedPage/>{!work10IsolatedAcceptance&&<PublicRequestStatus/>}</AuthProfileProvider>);
 import './typography-overrides.css';
 
  // Public page views only; never transmit query strings, account IDs or IP addresses.

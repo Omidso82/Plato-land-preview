@@ -11,7 +11,7 @@ type Match={id:string;a:Slot;b:Slot};
 type Progression={id:string;fromA:string;fromB:string};
 type SavedBracket={mode?:string;resolvedSlots?:Record<string,string>;firstRound:Match[];laterRounds:Progression[][];thirdPlace?:Progression};
 type Score={match_id:string;score_a:number;score_b:number};
-type PublicData={active:boolean;groups:Group[];fixtures:Fixture[];bracket:SavedBracket|null;scores:Score[];schedule:{dates:Record<string,string>}|null};
+export type PublicData={active:boolean;groups:Group[];fixtures:Fixture[];bracket:SavedBracket|null;scores:Score[];schedule:{dates:Record<string,string>}|null};
 type Standing={plato_id:string;played:number;wins:number;losses:number;points:number;setsFor:number;setsAgainst:number;diff:number;rank?:number};
 
 const fa=(n:number)=>n.toLocaleString('fa-IR');
@@ -24,8 +24,9 @@ const gold='#e4c77e';
 const publicKey='series4-active-dashboard-v2';
 
 function calculateStandings(group:string,players:Player[],fixtures:Fixture[]):Standing[]{
- const map=new Map(players.map(p=>[p.plato_id,{plato_id:p.plato_id,played:0,wins:0,losses:0,points:0,setsFor:0,setsAgainst:0,diff:0}]));
- const get=(id:string)=>{if(!map.has(id))map.set(id,{plato_id:id,played:0,wins:0,losses:0,points:0,setsFor:0,setsAgainst:0,diff:0});return map.get(id)!};
+ const empty=(plato_id:string):Standing=>({plato_id,played:0,wins:0,losses:0,points:0,setsFor:0,setsAgainst:0,diff:0});
+ const map=new Map<string,Standing>(players.map(p=>[p.plato_id,empty(p.plato_id)]));
+ const get=(id:string)=>{if(!map.has(id))map.set(id,empty(id));return map.get(id)!};
  for(const f of fixtures.filter(x=>x.group_name===group)){
   const a=get(f.player_a_plato_id),b=get(f.player_b_plato_id);
   if(f.result_status!=='pending'){a.played++;b.played++;}
@@ -53,12 +54,13 @@ function calculateStandings(group:string,players:Player[],fixtures:Fixture[]):St
 function stageFromId(id:string){return id.split('-')[0];}
 function dateLabel(value?:string){return value?new Date(value+'T12:00:00').toLocaleDateString('fa-IR',{dateStyle:'long'}):'تاریخ تعیین نشده';}
 
-export default function Series4PublicDashboard(){
- const [data,setData]=useState<PublicData|null>(null),[loading,setLoading]=useState(true),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
+export default function Series4PublicDashboard({fixtureData}:{fixtureData?:PublicData}={}){
+ const [data,setData]=useState<PublicData|null>(fixtureData||null),[loading,setLoading]=useState(!fixtureData),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
  const [tab,setTab]=useState<'groups'|'schedule'|'bracket'>('groups');
  const [expandedDays,setExpandedDays]=useState<Record<string,boolean>>({});
  const tabRefs=useRef<Partial<Record<typeof tab,HTMLButtonElement>>>({});
  useEffect(()=>{
+  if(fixtureData){setData(fixtureData);setFailed(false);setLoading(false);return}
   let live=true;
   async function load(){
    try{
@@ -71,7 +73,7 @@ export default function Series4PublicDashboard(){
   }
   setLoading(!data);void load();window.addEventListener('focus',load);
   return()=>{live=false;window.removeEventListener('focus',load);};
- },[retry]);
+ },[fixtureData,retry]);
 
  const fixtures=useMemo(()=>[...(data?.fixtures||[])].sort((a,b)=>a.match_date.localeCompare(b.match_date)||a.group_name.localeCompare(b.group_name)||a.match_no-b.match_no),[data]);
  const standings=useMemo(()=>data?groupsOrder.map(group=>({group,players:calculateStandings(group,data.groups.find(g=>g.name===group)?.players||[],fixtures)})):[],[data,fixtures]);
@@ -121,7 +123,7 @@ export default function Series4PublicDashboard(){
    {loading&&<p role="status" style={muted}>در حال دریافت اطلاعات مسابقه…</p>}
    {failed&&<section style={card} role="alert"><p>بارگذاری اطلاعات مسابقه ناموفق بود. اطلاعات خصوصی یا تأییدنشده نمایش داده نمی‌شود.</p><button type="button" onClick={()=>setRetry(x=>x+1)} className="series4-action">تلاش دوباره</button></section>}
    {!loading&&!failed&&data&&<>
-    {tab==='groups'&&<div className="series4-section-list">{standings.map(({group,players})=><section key={group} style={card}><h2>{`گروه ${group}`}</h2><div className="series4-table-wrap"><table className="series4-standings"><colgroup><col style={{width:'8%'}}/><col style={{width:'28%'}}/><col style={{width:'10%'}}/><col style={{width:'9%'}}/><col style={{width:'13%'}}/><col style={{width:'16%'}}/><col style={{width:'16%'}}/></colgroup><thead><tr>{['رتبه','Plato ID','بازی','برد','امتیاز','ست برده','تفاضل'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{players.map((p,i)=><tr key={p.plato_id}><td>{fa(p.rank??i+1)}</td><td dir="ltr"><bdi>{p.plato_id}</bdi></td><td>{fa(p.played)}</td><td>{fa(p.wins)}</td><td>{fa(p.points)}</td><td>{fa(p.setsFor)}</td><td>{fa(p.diff)}</td></tr>)}</tbody></table></div></section>)}</div>}
+    {tab==='groups'&&<div className="series4-section-list">{standings.map(({group,players})=><section key={group} style={card}><h2>{`گروه ${group}`}</h2><p className="series4-table-hint">برای خواندن همهٔ ستون‌ها در نمایشگر باریک، جدول را افقی جابه‌جا کن.</p><div className="series4-table-wrap" role="region" aria-label={`جدول گروه ${group}`} tabIndex={0}><table className="series4-standings"><colgroup><col style={{width:'52px'}}/><col style={{width:'180px'}}/><col style={{width:'64px'}}/><col style={{width:'64px'}}/><col style={{width:'64px'}}/><col style={{width:'74px'}}/><col style={{width:'80px'}}/><col style={{width:'80px'}}/><col style={{width:'74px'}}/></colgroup><thead><tr>{['رتبه','Plato ID','بازی','برد','باخت','امتیاز','ست برده','ست باخته','تفاضل ست'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{players.map((p,i)=><tr key={p.plato_id}><td>{fa(p.rank??i+1)}</td><td dir="ltr"><bdi>{p.plato_id}</bdi></td><td>{fa(p.played)}</td><td>{fa(p.wins)}</td><td>{fa(p.losses)}</td><td>{fa(p.points)}</td><td>{fa(p.setsFor)}</td><td>{fa(p.setsAgainst)}</td><td>{fa(p.diff)}</td></tr>)}</tbody></table></div></section>)}</div>}
     {tab==='schedule'&&<div className="series4-section-list">
      {groupDates.map((date,index)=>{const daily=fixtures.filter(x=>x.match_date===date);return <section key={date} style={card}><button type="button" className="series4-round-heading" style={{width:"100%",background:"transparent",border:0,color:"inherit",textAlign:"right",cursor:"pointer",fontFamily:"inherit"}} aria-expanded={!!expandedDays[date]} aria-controls={`series4-day-${date}`} onClick={()=>setExpandedDays(old=>({...old,[date]:!old[date]}))}><span><strong>روز {fa(index+1)} مرحلهٔ گروهی</strong><br/><span>{dateLabel(date)}</span></span><b>{fa(daily.length)} مسابقه {expandedDays[date]?"▴":"▾"}</b></button><div id={`series4-day-${date}`} hidden={!expandedDays[date]}>{expandedDays[date]&&<div className="series4-fixture-grid">{daily.map(m=><article key={m.match_id} className="series4-fixture"><div><span>گروه {m.group_name} · دور {fa(m.round_no)} · بازی {fa(m.match_no)}</span><time dateTime={m.match_date}>{dateLabel(m.match_date)}</time></div><div className="series4-contestants"><bdi dir="ltr">{m.player_a_plato_id}</bdi><strong>{m.result_status==='completed'?`${fa(m.score_a??0)} : ${fa(m.score_b??0)}`:m.result_status==='double_no_show'?'عدم حضور دوطرفه':'VS'}</strong><bdi dir="ltr">{m.player_b_plato_id}</bdi></div></article>)}</div>}</div></section>})}
      {data.bracket&&(['R16','R8','R4','THIRD','R2'] as const).map(stage=>{const rows=knockout.filter(m=>m.stage===stage);const scheduleDate=data.schedule?.dates?.[stage];return <section key={stage} style={card}><div className="series4-round-heading"><div><h2>{stageLabel[stage]}</h2><span>{dateLabel(scheduleDate)}</span></div><b>{fa(rows.length)} مسابقه</b></div><div className="series4-fixture-grid">{rows.map((m,i)=><article key={m.id} className="series4-fixture"><div><span>بازی {fa(i+1)} · {m.id}</span><time>{scheduleDate?dateLabel(scheduleDate):'برنامه‌ریزی نشده'}</time></div><div className="series4-contestants"><bdi>{slotLabel(m.id,'a',m.a,m.sourceA)}</bdi><strong>{m.score?`${fa(m.score.score_a)} : ${fa(m.score.score_b)}`:'VS'}</strong><bdi>{slotLabel(m.id,'b',m.b,m.sourceB)}</bdi></div></article>)}</div></section>})}

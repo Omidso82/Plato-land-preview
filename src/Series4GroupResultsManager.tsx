@@ -3,6 +3,7 @@ import { supabase } from './supabase';
 import { resolveCurrentPlatoIds } from './playerIdDisplay';
 import { buildSeries4Knockout, selectSeries4Qualifiers, Series4PlayoffRequired, series4KnockoutStages, type Series4Playoff, type Series4Slot } from './series4Knockout';
 import { calculateSeries4GroupStandings, parseSeries4GroupScore } from './series4GroupScoring';
+import { parseSeries4KnockoutScore } from './series4KnockoutScoring';
 type ResultStatus = 'pending' | 'completed' | 'double_no_show';
 type MatchResult = {
   match_id: string; match_date: string; round_no: number; group_name: string; match_no: number;
@@ -191,8 +192,9 @@ export default function Series4GroupResultsManager() {
   async function scoreKnockout(id:string) {
     if(!supabase||!locked||knockoutBusy)return;
     const value=scoreDrafts[id]?.trim()??'';
-    if(!/^(5-[0-4]|[0-4]-5)$/.test(value)){setKnockoutError('نتیجه را مانند ۵-۳ با اعداد انگلیسی وارد کن.');return;}
-    const [a,b]=value.split('-').map(Number);
+    const parsed=parseSeries4KnockoutScore(value);
+    if(!parsed){setKnockoutError('امتیاز برنده باید ۵ تا ۷ و امتیاز بازنده صفر تا ۴ باشد؛ مانند ۶-۳.');return;}
+    const [a,b]=parsed;
     setKnockoutBusy(true);
     setKnockoutError('');
     try {
