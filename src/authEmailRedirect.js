@@ -10,3 +10,10 @@ export function resendSignupEmailOptions(origin) {
   }
   return {};
 }
+
+export function isIrSignupConfirmationCallback(location) {
+  if (location?.hostname !== 'platoland.ir') return false;
+  const query = new URLSearchParams(location.search || '');
+  const hash = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
+  return query.get('type') === 'signup' || hash.get('type') === 'signup';
+}
