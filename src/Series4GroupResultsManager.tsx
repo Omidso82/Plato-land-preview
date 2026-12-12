@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './supabase';
 import { resolveCurrentPlatoIds } from './playerIdDisplay';
 import { buildSeries4Knockout, selectSeries4Qualifiers, Series4PlayoffRequired, series4KnockoutStages, type Series4Playoff, type Series4Slot } from './series4Knockout';
+import { calculateSeries4GroupStandings, parseSeries4GroupScore } from './series4GroupScoring';
 type ResultStatus = 'pending' | 'completed' | 'double_no_show';
 type MatchResult = {
   match_id: string; match_date: string; round_no: number; group_name: string; match_no: number;
@@ -11,10 +12,6 @@ type MatchResult = {
   version: number; updated_at: string;
 };
 type Draft = { status: ResultStatus; scoreA: string; scoreB: string };
-type Standing = {
-  plato_id: string; played: number; wins: number; losses: number; points: number;
-  setsFor: number; setsAgainst: number; diff: number; rank?: number;
-};
 type LegacyKnockout=ReturnType<typeof buildSeries4Knockout>&{mode?:'legacy'};
 type SlotKnockout={mode:'pre_draw_slots';firstRound:Array<{id:string;a:Series4Slot;b:Series4Slot}>;laterRounds:Array<Array<{id:string;fromA:string;fromB:string}>>;thirdPlace:{id:string;fromA:string;fromB:string}};
 type Knockout=LegacyKnockout|SlotKnockout;
@@ -30,51 +27,6 @@ const emptyDraft = (row:MatchResult):Draft => ({
   scoreA: row.score_a === null ? '' : String(row.score_a),
   scoreB: row.score_b === null ? '' : String(row.score_b),
 });
-function standingsFor(rows:MatchResult[], group:string):Standing[] {
-  const map = new Map<string,Standing>();
-  const ensure = (id:string) => {
-    if (!map.has(id)) map.set(id,{plato_id:id,played:0,wins:0,losses:0,points:0,setsFor:0,setsAgainst:0,diff:0});
-    return map.get(id)!;
-  };
-  rows.filter(r=>r.group_name===group).forEach(r=>{
-    const a=ensure(r.player_a_plato_id), b=ensure(r.player_b_plato_id);
-    if (r.result_status==='completed' || r.result_status==='double_no_show') { a.played++; b.played++; }
-    if (r.result_status==='completed' && r.score_a!==null && r.score_b!==null) {
-      a.setsFor+=r.score_a; a.setsAgainst+=r.score_b;
-      b.setsFor+=r.score_b; b.setsAgainst+=r.score_a;
-      if (r.score_a>r.score_b) { a.wins++;a.points+=3;b.losses++; }
-      else { b.wins++;b.points+=3;a.losses++; }
-    }
-  });
-  const ranked = [...map.values()].map(x=>({...x,diff:x.setsFor-x.setsAgainst}))
-    .sort((a,b)=>b.points-a.points || b.diff-a.diff || b.setsFor-a.setsFor);
-  const groupResults = rows.filter(row=>row.group_name===group);
-  const standings:Standing[] = [];
-  for (let start=0; start<ranked.length;) {
-    let end=start+1;
-    while(end<ranked.length && tied(ranked[start],ranked[end])) end++;
-    const tiedPlayers=ranked.slice(start,end);
-    if(tiedPlayers.length===2) {
-      const [a,b]=tiedPlayers;
-      const direct=groupResults.find(row=>row.result_status==='completed' &&
-        ((row.player_a_plato_id===a.plato_id && row.player_b_plato_id===b.plato_id) ||
-         (row.player_b_plato_id===a.plato_id && row.player_a_plato_id===b.plato_id)));
-      if(direct && direct.score_a!==null && direct.score_b!==null) {
-        const winner=direct.score_a>direct.score_b ? direct.player_a_plato_id : direct.player_b_plato_id;
-        if(winner===b.plato_id) tiedPlayers.reverse();
-        standings.push({...tiedPlayers[0],rank:start+1},{...tiedPlayers[1],rank:start+2});
-        start=end;
-        continue;
-      }
-    }
-    standings.push(...tiedPlayers.map(player=>({...player,rank:start+1})));
-    start=end;
-  }
-  return standings;
-}
-function tied(a:Standing,b:Standing) {
-  return a.points===b.points && a.diff===b.diff && a.setsFor===b.setsFor;
-}
 export default function Series4GroupResultsManager() {
   const [rows,setRows]=useState<MatchResult[]>([]);
   const [drafts,setDrafts]=useState<Record<string,Draft>>({});
@@ -132,7 +84,7 @@ export default function Series4GroupResultsManager() {
   const done=rows.filter(r=>r.result_status==='completed').length;
   const noShows=rows.filter(r=>r.result_status==='double_no_show').length;
   const pending=rows.filter(r=>r.result_status==='pending').length;
-  const standings=useMemo(()=>groups.map(g=>({group:g,players:standingsFor(rows,g)})),[rows,groups]);
+  const standings=useMemo(()=>groups.map(g=>({group:g,players:calculateSeries4GroupStandings(rows,g)})),[rows,groups]);
   const [knockout,setKnockout]=useState<Knockout|null>(null);
   const [knockoutError,setKnockoutError]=useState('');
   const [locked,setLocked]=useState(false);
@@ -295,11 +247,9 @@ export default function Series4GroupResultsManager() {
     const d=drafts[row.match_id]||emptyDraft(row);
     let scoreA:number|null=null,scoreB:number|null=null;
     if(d.status==='completed'){
-      if(!/^\d+$/.test(d.scoreA)||!/^\d+$/.test(d.scoreB)){setError('برای نتیجه عادی، هر دو امتیاز را با عدد صحیح وارد کن.');setMessage('');return;}
-      scoreA=Number(d.scoreA);scoreB=Number(d.scoreB);
-      if(!Number.isSafeInteger(scoreA)||!Number.isSafeInteger(scoreB)||scoreA<0||scoreB<0||Math.max(scoreA,scoreB)!==5||scoreA===scoreB){
-        setError('نتیجه باید پنج‌امتیازی باشد؛ برنده ۵ و بازنده ۰ تا ۴.');setMessage('');return;
-      }
+      const parsed=parseSeries4GroupScore(d.scoreA,d.scoreB);
+      if(!parsed.valid){setError('هدف بازی ۵ است؛ نتیجه معتبر شامل امتیاز برندهٔ ۵ تا ۷ و امتیاز بازندهٔ صفر تا ۴ است.');setMessage('');return;}
+      scoreA=parsed.scoreA;scoreB=parsed.scoreB;
     }
     setSaving(row.match_id);setError('');setMessage('');
     const {data:authData,error:authError}=await supabase.auth.getUser();
@@ -391,13 +341,13 @@ export default function Series4GroupResultsManager() {
               <div style={{minWidth:0}}>
                 <strong dir="ltr" style={{display:'block',fontSize:12,overflowWrap:'anywhere',textAlign:'center',minHeight:32}}>{row.player_a_plato_id}</strong>
                 <label style={muted}>امتیاز
-                  <input type="number" inputMode="numeric" min="0" step="1" value={d.scoreA} onChange={e=>setDrafts(p=>({...p,[row.match_id]:{...d,scoreA:e.target.value}}))} disabled={d.status!=='completed'} style={input}/>
+                  <input type="number" inputMode="numeric" min="0" max="7" step="1" value={d.scoreA} onChange={e=>setDrafts(p=>({...p,[row.match_id]:{...d,scoreA:e.target.value}}))} disabled={d.status!=='completed'} style={input}/>
                 </label>
               </div>
               <div style={{minWidth:0}}>
                 <strong dir="ltr" style={{display:'block',fontSize:12,overflowWrap:'anywhere',textAlign:'center',minHeight:32}}>{row.player_b_plato_id}</strong>
                 <label style={muted}>امتیاز
-                  <input type="number" inputMode="numeric" min="0" step="1" value={d.scoreB} onChange={e=>setDrafts(p=>({...p,[row.match_id]:{...d,scoreB:e.target.value}}))} disabled={d.status!=='completed'} style={input}/>
+                  <input type="number" inputMode="numeric" min="0" max="7" step="1" value={d.scoreB} onChange={e=>setDrafts(p=>({...p,[row.match_id]:{...d,scoreB:e.target.value}}))} disabled={d.status!=='completed'} style={input}/>
                 </label>
               </div>
             </div>
