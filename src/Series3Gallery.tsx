@@ -179,8 +179,8 @@ export default function Series3Gallery({tournamentEntries = [], tournamentEntrie
    </section>)}
    {!showTournamentEntry&&<Series3PublicDashboard archived={archiveStatus.series3} activeStatus={series3Status?.active} officialStages={series3Status?.stages}/>}
  </>;
- return <main dir="rtl" style={{minHeight:'100vh',background:'radial-gradient(ellipse at top,#2a2112 0%,#101114 48%,#08090b 100%)',color:'#f4ead2',padding:'24px 14px 48px',fontFamily:'inherit'}}>
-  <div style={{maxWidth:920,margin:'0 auto'}}>
+ return <main className={showTournamentEntry?'public-home-shell':undefined} dir="rtl" style={{minHeight:'100vh',background:'radial-gradient(ellipse at top,#2a2112 0%,#101114 48%,#08090b 100%)',color:'#f4ead2',padding:'24px 14px 48px',fontFamily:'inherit'}}>
+  <div className={showTournamentEntry?'public-home-content':undefined} style={{maxWidth:920,margin:'0 auto'}}>
    {showTournamentEntry ? <PublicSiteHeader current="tournaments" showSlogan/> : <TemporaryPageHeader backHref="/" backLabel="بازگشت به صفحه اصلی"/>}
    {showTournamentEntry && <section aria-label="عضویت در گروه پلاتولند" style={{margin:'0 auto 16px',width:'85%',maxWidth:420,boxSizing:'border-box',padding:10,border:'1px solid #b18b45',borderRadius:13,background:'linear-gradient(115deg,#322714,#141416)',display:'grid',gap:8}}><div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:8}}><span style={{width:32,height:32,display:'grid',placeItems:'center',borderRadius:10,background:'#3b301c',flexShrink:0}}><UsersRound size={19} color="#e4c77e"/></span><div><strong style={{color:'#f0d99f',fontSize:14}}>عضو خانواده پلاتولند شوید</strong></div></div><GroupInviteLink style={{display:'flex',alignItems:'center',justifyContent:'center',gap:8,padding:8,fontSize:13,borderRadius:9,background:'linear-gradient(120deg,#b48b43,#e4c77e)',color:'#17130b',fontWeight:900,textDecoration:'none'}}>عضویت در گروه Plato <ArrowUpRight size={17}/></GroupInviteLink></section>}
    {showTournamentEntry ? <TournamentDirectoryEntry entries={entries} activePending={series3StatusPending||tournamentEntriesPending} activeContent={activeContent}/> : activeContent}
