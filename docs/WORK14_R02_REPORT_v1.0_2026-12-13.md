@@ -94,3 +94,9 @@ Environment: Node `v24.24.0`, npm `11.21.3`.
 4. Exercise account hub privacy with ordinary and manager roles and synthetic cross-user records; verify Manch/backgammon current and historical states after safe linkage exists.
 5. For eventual release, publish the exact approved ORG assets manually, satisfy the existing R114 parity check, prepare and inspect the IR bundle, then use the existing owner-controlled deploy/rollback route. Keep XYZ separate and manually controlled.
 6. Reconcile all final GitHub CI results, commit/PR SHA, external settings evidence, owner acceptance, and rollback references in the project master and architecture map before considering release readiness.
+
+## 7. Repository transfer checkpoint
+
+- Remote implementation commit: `05ed5e0f87b516f5dc58b294f80d77a8b6f812ec` (parent `fd084877c9baf036a713367153c413a40440fe5b`). All 11 changed files were read back through the GitHub Connector and their Git blob SHAs matched the locally tested commit contents.
+- Draft review PR: [#447 — PLATO Stability Work 14 R02 remediations](https://github.com/Omidso82/Plato-land-preview/pull/447), base `main`, base SHA `fd084877c9baf036a713367153c413a40440fe5b`, head branch `stability/work14-r02`.
+- PR is open and unmerged. Its GitHub CI checks and final mergeability are pending. It is not a Production release.
