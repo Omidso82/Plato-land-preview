@@ -47,3 +47,14 @@ Previously verified R02 checks remain: clean `npm ci`, production `npm audit --o
 - [ ] Central-management approval of per-account Production evidence/link policy and migration plan.
 
 Both PRs remain unmerged. No domain Production release, database write, tournament data change, or security-gate bypass occurred.
+
+
+## Final status update — 2026-12-13
+
+Verified website branch head: `4f78a12e5e824296585dd5267f517aeb0da6436a`; PR #447 remains draft/open/unmerged. The R03 exact-host Auth callback code is on this head. Local callback tests passed 5/5, and local TypeScript, Vite build, and diff checks passed. CI run 49091003177 (Temporary Player Bank validation) passed; 49091003140 (Deploy PLATO LAND website) completed successfully with the GitHub Pages deploy job skipped; 49091003198 failed only in the existing guest iPhone integration step against `https://platoland.ir` at Chrome DevTools `Page.navigate` timeout. The step recorded no HTTP responses, API calls, failed requests, or screenshots. This is a Production-origin browser-navigation timeout, not evidence of a regression in the isolated Staging Preview. Do not treat full CI as green.
+
+The current stable Preview remains `https://stability-work14-r02.plato-land-preview.pages.dev` behind Cloudflare Access and points to Staging project `vgezfuztgzxbmvkmaoqn`. Auth URL Configuration still lacks the exact callback `https://stability-work14-r02.plato-land-preview.pages.dev/account/`; no real sign-up, resend, or email confirmation was submitted. Therefore the owner’s email/iPhone acceptance remains blocked pending adding that exact URL to the Staging allowlist. No wildcard, Production redirect change, Production deployment, or database write was made.
+
+PR #344 remains draft/open and independent: head `1fe1add412f19d0ce0bb56c840d87c2712418e1a`, R114 artifact-integrity positive/negative CI run 49089197911 passed. No R114 release was dispatched. XYZ automatic Production deployments remain paused per Cloudflare read-only inspection; no XYZ release occurred. Identity coverage remains synthetic only; Production linkage and migration await a separate central-management approval plan. No Production identities or rows were inspected.
+
+Acceptance blockers: exact Staging Auth redirect allowlist entry and owner-run real email/iPhone Preview acceptance; resolve or explicitly waive the existing Production-origin CI navigation timeout; central approval of evidence policy before any identity migration. Rollback reference remains `BACKUP_RUN_ID=49044354449`; all production code/data remain at AUTH R15.
