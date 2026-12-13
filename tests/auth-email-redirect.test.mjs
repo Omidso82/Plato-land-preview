@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { consumeSignupConfirmationCallback, isSignupConfirmationCallback, isPositiveAuthNotice, resendSignupEmailOptions, signupEmailRedirectTo } from '../src/authEmailRedirect.js';
+import { consumeSignupConfirmationCallback, isSignupConfirmationCallback, isPositiveAuthNotice, passwordResetRedirectTo, resendSignupEmailOptions, signupEmailRedirectTo } from '../src/authEmailRedirect.js';
 
 test('signup confirmation keeps the domain-specific destinations', () => {
   assert.equal(signupEmailRedirectTo('https://platoland.ir'), 'https://platoland.ir/account/');
@@ -47,4 +47,19 @@ test('successful IR email confirmation is styled as a success notice', () => {
   assert.equal(isPositiveAuthNotice('درخواست ارسال دوباره ثبت شد.'), true);
   assert.equal(isPositiveAuthNotice('اطلاعات ورود صحیح نیست.'), false);
   assert.equal(isPositiveAuthNotice('ارسال مجدد انجام نشد. کمی بعد دوباره تلاش کن.'), false);
+});
+
+test('password recovery uses the exact callback for each supported domain and preview', () => {
+  assert.equal(passwordResetRedirectTo('https://platoland.org'), 'https://platoland.org/account/');
+  assert.equal(passwordResetRedirectTo('https://platoland.ir'), 'https://platoland.ir/account/');
+  assert.equal(passwordResetRedirectTo('https://platoland.xyz'), 'https://platoland.xyz/account/');
+  assert.equal(passwordResetRedirectTo('https://hotfix-auth-profile-registra.plato-land-preview.pages.dev'), 'https://c80f140d.plato-land-preview.pages.dev/account/');
+  assert.equal(passwordResetRedirectTo('https://c80f140d.plato-land-preview.pages.dev'), 'https://c80f140d.plato-land-preview.pages.dev/account/');
+  assert.equal(passwordResetRedirectTo('https://stability-work14-r02.plato-land-preview.pages.dev'), 'https://stability-work14-r02.plato-land-preview.pages.dev/account/');
+});
+
+test('password recovery fails closed for unknown or lookalike origins', () => {
+  assert.equal(passwordResetRedirectTo('https://unknown.plato-land-preview.pages.dev'), null);
+  assert.equal(passwordResetRedirectTo('https://platoland.ir.attacker.example'), null);
+  assert.equal(passwordResetRedirectTo('http://platoland.ir'), null);
 });
