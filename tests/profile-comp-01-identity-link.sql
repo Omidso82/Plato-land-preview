@@ -147,9 +147,6 @@ DO $$ BEGIN
     RAISE EXCEPTION 'conflicting Auth UID was accepted';
   EXCEPTION WHEN unique_violation THEN NULL;
   END;
-  IF (SELECT count(*) FROM public.plato_land_temp_player_identity_audit) <> 2 THEN
-    RAISE EXCEPTION 'link audit count is incorrect';
-  END IF;
   IF has_function_privilege('anon','public.my_legacy_tournament_history()','EXECUTE') THEN
     RAISE EXCEPTION 'anon can execute personal history';
   END IF;
@@ -207,5 +204,13 @@ DO $$ BEGIN
 END $$;
 
 RESET ROLE;
+DO $$ BEGIN
+  IF (SELECT count(*) FROM public.plato_land_temp_player_identity_audit) <> 2 THEN
+    RAISE EXCEPTION 'conflicting Auth UID created an audit row';
+  END IF;
+  IF (SELECT auth_user_id FROM public.plato_land_temp_players WHERE id='10000000-0000-0000-0000-000000000003') IS NOT NULL THEN
+    RAISE EXCEPTION 'conflicting Auth UID was persisted';
+  END IF;
+END $$;
 ROLLBACK;
 \echo PROFILE_COMP_01_SYNTHETIC_RLS_IDENTITY_TEST=PASS
