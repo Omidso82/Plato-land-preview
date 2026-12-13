@@ -32,5 +32,5 @@ export function consumeIrSignupConfirmationCallback(callbackRef) {
 }
 
 export function isPositiveAuthNotice(notice) {
-  return /^(اگر این ایمیل|اگر حساب|حساب ساخته شد|ورود موفق|رمز عبور با موفقیت|ایمیل شما با موفقیت تأیید شد)/.test(String(notice || ''));
+  return /^(اگر این ایمیل|اگر حساب|حساب ساخته شد|ورود موفق|رمز عبور با موفقیت|ایمیل شما با موفقیت تأیید شد|درخواست ارسال دوباره ثبت شد)/.test(String(notice || ''));
 }

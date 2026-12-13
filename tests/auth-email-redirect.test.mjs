@@ -38,5 +38,7 @@ test('email confirmation callback is consumed once and cannot sign out a later l
 
 test('successful IR email confirmation is styled as a success notice', () => {
   assert.equal(isPositiveAuthNotice('ایمیل شما با موفقیت تأیید شد. اکنون با همان ایمیل و رمز عبور وارد شوید.'), true);
+  assert.equal(isPositiveAuthNotice('درخواست ارسال دوباره ثبت شد.'), true);
   assert.equal(isPositiveAuthNotice('اطلاعات ورود صحیح نیست.'), false);
+  assert.equal(isPositiveAuthNotice('ارسال مجدد انجام نشد. کمی بعد دوباره تلاش کن.'), false);
 });
