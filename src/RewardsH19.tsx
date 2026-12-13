@@ -38,7 +38,7 @@ export default function RewardsH19({userId,mode='admin'}:{userId:string;mode?:'a
  const loadPlayer=useCallback(async()=>{
   const id=++epoch.current;setError('');setNotice('');setStatus('در حال دریافت اطلاعات باشگاه…');setWallet(null);setPlayerStatus(null);setCatalog([]);setHistory([]);setRequests([]);setIdentityChallenge(null);
   let auth;try{auth=await supabase?.auth.getUser();}catch(e){if(id===epoch.current){setStatus('');setError(e instanceof Error?e.message:'بررسی نشست ناموفق بود.');}return;}if(id!==epoch.current)return;if(!auth?.data.user||auth.data.user.id!==userId){setStatus('نشست حساب معتبر نیست.');return;}
-  const calls=await Promise.allSettled([rpc('rewards_my_status'),rpc('rewards_my_wallet'),rpc('rewards_catalog_list'),rpc('rewards_my_requests',{p_limit:50,p_offset:0}),rpc('rewards_my_history',{p_limit:50,p_offset:0})]);
+  const calls=await Promise.allSettled([rpc('rewards_my_status_h38'),rpc('rewards_my_wallet'),rpc('rewards_catalog_list'),rpc('rewards_my_requests',{p_limit:50,p_offset:0}),rpc('rewards_my_history',{p_limit:50,p_offset:0})]);
   if(id!==epoch.current)return;
   const failed=calls.find(x=>x.status==='rejected') as PromiseRejectedResult|undefined;
   if(failed){setError(failed.reason instanceof Error?failed.reason.message:'دریافت اطلاعات ناموفق بود.');setStatus('');return;}
@@ -52,7 +52,7 @@ export default function RewardsH19({userId,mode='admin'}:{userId:string;mode?:'a
    const permissionRows=rowsOf(await rpc('rewards_manager_capabilities'));if(id!==epoch.current)return;const permissionList=permissionRows.map(x=>String(x.permission_key||''));setCaps(permissionList);
    let managerJobs:Row[]=[];if(permissionList.includes('activity.review')){try{managerJobs=rowsOf(await rpc('rewards_manager_jobs',{p_limit:100,p_offset:0}));if(id!==epoch.current)return;setFailedJobs(managerJobs.filter(x=>x.status==='failed'&&Number(x.attempts)>=4));}catch{setFailedJobs([]);}}else setFailedJobs([]);
    const required=adminTabs.find(t=>t.id===active)?.permission;if(required&&!permissionList.includes(required)){setActive('overview');setStatus('');return;}
-   const meta=rowsOf(await rpc('rewards_my_status'));if(id!==epoch.current)return;setPlayerStatus(meta[0]||null);
+   const meta=rowsOf(await rpc('rewards_my_status_h38'));if(id!==epoch.current)return;setPlayerStatus(meta[0]||null);
    if(active==='overview'&&permissionList.includes('settings.manage'))setRows(rowsOf(await rpc('rewards_manager_launch_readiness')));else if(active==='overview'){const results=await Promise.allSettled([rpc('rewards_manager_rules',{p_limit:1,p_offset:0}),rpc('rewards_manager_catalog',{p_limit:1,p_offset:0}),rpc('rewards_manage_requests',{p_limit:1,p_offset:0}),Promise.resolve(managerJobs)]);if(id!==epoch.current)return;setRows([{بخش:'قوانین امتیاز',وضعیت:results[0].status==='fulfilled'?(rowsOf(results[0].value).length?'ثبت‌شده':'خالی'):'نامشخص'},{بخش:'جوایز',وضعیت:results[1].status==='fulfilled'?(rowsOf(results[1].value).length?'ثبت‌شده':'خالی'):'نامشخص'},{بخش:'درخواست‌ها',وضعیت:results[2].status==='fulfilled'?(rowsOf(results[2].value).length?'ثبت‌شده':'خالی'):'نامشخص'},{بخش:'پردازش‌ها',وضعیت:results[3].status==='fulfilled'?(rowsOf(results[3].value).length?'ثبت‌شده':'خالی'):'نامشخص'}]);}
    else if(active==='rules')setRows(rowsOf(await rpc('rewards_manager_rules',{p_limit:100,p_offset:0})));
    else if(active==='budgets')setRows(rowsOf(await rpc('rewards_manager_budgets',{p_limit:100,p_offset:0})));
@@ -61,7 +61,7 @@ export default function RewardsH19({userId,mode='admin'}:{userId:string;mode?:'a
    else if(active==='delivery')setRows(rowsOf(await rpc('rewards_delivery_queue')));
    else if(active==='reviews')setRows(rowsOf(await rpc('rewards_manager_reviews',{p_limit:100,p_offset:0})));
    else if(active==='jobs'||active==='reports')setRows(rowsOf(await rpc('rewards_manager_report_reconciliation',{p_limit:100,p_offset:0})));
-   else if(active==='members')setRows(rowsOf(await rpc('rewards_manager_members',{p_limit:100,p_offset:0})));
+   else if(active==='members')setRows(rowsOf(await rpc('rewards_manager_members_h38',{p_limit:100,p_offset:0})));
    else if(active==='identity')setRows(rowsOf(await rpc('rewards_manager_identity_queue',{p_limit:100,p_offset:0})));
    else if(active==='tiers')setRows(rowsOf(await rpc('rewards_manager_tiers',{p_limit:100,p_offset:0})));
    else if(active==='security')setRows(rowsOf(await rpc('rewards_manager_security_audit',{p_limit:100,p_offset:0})));
