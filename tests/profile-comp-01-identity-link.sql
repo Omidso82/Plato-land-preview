@@ -139,11 +139,11 @@ INSERT INTO public.plato_land_series4_registration_requests VALUES
 -- Owner attests via independent evidence. A profile Plato ID match is not used.
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
-SELECT public.owner_link_temp_player('10000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000004','verified-evidence-001');
+SELECT public.owner_link_temp_player('10000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001','verified-evidence-001');
 SELECT public.owner_link_temp_player('10000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000002','verified-evidence-002');
 DO $$ BEGIN
   BEGIN
-    PERFORM public.owner_link_temp_player('10000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000004','verified-evidence-003');
+    PERFORM public.owner_link_temp_player('10000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000001','verified-evidence-003');
     RAISE EXCEPTION 'conflicting Auth UID was accepted';
   EXCEPTION WHEN unique_violation THEN NULL;
   END;
