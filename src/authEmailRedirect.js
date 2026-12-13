@@ -24,3 +24,13 @@ export function isIrSignupConfirmationCallback(location) {
   const hash = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
   return query.get('type') === 'signup' || hash.get('type') === 'signup';
 }
+
+export function consumeIrSignupConfirmationCallback(callbackRef) {
+  if (callbackRef?.current !== true) return false;
+  callbackRef.current = false;
+  return true;
+}
+
+export function isPositiveAuthNotice(notice) {
+  return /^(اگر این ایمیل|اگر حساب|حساب ساخته شد|ورود موفق|رمز عبور با موفقیت|ایمیل شما با موفقیت تأیید شد)/.test(String(notice || ''));
+}

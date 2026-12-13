@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isIrSignupConfirmationCallback, resendSignupEmailOptions, signupEmailRedirectTo } from '../src/authEmailRedirect.js';
+import { consumeIrSignupConfirmationCallback, isIrSignupConfirmationCallback, isPositiveAuthNotice, resendSignupEmailOptions, signupEmailRedirectTo } from '../src/authEmailRedirect.js';
 
 test('signup confirmation keeps the domain-specific destinations', () => {
   assert.equal(signupEmailRedirectTo('https://platoland.ir'), 'https://platoland.ir/account/');
@@ -26,4 +26,17 @@ test('only an IR signup callback is treated as email confirmation', () => {
   assert.equal(isIrSignupConfirmationCallback({ hostname: 'platoland.org', search: '', hash: '#type=signup' }), false);
   assert.equal(isIrSignupConfirmationCallback({ hostname: 'platoland.xyz', search: '?type=signup', hash: '' }), false);
   assert.equal(isIrSignupConfirmationCallback({ hostname: 'platoland.ir', search: '', hash: '#type=recovery' }), false);
+});
+
+test('email confirmation callback is consumed once and cannot sign out a later login', () => {
+  const callback = { current: true };
+  assert.equal(consumeIrSignupConfirmationCallback(callback), true);
+  assert.equal(callback.current, false);
+  assert.equal(consumeIrSignupConfirmationCallback(callback), false);
+  assert.equal(callback.current, false);
+});
+
+test('successful IR email confirmation is styled as a success notice', () => {
+  assert.equal(isPositiveAuthNotice('ایمیل شما با موفقیت تأیید شد. اکنون با همان ایمیل و رمز عبور وارد شوید.'), true);
+  assert.equal(isPositiveAuthNotice('اطلاعات ورود صحیح نیست.'), false);
 });
