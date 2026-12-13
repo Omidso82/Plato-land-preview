@@ -234,3 +234,9 @@ jobs:
         run: |
           createdb --host 127.0.0.1 --username postgres plato_work9_announcements
           psql --host 127.0.0.1 --username postgres --dbname plato_work9_announcements --set ON_ERROR_STOP=1 --file tests/work9-r02-announcement-delete-rls.sql
+      - name: Test PROFILE-COMP-01 identity linking and own-history isolation in synthetic PostgreSQL 17
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb --host 127.0.0.1 --username postgres plato_profile_comp_01
+          psql --host 127.0.0.1 --username postgres --dbname plato_profile_comp_01 --set ON_ERROR_STOP=1 --file tests/profile-comp-01-identity-link.sql
