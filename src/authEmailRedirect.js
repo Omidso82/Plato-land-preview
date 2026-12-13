@@ -1,10 +1,13 @@
 const R14_STAGING_CALLBACK = 'https://c80f140d.plato-land-preview.pages.dev/account/';
 const R14_STAGING_BRANCH_ORIGIN = 'https://hotfix-auth-profile-registra.plato-land-preview.pages.dev';
+const R03_STAGING_ORIGIN = 'https://stability-work14-r02.plato-land-preview.pages.dev';
+const R03_STAGING_CALLBACK = `${R03_STAGING_ORIGIN}/account/`;
 
 export function signupEmailRedirectTo(origin) {
   if (origin === 'https://platoland.ir') return 'https://platoland.ir/account/';
   if (origin === 'https://platoland.xyz') return 'https://platoland.xyz/account/';
   if (origin === R14_STAGING_BRANCH_ORIGIN) return R14_STAGING_CALLBACK;
+  if (origin === R03_STAGING_ORIGIN) return R03_STAGING_CALLBACK;
   return 'https://platoland.org/';
 }
 
@@ -15,17 +18,21 @@ export function resendSignupEmailOptions(origin) {
   if (origin === R14_STAGING_BRANCH_ORIGIN) {
     return { options: { emailRedirectTo: R14_STAGING_CALLBACK } };
   }
+  if (origin === R03_STAGING_ORIGIN) {
+    return { options: { emailRedirectTo: R03_STAGING_CALLBACK } };
+  }
   return {};
 }
 
-export function isIrSignupConfirmationCallback(location) {
-  if (location?.hostname !== 'platoland.ir') return false;
+export function isSignupConfirmationCallback(location) {
+  const supportedHost = location?.hostname === 'platoland.ir' || location?.hostname === new URL(R03_STAGING_ORIGIN).hostname;
+  if (!supportedHost || (location?.pathname && location.pathname !== '/account/')) return false;
   const query = new URLSearchParams(location.search || '');
   const hash = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
   return query.get('type') === 'signup' || hash.get('type') === 'signup';
 }
 
-export function consumeIrSignupConfirmationCallback(callbackRef) {
+export function consumeSignupConfirmationCallback(callbackRef) {
   if (callbackRef?.current !== true) return false;
   callbackRef.current = false;
   return true;
