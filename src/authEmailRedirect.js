@@ -24,6 +24,19 @@ export function resendSignupEmailOptions(origin) {
   return {};
 }
 
+const PASSWORD_RESET_CALLBACKS = new Map([
+  ['https://platoland.org', 'https://platoland.org/account/'],
+  ['https://platoland.ir', 'https://platoland.ir/account/'],
+  ['https://platoland.xyz', 'https://platoland.xyz/account/'],
+  [R14_STAGING_BRANCH_ORIGIN, R14_STAGING_CALLBACK],
+  ['https://c80f140d.plato-land-preview.pages.dev', R14_STAGING_CALLBACK],
+  [R03_STAGING_ORIGIN, R03_STAGING_CALLBACK],
+]);
+
+export function passwordResetRedirectTo(origin) {
+  return PASSWORD_RESET_CALLBACKS.get(origin) ?? null;
+}
+
 export function isSignupConfirmationCallback(location) {
   const supportedHost = location?.hostname === 'platoland.ir' || location?.hostname === new URL(R03_STAGING_ORIGIN).hostname;
   if (!supportedHost || (location?.pathname && location.pathname !== '/account/')) return false;
