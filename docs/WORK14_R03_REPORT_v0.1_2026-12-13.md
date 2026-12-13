@@ -3,44 +3,47 @@
 **Task:** PLATO-STABILITY-WORK14-20261213  
 **Checkpoint:** R03 — isolated implementation and acceptance preparation  
 **Date:** 2026-12-13  
-**Website PR:** #447 (`stability/work14-r02`; based on AUTH R15 `fd084877c9baf036a713367153c413a40440fe5b`)  
+**Website PR:** #447, branch `stability/work14-r02`, draft/open/unmerged  
+**Baseline:** AUTH R15 `fd084877c9baf036a713367153c413a40440fe5b`  
 **Production rollback reference:** `BACKUP_RUN_ID=49044354449`
 
-## Scope and safeguards
+## Safeguards
 
 No merge, Production domain release, Production database migration/write, tournament data mutation, PR #443 change, paid service, or Work 13 activity was performed. Player Club remains paused. No heavy Supabase log query was made. Existing AUTH R15/R01/R02 passing checks were not repeated unless changed code required it.
 
-## PROFILE-COMP-01 implementation proof
+## R114 release independence
 
-The production sources already use the central player bank and its historical ID table for legacy temporary-series records; newer registrations use Auth UID directly. The historical bank does not currently have a trustworthy Auth UID relationship. Plato ID/profile equality alone is not ownership evidence. No migration or Production record access was performed.
+The Operations repo `Omidso82/PLATO-LAND-IR-Operations` now has draft PR #344, branch `stability/work14-r03-independent-ir-artifact`, head `1fe1add412f19d0ce0bb56c840d87c2712418e1a`. It removes current-ORG byte parity as a prerequisite to IR deployment by binding R114 prepare/deploy to an owner-approved source PR/SHA and approved artifact SHA-256, with a versioned manifest, exact package file set, per-file hashes, Node 20 and `npm ci`. Existing owner approval, source allowlist, backup, explicit deploy and rollback checks remain. New-format snapshots are checked locally against their hashes; legacy snapshots retain the existing ORG parity fallback. No R114 release workflow was dispatched.
 
-Added `tests/profile-comp-01-identity-link.sql`, a fully synthetic PostgreSQL 17 model, and wired it into the existing PostgreSQL CI job. The model uses the existing central bank/history concepts, an owner-authorized and audited explicit link, unique Auth UID, and a personal-history RPC. Tests cover owner and manager, linked/unlinked accounts, conflicting Auth UID, old/new IDs, status preservation, anonymous denial and cross-player isolation. The fixture runs in a throwaway database and rolls back. Its result is pending the GitHub Actions run for the resulting commit; no local PostgreSQL executable was available in the execution environment.
+Positive/negative R114 self-test passed locally (`py_compile` and self-test) and GitHub Actions run 49089197911 passed. Coverage includes provenance, version, PR identity, exact changed-file set, tampering rejection, snapshot integrity, and R447 candidate gate. Manual release paths remain separate: ORG via manual GitHub Pages dispatch on main; IR via R114 prepare + owner approval + exact source/artifact approval + deploy, with saved backup and explicit rollback; XYZ via owner-approved manual Cloudflare Pages deployment. Ordinary merge/push cannot publish ORG or XYZ. Production automatic deployment for `plato-land-mirror` remains paused; no XYZ release occurred.
 
-This is a proof of the proposed authorization model, not a production schema migration. Before any Production implementation, central management must approve: evidence and operator workflow for each identity link; immutable audit retention; verified table/RPC mapping across all backgammon series; migration/rollback SQL; and account recovery/unlink policy. No records should be backfilled by Plato ID guesswork.
+## PROFILE-COMP-01 evidence and proposal
 
-## Release independence
+Source migrations confirm the existing central bank `plato_land_temp_players`, series entries `plato_land_temp_player_entries` for Series 2/3, and alias history `plato_land_temp_player_id_history`; Series 4 is stored separately in `plato_land_series4_registration_requests` and contains no Auth UID. Modern registrations use `registrations.player_id=auth.uid()`. Legacy entries have stable internal player UUIDs but no trustworthy account linkage; `profiles.plato_id` equality is not proof of account ownership. The profile hub currently queries only modern `registrations` by the active Auth UID, so it cannot discover these legacy entries. The role-specific source data and RLS confirm the missing link is a structural gap, not a Manch-only role filter. No Production account rows were read.
 
-R114 currently verifies bundle integrity but also fetches the current ORG site and requires byte parity during IR deploy and rollback. This makes IR release depend on ORG availability/state. The approved fix is to bind prepare/deploy/rollback to an owner-approved source SHA and artifact SHA-256, validate a complete per-file manifest and exact file set, and retain backup verification. New-format snapshots can be verified locally; legacy snapshots retain the existing parity fallback. ORG parity is not removed as a general security gate for workflows that still require it.
+Added `tests/profile-comp-01-identity-link.sql`, wired into the existing PostgreSQL 17 CI job. The fixture models the existing bank and history, explicit owner-attested Auth UID links with audit, personal-history RPC, legacy aliases and separately stored Series 4 requests. It uses synthetic accounts and rows, runs in a throwaway database and rolls back. Test checks cover owner/manager access, unlinked account (including matching Plato ID), conflicting UID, current/old aliases, status preservation, anonymous denial, no direct bank/audit access, and cross-player isolation. The test passed in GitHub Actions run 49089735172, job `series4-postgres-rpc`, after two harness corrections: shared service roles are reused, and audit assertions run outside the authenticated role; the owner fixture now links to the UID used by its query. This is a tested proposal only, not a Production migration.
 
-The Operations repository change is isolated in `stability/work14-r03-independent-ir-artifact`; its PR and check result are to be recorded here after creation. No release workflow was dispatched. Manual release procedures remain owner-gated and separate: ORG via manual GitHub Pages dispatch on main; IR via R114 prepare, artifact/source approval, explicit deploy and rollback gates; XYZ via owner-approved manual Cloudflare Pages deployment. Routine merge/push must not publish XYZ.
+**Production approval plan:** do not backfill by matching Plato IDs. First approve an operator workflow and independent account evidence (owner-reviewed evidence reference, confirmation of active Auth UID, and two-person/owner approval for ambiguous or conflicting records). Add nullable unique `auth_user_id` plus `linked_by/linked_at` to the canonical bank and a restricted append-only audit record; do not modify registration, match, result, score, or ranking rows. A security-definer RPC must expose only the current UID’s linked player history, join Series 2/3 by canonical player UUID, and Series 4 by approved normalized aliases. Keep identity linking owner-only; managers must not gain access to all personal histories. Apply in a staging clone, snapshot first, test ambiguity/duplicate handling and RLS, then request separate Production approval. Rollback must drop only the new RPC/policy/columns after restoring previous code; no data deletion or tournament changes. No Production migration or association was performed.
 
-## Preview safety and owner acceptance
+## R02 fixes and Preview
 
-The existing Cloudflare `plato-land-mirror` preview uses no Preview-specific Supabase variables and the frontend defaults to the Production Supabase project. That preview is unsafe for the requested account/profile acceptance and must not be used to sign in or submit registration. A safe owner test requires an isolated staging Supabase configuration and staging-only Auth redirect allowlist. Until the separate Cloudflare project is verified/configured for Staging, no preview is represented as safe and no email or registration action is attempted. A public preview may be used for visual-only checks only after confirming it contains no Production credentials/data path.
+R02 UI fixes remain on PR #447: AUTH-UI-01 duplicate confirmation copy removed; AUTH-UI-02 guest sign-in gate and same-tournament return; REG-UI-01 technical form copy removed while image requirement follows tournament setting. The existing profile hub continues to protect modern rows by active UID.
 
-R02 UI fixes remain on PR #447: AUTH-UI-01 email confirmation copy; AUTH-UI-02 guest gate and return-to-selected-tournament; REG-UI-01 simplified form copy. Owner acceptance remains open for resend success/error, same-tournament return, profile auto-fill and personal tournament cards on a safe iPhone Preview.
+Cloudflare produced a restricted branch Preview for commit `93cb1085c035d2d413ff26b2fc579860a548fdb4`: `https://stability-work14-r02.plato-land-preview.pages.dev` (specific deployment URL at that time: `https://71ab2151.plato-land-preview.pages.dev`). The Preview is protected by Cloudflare Access. Its Preview environment has no `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY`; the frontend therefore falls back to the Production Supabase project. Do not sign in, resend email, or submit registration on this Preview. It is not safe for functional owner acceptance. A staging-backed preview requires a scoped staging URL/publishable key and exact staging Auth redirect allowlist; changing that environment/allowlist is a separate security-sensitive action. No account/email/registration action was taken.
 
-## Build and regression
+## CI and release evidence
 
-Previously verified on R02: clean `npm ci`; production `npm audit --omit=dev` with 0 findings; AUTH redirect 5/5; Auth profile 6/6; release separation 2/2; R02 UI contracts 4/4; TypeScript and Vite build passed. Existing CI for the prior PR head passed. These checks are not claimed for this R03 head until the updated GitHub checks complete. The new synthetic PostgreSQL test is likewise pending CI. Existing Vite large-chunk warning remains.
+Website head with SQL fixture: `93cb1085c035d2d413ff26b2fc579860a548fdb4`. GitHub Actions run 49089735172: `series4-postgres-rpc` passed (including the new isolation test); `work9-r02-staging-edge-cors` passed; `work9-r02-local-playwright-e2e` and `general-knockout-postgres-e2e` skipped by configured conditions. Build/typecheck run 49089735169 completed successfully. Cloudflare branch previews for `plato-land-preview`, `plato-land-mirror`, `plato-land-media-pages`, and `plato-land-media-endpoint` succeeded; Worker build was in the branch preview path. GitHub Pages deploy job was skipped. The `verify` job completed successfully in run 49089735172, including the configured read-only mobile integration. All required checks are green on this head; only the two conditionally skipped E2E jobs are skipped.
+
+Previously verified R02 checks remain: clean `npm ci`, production `npm audit --omit=dev` with 0 findings, AUTH redirect 5/5, Auth profile 6/6, release separation 2/2, R02 contracts 4/4, TypeScript and Vite build passed. Existing Vite large-chunk warning remains.
 
 ## Acceptance status
 
-- [ ] R114 independent artifact verification and Operations PR CI green.
-- [ ] PR #447 R03 commit CI green, including synthetic PostgreSQL isolation test.
-- [ ] Safe Staging-backed Preview, verified not to call Production Supabase.
-- [ ] Owner iPhone acceptance of email resend, registration return/profile fill, simplified form and personal tournament history.
-- [ ] Central-management approval of any Production identity migration/association plan.
-- [ ] Final source SHA, CI run IDs, Preview URL and rollback review appended after evidence is available.
+- [x] R114 provenance/tampering test and independent IR artifact design; PR #344 CI green, unmerged.
+- [x] Synthetic identity-link isolation test passes on PostgreSQL 17 CI; no Production migration.
+- [x] PR #447 Preview and Cloudflare Access configuration inspected; no Production Supabase action attempted.
+- [ ] Safe Staging-backed Preview and owner iPhone acceptance of email resend, same-tournament return, profile fill, simplified form and personal history.
+- [x] Final `verify` job and configured CI results; PR head and Preview URL read back.
+- [ ] Central-management approval of per-account Production evidence/link policy and migration plan.
 
-No item above implies a Production release. PRs remain unmerged.
+Both PRs remain unmerged. No domain Production release, database write, tournament data change, or security-gate bypass occurred.
