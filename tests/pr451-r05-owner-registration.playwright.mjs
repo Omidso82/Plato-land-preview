@@ -72,6 +72,7 @@ try{
  check('closed status persists after a full page reload in the management panel',true);
  async function publicStatus(open){
   await page.goto(base+'/?page=tournaments');
+  await page.locator('.game-catalog-grid, .selected-game-banner').first().waitFor({state:'visible',timeout:30000});
   const gameCard=page.locator('.game-catalog-card').filter({hasText:'منچ'}).first();
   if(await gameCard.count())await gameCard.click();
   else if(await page.locator('.selected-game-banner').count()){}
