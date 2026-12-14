@@ -6,6 +6,7 @@ DECLARE
   v14 uuid := '91000000-0000-4000-8000-000000000005';
   v16 uuid := '91000000-0000-4000-8000-000000000006';
   v_reset uuid := '91000000-0000-4000-8000-000000000007';
+  v_hidden uuid := '91000000-0000-4000-8000-000000000008';
   tournament_id uuid;
   expected_count integer;
   draw jsonb;
@@ -23,10 +24,11 @@ BEGIN
   VALUES
     (v14,'Synthetic Mench 14','published',false,'QA','منچ','{"publicBracket":true}'::jsonb),
     (v16,'Synthetic Mench 16 hidden','published',false,'QA','منچ','{"publicBracket":false}'::jsonb),
-    (v_reset,'Synthetic draw reset','published',false,'QA','منچ','{"publicBracket":true}'::jsonb);
+    (v_reset,'Synthetic draw reset','published',false,'QA','منچ','{"publicBracket":true}'::jsonb),
+    (v_hidden,'Synthetic hidden draw','published',false,'QA','منچ','{"publicBracket":false}'::jsonb);
   INSERT INTO public.registrations(tournament_id,status,is_reserve,registration_type,display_name,plato_id,player_id)
   SELECT roster.tournament_id,'approved',false,'individual','Synthetic Player '||series.n,'MenchQA'||right(roster.tournament_id::text,1)||'P'||series.n,gen_random_uuid()
-  FROM (VALUES (v14,14),(v16,16),(v_reset,2)) roster(tournament_id,entrant_count)
+  FROM (VALUES (v14,14),(v16,16),(v_reset,2),(v_hidden,2)) roster(tournament_id,entrant_count)
   CROSS JOIN LATERAL generate_series(1,roster.entrant_count) AS series(n);
 
   FOR tournament_id, expected_count IN SELECT v14,14 UNION ALL SELECT v16,16 LOOP
@@ -94,9 +96,10 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF public.tournament_knockout_public_bracket(v16) IS NOT NULL THEN RAISE EXCEPTION 'publicBracket=false bracket was exposed'; END IF;
+  PERFORM public.tournament_knockout_create_draw(v_hidden);
+  IF public.tournament_knockout_public_bracket(v_hidden) IS NOT NULL THEN RAISE EXCEPTION 'publicBracket=false bracket was exposed'; END IF;
   visible_index := public.tournament_knockout_public_index();
-  IF NOT (visible_index ? v14::text) OR (visible_index ? v16::text) THEN RAISE EXCEPTION 'public index did not honor both publicBracket settings'; END IF;
+  IF NOT (visible_index ? v14::text) OR NOT (visible_index ? v16::text) OR (visible_index ? v_hidden::text) THEN RAISE EXCEPTION 'public index did not honor both visible brackets and the hidden bracket setting'; END IF;
 
   PERFORM public.tournament_knockout_create_draw(v_reset);
   IF (public.tournament_knockout_admin_snapshot(v_reset)->>'locked')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'synthetic draw was not created'; END IF;
