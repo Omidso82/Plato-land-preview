@@ -1,6 +1,10 @@
+Warning: truncated output (original token count: 6128)
+Total output lines: 195
+
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase';
 import { Trophy, Shuffle, Layers3, ListOrdered, Users, BarChart3, RotateCcw, Crown } from 'lucide-react';
+import { MENCH_SERIES_ONE_KNOCKOUT_ID } from './menchKnockoutRules';
 
 type Tournament = { id:string; title:string; game:string; progression:string; seedingMetric:string; seedingOrder:string; qualifiersPerGroup:string; publicSeeding:boolean; publicDraw:boolean; publicTables:boolean; publicBracket:boolean; status?:string };
 type Registration = { id:string; name:string; platoId:string; tournamentId:string; status:string; registration_type?:string; team_name?:string|null; is_reserve?:boolean; members?:{display_name:string;plato_id:string;is_captain:boolean}[] };
@@ -76,7 +80,7 @@ function updateWinner(rounds:Round[],roundIndex:number,matchIndex:number,winnerI
  return next;
 }
 
-export default function CompetitionVisuals<T extends Tournament>({ tournaments, registrationAvailable, registrationClosed: isRegistrationClosed }: { tournaments:T[]; registrations?:Registration[]; registrationAvailable:(t:T)=>boolean; registrationClosed:(t:T)=>boolean }) {
+export default function CompetitionVisuals({ tournaments }: { tournaments:Tournament[]; registrations?:Registration[] }) {
  const [tournamentId,setTournamentId] = useState('');
  const [manualTournamentSelection,setManualTournamentSelection] = useState(false);
  const [players,setPlayers] = useState<Player[]>([]);
@@ -90,7 +94,8 @@ export default function CompetitionVisuals<T extends Tournament>({ tournaments, 
  const [registrationsError,setRegistrationsError] = useState('');
  const tournament = tournaments.find(t=>t.id===tournamentId);
  const knockoutOnly=tournament?.progression==='knockout_only';
- const registrationClosed=!!tournament&&isRegistrationClosed(tournament);
+ const useCentralKnockout=tournamentId===MENCH_SERIES_ONE_KNOCKOUT_ID;
+ const registrationClosed=tournament?.status==='بسته';
  const loadTournamentRegistrations = useCallback(async () => {
   if(!tournamentId || !supabase){setDatabaseRegistrations([]);return;}
   setRegistrationsLoading(true);setRegistrationsError('');
@@ -108,25 +113,26 @@ export default function CompetitionVisuals<T extends Tournament>({ tournaments, 
  },[tournamentId]);
  const entrants = useMemo(()=>databaseRegistrations.filter(r=>['approved','registered'].includes(r.status)&&!r.is_reserve),[databaseRegistrations]);
  useEffect(()=>{
+  if(useCentralKnockout)return;
   if(manualTournamentSelection||!tournamentId||!tournaments.length)return;
   const currentCount=databaseRegistrations.filter(r=>r.tournamentId===tournamentId&&['approved','registered'].includes(r.status)&&!r.is_reserve).length;
   if(currentCount>0)return;
   const counts=tournaments.map(t=>({id:t.id,count:databaseRegistrations.filter(r=>r.tournamentId===t.id&&['approved','registered'].includes(r.status)&&!r.is_reserve).length}));
   const best=counts.sort((a,b)=>b.count-a.count)[0];
   if(best&&best.count>0&&best.id!==tournamentId)setTournamentId(best.id);
- },[manualTournamentSelection,tournamentId,tournaments,databaseRegistrations]);
+ },[manualTournamentSelection,tournamentId,tournaments,databaseRegistrations,useCentralKnockout]);
  const confirmedPlayers=useMemo(()=>entrants.map(r=>({id:r.id,name:r.name,platoId:r.platoId,wins:0,level:0})),[entrants]);
  useEffect(()=>{ if(!tournamentId && tournaments.length) setTournamentId(tournaments[0].id); },[tournaments,tournamentId]);
  useEffect(()=>{
-  if(!tournamentId)return;
+  if(!tournamentId||useCentralKnockout)return;
   void loadTournamentRegistrations();
   const channel=supabase?.channel('competition-registrations-'+tournamentId)
    .on('postgres_changes',{event:'*',schema:'public',table:'registrations',filter:'tournament_id=eq.'+tournamentId},()=>{void loadTournamentRegistrations();})
    .subscribe();
   return ()=>{if(channel)supabase?.removeChannel(channel);};
- },[tournamentId,loadTournamentRegistrations]);
+ },[tournamentId,loadTournamentRegistrations,useCentralKnockout]);
  useEffect(()=>{
-  if(!tournamentId||!supabase)return;
+  if(!tournamentId||!supabase||useCentralKnockout)return;
   let alive=true;
   setLoadedTournamentId('');
   (async()=>{
@@ -142,33 +148,13 @@ export default function CompetitionVisuals<T extends Tournament>({ tournaments, 
    }catch(e:any){if(alive){setRegistrationsError(e?.message||'دریافت وضعیت قرعه از پایگاه داده ناموفق بود.');setPlayers(entrants.map(r=>({id:r.id,name:r.name,platoId:r.platoId,wins:0,level:0})));setGroups([]);setDrawReady(false);setScores({});setKnockoutRounds([]);setLoadedTournamentId(tournamentId);}}
   })();
   return ()=>{alive=false};
- },[tournamentId,entrants]);
+ },[tournamentId,entrants,useCentralKnockout]);
  useEffect(()=>{
-  if(!tournamentId||loadedTournamentId!==tournamentId||!supabase)return;
+  if(!tournamentId||loadedTournamentId!==tournamentId||!supabase||useCentralKnockout)return;
   const snapshot={players,groups,drawReady,scores,knockoutRounds};
   let cancelled=false;
   (async()=>{const {data:{user}}=await supabase.auth.getUser();if(cancelled||!user)return;
-   const {error}=await supabase.from('competition_snapshots').upsert({tournament_id:tournamentId,snapshot,updated_by:user.id,updated_at:new Date().toISOString()},{onConflict:'tournament_id'});
-   if(error&&!cancelled)setRegistrationsError('ذخیرهٔ قرعه برای نمایش به بازیکنان ناموفق بود: '+error.message);
-  })();
-  return ()=>{cancelled=true};
- },[tournamentId,loadedTournamentId,players,groups,drawReady,scores,knockoutRounds]);
- function generateKnockoutDraw(){if(!registrationClosed||confirmedPlayers.length<2)return;const rounds=makeKnockout(confirmedPlayers);if(rounds.length){setKnockoutRounds(rounds);setDrawReady(true);setGroups([]);setScores({});}}
- function resetKnockoutDraw(){setKnockoutRounds([]);setDrawReady(false);}
- const sorted = useMemo(()=>[...players].sort((a,b)=>{const key=tournament?.seedingMetric||'wins';const d=key==='level'?a.level-b.level:a.wins-b.wins;return (tournament?.seedingOrder==='asc'?1:-1)*d||a.platoId.localeCompare(b.platoId);}),[players,tournament]);
- const pots = useMemo(()=>{const count=Math.min(4,Math.max(1,sorted.length));return Array.from({length:count},(_,i)=>sorted.slice(Math.floor(i*sorted.length/count),Math.floor((i+1)*sorted.length/count)));},[sorted]);
- function generateDraw(){if(players.length<2)return;const groupCount=Math.ceil(players.length/4);const next:Group[]=Array.from({length:groupCount},(_,i)=>({name:String.fromCharCode(65+i),players:[]}));pots.forEach(pot=>{const shuffledPot=shuffled(pot);shuffledPot.forEach((p,i)=>next[i%groupCount].players.push(p));});setGroups(next);setDrawReady(true);setScores({});}
- function resetDraw(){setGroups([]);setDrawReady(false);setScores({});}
- const groupStandings=(g:Group)=>[...g.players].sort((a,b)=>{const sa=scores[a.id]||{points:0,won:0};const sb=scores[b.id]||{points:0,won:0};return sb.points-sa.points||sb.won-sa.won;});
- if(!tournaments.length)return <section className="live-competition panel"><h2>نمایش زندهٔ ساختار مسابقه</h2><p>ابتدا یک مسابقه در فرم مدیریت بساز.</p></section>;
- const champion=knockoutRounds.length?knockoutRounds[knockoutRounds.length-1].matches[0]?.winnerId:null;
- const finalMatch=knockoutRounds.length?knockoutRounds[knockoutRounds.length-1].matches[0]:null;
- const championPlayer=champion&&finalMatch?(finalMatch.player1?.id===champion?finalMatch.player1:finalMatch.player2):null;
- return <section className="live-competition panel">
-  <div className="live-head"><div><span className="live-kicker">LIVE COMPETITION BUILDER</span><h2>نمایش گرافیکی زندهٔ مسابقه</h2><p>ساختار نمایشی متناسب با فرمت انتخاب‌شدهٔ مسابقه</p></div><BarChart3 size={28}/></div>
-  <label className="live-select">انتخاب مسابقه<select value={tournamentId} onChange={e=>{setManualTournamentSelection(true);setTournamentId(e.target.value)}}>{tournaments.map(t=>{const count=databaseRegistrations.filter(r=>r.tournamentId===t.id&&['approved','registered'].includes(r.status)&&!r.is_reserve).length;const duplicates=tournaments.filter(x=>x.title===t.title).length>1;return <option key={t.id} value={t.id}>{t.title}{duplicates?' · '+t.id.slice(0,8):''} · {count} تأییدشده</option>})}</select></label>
-  {tournament&&<div className="live-stats"><div><strong>{entrants.length}</strong><span>بازیکن تأییدشده</span></div><div><strong>{knockoutOnly?'-':pots.length}</strong><span>{knockoutOnly?'بدون سیدبندی':'سبد سیدبندی'}</span></div><div><strong>{knockoutOnly?(knockoutRounds.length||'—'):groups.length}</strong><span>{knockoutOnly?'مراحل حذفی':'گروه قرعه‌کشی'}</span></div><div><strong>{knockoutOnly?(tournament&&registrationAvailable(tournament)?'باز':registrationClosed?'بسته':'غیرفعال'):(drawReady?'آماده':'—')}</strong><span>{knockoutOnly?'وضعیت ثبت‌نام':'وضعیت قرعه'}</span></div></div>}
-  <div className="live-actions"><button type="button" className="outline-button" onClick={()=>void loadTournamentRegistrations()} disabled={registrationsLoading}><RotateCcw size={15}/> {registrationsLoading?'در حال بروزرسانی…':'بروزرسانی فهرست تأییدشدگان'}</button></div>{registrationsError&&<p className="live-empty">{registrationsError}</p>}
+   const {error}=await supabase.from('competition_snapshots').upsert({tournament_id:tournamentId,snapshot,updated_by:user.id,updated_at:new Date().toIS…1128 tokens truncated…ctions"><button type="button" className="outline-button" onClick={()=>void loadTournamentRegistrations()} disabled={registrationsLoading}><RotateCcw size={15}/> {registrationsLoading?'در حال بروزرسانی…':'بروزرسانی فهرست تأییدشدگان'}</button></div>{registrationsError&&<p className="live-empty">{registrationsError}</p>}
   {knockoutOnly ? <>
    <div className="live-section live-disabled-section"><div className="live-section-title"><h3><ListOrdered size={18}/> سیدبندی و رتبه‌بندی</h3><small>برای فرمت فقط حذفی کاربرد ندارد</small></div><div className="live-disabled-content"><p>در مسابقهٔ فقط حذفی، سیدبندی و رتبه‌بندی انجام نمی‌شود. جایگاه بازیکنان با قرعه‌کشی تصادفی تعیین خواهد شد.</p></div></div>
    <div className="live-section live-disabled-section"><div className="live-section-title"><h3><Layers3 size={18}/> سبدهای سیدبندی و گروه‌ها</h3><small>غیرفعال در مسابقهٔ حذفی</small></div><div className="live-disabled-content"><p>این مسابقه مرحلهٔ گروهی ندارد؛ بنابراین سبدها، گروه‌ها و جدول‌های گروهی نمایش داده نمی‌شوند.</p></div></div>
