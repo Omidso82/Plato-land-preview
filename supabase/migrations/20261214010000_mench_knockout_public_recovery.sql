@@ -279,7 +279,13 @@ as $function$
           'player_one',jsonb_build_object('display_name',private.resolve_tournament_knockout_slot(m.value->'slot_one',d.draw->'matches')->>'display_name','plato_id',private.resolve_tournament_knockout_slot(m.value->'slot_one',d.draw->'matches')->>'plato_id'),
           'player_two',jsonb_build_object('display_name',private.resolve_tournament_knockout_slot(m.value->'slot_two',d.draw->'matches')->>'display_name','plato_id',private.resolve_tournament_knockout_slot(m.value->'slot_two',d.draw->'matches')->>'plato_id'),
           'score_one',m.value->'score_one','score_two',m.value->'score_two',
-          'winner_plato_id',case when m.value->>'winner_registration_id'=private.resolve_tournament_knockout_slot(m.value->'slot_one',d.draw->'matches')->>'registration_id' then private.resolve_tournament_knockout_slot(m.value->'slot_one',d.draw->'matches')->>'plato_id' else private.resolve_tournament_knockout_slot(m.value->'slot_two',d.draw->'matches')->>'plato_id' end
+          'winner_plato_id',case
+            when m.value->>'winner_registration_id' is null then null
+            when m.value->>'winner_registration_id'=private.resolve_tournament_knockout_slot(m.value->'slot_one',d.draw->'matches')->>'registration_id'
+              then private.resolve_tournament_knockout_slot(m.value->'slot_one',d.draw->'matches')->>'plato_id'
+            when m.value->>'winner_registration_id'=private.resolve_tournament_knockout_slot(m.value->'slot_two',d.draw->'matches')->>'registration_id'
+              then private.resolve_tournament_knockout_slot(m.value->'slot_two',d.draw->'matches')->>'plato_id'
+            else null end
         ) order by (m.value->>'round')::integer,m.ordinality),'[]'::jsonb)
         from jsonb_array_elements(d.draw->'matches') with ordinality as m(value,ordinality)
       )
