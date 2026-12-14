@@ -20,7 +20,7 @@ AS $$
 $$;
 CREATE TABLE public.tournaments(
   id uuid PRIMARY KEY,title text NOT NULL,status text NOT NULL,registration_open boolean NOT NULL DEFAULT false,
-  registration_ends_at timestamptz,starts_at timestamptz,series_name text,game_type text,created_at timestamptz DEFAULT now()
+  registration_starts_at timestamptz,registration_ends_at timestamptz,starts_at timestamptz,series_name text,game_type text,platform_settings jsonb NOT NULL DEFAULT '{}'::jsonb,created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now()
 );
 CREATE TABLE public.registrations(
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),tournament_id uuid NOT NULL REFERENCES public.tournaments(id),
@@ -29,3 +29,9 @@ CREATE TABLE public.registrations(
 );
 GRANT USAGE ON SCHEMA public,auth,private TO anon,authenticated,service_role;
 GRANT SELECT ON public.user_roles,public.tournaments,public.registrations TO anon,authenticated,service_role;
+
+CREATE TABLE public.tournament_results(
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),tournament_id uuid NOT NULL,player_id uuid,points numeric DEFAULT 0,
+  wins integer DEFAULT 0,losses integer DEFAULT 0,score_for integer DEFAULT 0,score_against integer DEFAULT 0,
+  placement integer,updated_at timestamptz DEFAULT now()
+);

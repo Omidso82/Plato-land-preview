@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase';
+import { MENCH_SERIES_ONE_KNOCKOUT_ID } from './menchKnockoutRules';
 import { Trophy, Shuffle, Layers3, ListOrdered, Users, BarChart3, RotateCcw, Crown } from 'lucide-react';
 
 type Tournament = { id:string; title:string; game:string; progression:string; seedingMetric:string; seedingOrder:string; qualifiersPerGroup:string; publicSeeding:boolean; publicDraw:boolean; publicTables:boolean; publicBracket:boolean; status?:string };
@@ -108,7 +109,7 @@ export default function CompetitionVisuals<T extends Tournament>({ tournaments, 
  },[tournamentId]);
  const entrants = useMemo(()=>databaseRegistrations.filter(r=>['approved','registered'].includes(r.status)&&!r.is_reserve),[databaseRegistrations]);
  useEffect(()=>{
-  if(manualTournamentSelection||!tournamentId||!tournaments.length)return;
+  if(manualTournamentSelection||!tournamentId||!tournaments.length||tournamentId===MENCH_SERIES_ONE_KNOCKOUT_ID)return;
   const currentCount=databaseRegistrations.filter(r=>r.tournamentId===tournamentId&&['approved','registered'].includes(r.status)&&!r.is_reserve).length;
   if(currentCount>0)return;
   const counts=tournaments.map(t=>({id:t.id,count:databaseRegistrations.filter(r=>r.tournamentId===t.id&&['approved','registered'].includes(r.status)&&!r.is_reserve).length}));
@@ -126,7 +127,7 @@ export default function CompetitionVisuals<T extends Tournament>({ tournaments, 
   return ()=>{if(channel)supabase?.removeChannel(channel);};
  },[tournamentId,loadTournamentRegistrations]);
  useEffect(()=>{
-  if(!tournamentId||!supabase)return;
+  if(!tournamentId||!supabase||tournamentId===MENCH_SERIES_ONE_KNOCKOUT_ID)return;
   let alive=true;
   setLoadedTournamentId('');
   (async()=>{
@@ -144,7 +145,7 @@ export default function CompetitionVisuals<T extends Tournament>({ tournaments, 
   return ()=>{alive=false};
  },[tournamentId,entrants]);
  useEffect(()=>{
-  if(!tournamentId||loadedTournamentId!==tournamentId||!supabase)return;
+  if(!tournamentId||loadedTournamentId!==tournamentId||!supabase||tournamentId===MENCH_SERIES_ONE_KNOCKOUT_ID)return;
   const snapshot={players,groups,drawReady,scores,knockoutRounds};
   let cancelled=false;
   (async()=>{const {data:{user}}=await supabase.auth.getUser();if(cancelled||!user)return;
@@ -164,6 +165,7 @@ export default function CompetitionVisuals<T extends Tournament>({ tournaments, 
  const champion=knockoutRounds.length?knockoutRounds[knockoutRounds.length-1].matches[0]?.winnerId:null;
  const finalMatch=knockoutRounds.length?knockoutRounds[knockoutRounds.length-1].matches[0]:null;
  const championPlayer=champion&&finalMatch?(finalMatch.player1?.id===champion?finalMatch.player1:finalMatch.player2):null;
+if(tournamentId===MENCH_SERIES_ONE_KNOCKOUT_ID) return <section className="live-competition panel"><div className="live-head"><div><span className="live-kicker">CENTRAL KNOCKOUT MANAGER</span><h2>مدیریت حذفی منچ</h2><p>قرعه و نتایج رسمی این مسابقه از پنل عمومی مدیریت مرحلهٔ حذفی ثبت می‌شوند.</p></div><Trophy size={28}/></div><div className="info-note">برای جلوگیری از قرعهٔ آزمایشی یا موازی، پیش‌نمایش CompetitionVisuals برای این مسابقه غیرفعال است. از بخش «مدیریت عمومی مسابقات حذفی» استفاده کن.</div></section>;
  return <section className="live-competition panel">
   <div className="live-head"><div><span className="live-kicker">LIVE COMPETITION BUILDER</span><h2>نمایش گرافیکی زندهٔ مسابقه</h2><p>ساختار نمایشی متناسب با فرمت انتخاب‌شدهٔ مسابقه</p></div><BarChart3 size={28}/></div>
   <label className="live-select">انتخاب مسابقه<select value={tournamentId} onChange={e=>{setManualTournamentSelection(true);setTournamentId(e.target.value)}}>{tournaments.map(t=>{const count=databaseRegistrations.filter(r=>r.tournamentId===t.id&&['approved','registered'].includes(r.status)&&!r.is_reserve).length;const duplicates=tournaments.filter(x=>x.title===t.title).length>1;return <option key={t.id} value={t.id}>{t.title}{duplicates?' · '+t.id.slice(0,8):''} · {count} تأییدشده</option>})}</select></label>
