@@ -72,7 +72,9 @@ try{
  check('closed status persists after a full page reload in the management panel',true);
  async function publicStatus(open){
   await page.goto(base+'/?page=tournaments');
-  await page.locator('.game-catalog-card').filter({hasText:'منچ'}).first().click();
+  const gameCard=page.locator('.game-catalog-card').filter({hasText:'منچ'}).first();
+  if(await gameCard.count())await gameCard.click();
+  else await page.locator('.selected-game-banner').waitFor({state:'visible',timeout:10000});
   await page.getByRole('tab',{name:/مسابقات آینده/}).click();
   const card=page.locator('article.tournament-card').filter({hasText:'R05 TEST ONLY — منچ انفرادی'}).first();
   await card.waitFor({state:'visible',timeout:30000});
