@@ -12,7 +12,7 @@ const report={target:'PR #451 candidate e949e48dd6916971809933c7fa128ae73e9058f4
 const serviceClient=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
 const browser=await chromium.launch({headless:true,args:['--no-proxy-server']});
 const networkDiagnostics=[];
- browser.on('requestfailed',request=>networkDiagnostics.push({url:request.url(),failure:request.failure()?.errorText||'unknown'}));
+
 function check(name,pass,details){report.checks.push({name,pass:!!pass,...(details===undefined?{}:{details})});if(!pass)throw new Error('Failed: '+name);}
 async function capture(page,name){const path=output+'/'+name+'.png';await page.screenshot({path,fullPage:false});report.screenshots.push(path);}
 async function login(page,email,password){
@@ -40,6 +40,7 @@ try{
  if(afterDenied.error)throw afterDenied.error;
  check('authenticated non-owner cannot change registration through PostgREST/RLS and persisted value stays open',deniedAsExpected&&afterDenied.data.registration_open===true,{returnedRows:denied.data?.length||0,error:denied.error?.code||null,persisted:afterDenied.data.registration_open});
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:3,isMobile:true,hasTouch:true});
+ page.on('requestfailed',request=>networkDiagnostics.push({url:request.url(),failure:request.failure()?.errorText||'unknown'}));
  page.on('pageerror',error=>report.pageErrors=[...(report.pageErrors||[]),String(error)]);
  await login(page,fixture.ownerEmail,fixture.ownerPassword);
  check('owner session reaches authenticated app route',page.url().includes('page=')||page.url().endsWith('/'));
