@@ -22,7 +22,7 @@ function restrictedRows(outcomes:Array<RestrictedOutcome|null>):Series4GroupScor
  return restrictedPairs.map(([a,b],i)=>{
   const outcome=outcomes[i];
   if(outcome===null)return fixture(a,b,null,null);
-  if(outcome===2)return {group_name:'A',player_a_plato_id:a,player_b_plato_id:b,result_status:'double_no_show',score_a:null,score_b:null};
+  if(outcome===2)return {group_name:'A',player_a_plato_id:a,player_b_plato_id:b,result_status:'double_no_show',score_a:null,score_b:null} as Series4GroupScoreRow;
   return fixture(a,b,outcome===0?5:0,outcome===1?5:0);
  });
 }
@@ -83,7 +83,7 @@ Deno.test('cutoff above three pending games is safe for every 0-2 settled fixtur
      for(const outcome of [0,1,2] as RestrictedOutcome[]){
       const [a,b]=restrictedPairs[index];
       rows[index]=outcome===2
-       ?{group_name:'A',player_a_plato_id:a,player_b_plato_id:b,result_status:'double_no_show',score_a:null,score_b:null}
+       ?{group_name:'A',player_a_plato_id:a,player_b_plato_id:b,result_status:'double_no_show',score_a:null,score_b:null} as Series4GroupScoreRow
        :fixture(a,b,outcome===0?5:0,outcome===1?5:0);
       finish(at+1);
      }
@@ -98,11 +98,11 @@ Deno.test('cutoff above three pending games is safe for every 0-2 settled fixtur
  assert(checkedStates===154);
 });
 Deno.test('double no-show and an unresolved equal top pair never invent a second-place slot',()=>{
- const rows=[fixture('a','b',null,null),fixture('a','c',5,0),fixture('a','d',5,0),fixture('b','c',5,0),fixture('b','d',5,0),
+ const rows:Series4GroupScoreRow[]=[fixture('a','b',null,null),fixture('a','c',5,0),fixture('a','d',5,0),fixture('b','c',5,0),fixture('b','d',5,0),
   {group_name:'A',player_a_plato_id:'c',player_b_plato_id:'d',result_status:'double_no_show',score_a:null,score_b:null}];
  const tied=fixedSeries4TopTwo(rows,'A');
  assert(tied.size===0);
- const noShow=rows.map(r=>({...r}));
+ const noShow:Series4GroupScoreRow[]=rows.map(r=>({...r}));
  noShow[0]={...noShow[0],result_status:'double_no_show',score_a:null,score_b:null};
  const afterNoShow=fixedSeries4TopTwo(noShow,'A');
  assert(!afterNoShow.has(1)&&!afterNoShow.has(2));
