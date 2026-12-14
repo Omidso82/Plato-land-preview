@@ -499,7 +499,7 @@ function App({publicAccountEntry=false,initialPage,initialAdminSection}:{publicA
    const {error}=await supabase.auth.resend({type:'signup',email,...resendSignupEmailOptions(window.location.origin)});
    if(error)throw error;
    setAuthMode('verify-email');
-   setNotice('اگر حساب در انتظار تأیید باشد، کد شش‌رقمی تازه ارسال می‌شود. پوشهٔ هرزنامه را هم بررسی کن.');
+   setNotice('اگر حساب در انتظار تأیید باشد، کد تازه ارسال می‌شود. پوشهٔ هرزنامه را هم بررسی کن.');
   }catch{
    setNotice('ارسال کد انجام نشد. کمی بعد دوباره تلاش کن.');
   }finally{setAuthBusy(false)}
@@ -509,7 +509,7 @@ async function verifySignupOtp(e:React.FormEvent){
   if(!supabaseConfigured||!supabase||authBusy)return;
   const email=accountEmail.trim();
   const token=normalizeSignupOtp(verificationCode);
-  if(!email||!isValidSignupOtp(token)){setNotice('کد تأیید باید دقیقاً شش رقم باشد.');return}
+  if(!email||!isValidSignupOtp(token)){setNotice('کد تأیید باید دقیقاً هشت رقم باشد.');return}
   setAuthBusy(true);setAuthDebug('');
   try{
    const {data,error}=await supabase.auth.verifyOtp({email,token,type:'signup'});
@@ -548,12 +548,12 @@ async function verifySignupOtp(e:React.FormEvent){
     setNotice('حساب ساخته شد. در حال ورود به PLATO LAND هستی.');
    }else{
     setVerificationCode('');setAuthMode('verify-email');
-    setNotice('کد شش‌رقمی تأیید به ایمیل فرستاده شد. آن را وارد کن تا به‌طور خودکار وارد شوی.');
+    setNotice('');
    }
   }catch{
    setNotice('ثبت‌نام انجام نشد. اطلاعات را بررسی کنید و دوباره تلاش کنید.');
   }finally{setAuthBusy(false)}
-} if(authMode==='verify-email'&&publicAccountEntry&&!profile.loggedIn)return <div className="app-shell login-only-shell"><main className="login-screen"><PublicSiteHeader current="account"/><section className="panel form-panel login-card" aria-live="polite"><div className="auth-lock"><ShieldCheck size={30}/></div><h1>تأیید ایمیل</h1><p>کد شش‌رقمی تأیید ایمیل <strong dir="ltr">{accountEmail}</strong> را وارد کن. پس از تأیید، ورود خودکار انجام می‌شود.</p>{notice&&(isPositiveAuthNotice(notice)?<div role="status" style={{padding:14,border:'1px solid #8e793d',borderRadius:12,color:'#f0d58b',background:'rgba(180,150,60,.08)'}}>{notice}</div>:<div className="auth-inline-error" role="alert">{notice}</div>)}<form onSubmit={verifySignupOtp}><label>کد تأیید شش‌رقمی<input type="text" inputMode="numeric" autoComplete="one-time-code" dir="ltr" pattern="[0-9]{6}" required value={verificationCode} onChange={e=>setVerificationCode(normalizeSignupOtp(e.currentTarget.value))} aria-label="کد تأیید شش‌رقمی"/></label><button type="submit" className="gold-button full-button" disabled={authBusy||!isValidSignupOtp(verificationCode)}>{authBusy?'در حال بررسی…':'تأیید کد و ورود'}</button></form><button type="button" className="gold-button full-button" disabled={authBusy} onClick={()=>void resendConfirmation()}>{authBusy?'در حال ارسال…':'ارسال دوبارهٔ کد تأیید'}</button><p className="form-footnote">اگر ایمیل قبلاً برای این حساب ثبت شده و تأیید نشده است، کد تازه بفرست؛ حساب جدیدی ساخته نمی‌شود.</p><button type="button" className="text-link" onClick={()=>{setAuthMode('register');setNotice('')}}>بازگشت به ثبت‌نام</button></section><PublicSiteFooter/></main></div>;
+} if(authMode==='verify-email'&&publicAccountEntry&&!profile.loggedIn)return <div className="app-shell login-only-shell"><main className="login-screen"><PublicSiteHeader current="account"/><section className="panel form-panel login-card" aria-live="polite"><div className="auth-lock"><ShieldCheck size={30}/></div><h1>تأیید ایمیل</h1><p>کد هشت‌رقمیِ ارسال‌شده به <strong dir="ltr">{accountEmail}</strong> را وارد کن؛ پس از تأیید، ورود خودکار انجام می‌شود.</p>{notice&&(isPositiveAuthNotice(notice)?<div role="status" style={{padding:14,border:'1px solid #8e793d',borderRadius:12,color:'#f0d58b',background:'rgba(180,150,60,.08)'}}>{notice}</div>:<div className="auth-inline-error" role="alert">{notice}</div>)}<form onSubmit={verifySignupOtp}><label>کد تأیید هشت‌رقمی<input type="text" inputMode="numeric" autoComplete="one-time-code" dir="ltr" pattern="[0-9]{8}" maxLength={8} required value={verificationCode} onChange={e=>setVerificationCode(normalizeSignupOtp(e.currentTarget.value))} aria-label="کد تأیید هشت‌رقمی"/></label><button type="submit" className="gold-button full-button" disabled={authBusy||!isValidSignupOtp(verificationCode)}>{authBusy?'در حال بررسی…':'تأیید کد و ورود'}</button></form><button type="button" className="gold-button full-button" disabled={authBusy} onClick={()=>void resendConfirmation()}>{authBusy?'در حال ارسال…':'ارسال دوبارهٔ کد تأیید'}</button><p className="form-footnote">اگر ایمیل قبلاً برای این حساب ثبت شده و تأیید نشده است، کد تازه بفرست؛ حساب جدیدی ساخته نمی‌شود.</p><button type="button" className="text-link" onClick={()=>{setAuthMode('register');setNotice('')}}>بازگشت به ثبت‌نام</button></section><PublicSiteFooter/></main></div>;
  if(recovering)return <div className="app-shell login-only-shell"><main className="login-screen"><PublicSiteHeader current="account"/><section className="panel form-panel login-card"><h1>تعیین رمز عبور جدید</h1><form onSubmit={completePasswordReset}><label>رمز جدید<input type="password" autoComplete="new-password" minLength={8} required value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label><label>تکرار رمز جدید<input type="password" autoComplete="new-password" minLength={8} required value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)}/></label><button className="gold-button full-button" disabled={authBusy||!sessionResolved} type="submit">ذخیره رمز جدید</button></form>{notice&&<div role="status">{notice}</div>}<a href="/account/">بازگشت به حساب کاربری</a></section><PublicSiteFooter/></main></div>;
  const accountTab=tab==='login'||tab==='signup'||tab==='profile'||tab==='rewards';
  if(accountTab&&!profile.loggedIn&&sessionStatus!=='signed-out')return <div className="app-shell login-only-shell"><main className="login-screen"><PublicSiteHeader current="account"/><section className="panel form-panel login-card"><div className="auth-lock"><Crown size={30}/></div><h1>{sessionStatus==='error'?'اتصال به سامانه برقرار نیست.':sessionStatus==='checking'?'در حال بررسی نشست حساب':'در حال دریافت اطلاعات حساب'}</h1><p role={sessionStatus==='error'?'alert':'status'}>{notice||authNotice|| (sessionStatus==='error'?'برای ورود، کمی بعد دوباره تلاش کن.':'اطلاعات حساب پس از تأیید نشست نمایش داده می‌شود.')}</p></section><PublicSiteFooter/></main></div>;
