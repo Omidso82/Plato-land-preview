@@ -74,7 +74,8 @@ try{
   await page.goto(base+'/?page=tournaments');
   const gameCard=page.locator('.game-catalog-card').filter({hasText:'منچ'}).first();
   if(await gameCard.count())await gameCard.click();
-  else await page.locator('.selected-game-banner').waitFor({state:'visible',timeout:10000});
+  else if(await page.locator('.selected-game-banner').count()){}
+  else { report.publicPage={url:page.url(),cards:await page.locator('.game-catalog-card').count(),banner:await page.locator('.selected-game-banner').count(),body:(await page.locator('body').innerText()).slice(0,3000)}; throw new Error('Public games catalog or selected-game banner not rendered'); }
   await page.getByRole('tab',{name:/مسابقات آینده/}).click();
   const card=page.locator('article.tournament-card').filter({hasText:'R05 TEST ONLY — منچ انفرادی'}).first();
   await card.waitFor({state:'visible',timeout:30000});
