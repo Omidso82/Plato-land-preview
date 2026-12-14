@@ -50,6 +50,8 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Create synthetic accounts and open tournament fixture
         env:
+          SUPABASE_URL: ${{ env.R05_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.R05_SERVICE_ROLE_KEY }}
           R02_FIXTURE_PATH: ${{ runner.temp }}/pr451-r05-fixture-private.json
         run: |
           set -euo pipefail
