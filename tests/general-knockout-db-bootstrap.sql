@@ -20,7 +20,8 @@ AS $$
 $$;
 CREATE TABLE public.tournaments(
   id uuid PRIMARY KEY,title text NOT NULL,status text NOT NULL,registration_open boolean NOT NULL DEFAULT false,
-  registration_ends_at timestamptz,starts_at timestamptz,series_name text,game_type text,created_at timestamptz DEFAULT now()
+  registration_ends_at timestamptz,starts_at timestamptz,series_name text,game_type text,
+  platform_settings jsonb NOT NULL DEFAULT '{}'::jsonb,created_at timestamptz DEFAULT now()
 );
 CREATE TABLE public.registrations(
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),tournament_id uuid NOT NULL REFERENCES public.tournaments(id),
