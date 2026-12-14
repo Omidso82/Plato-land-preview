@@ -2,21 +2,21 @@
 
 **Task ID:** PLATO-S4-RESULTS-DISPLAY-20261214  
 **Date:** 2026-12-14  
-**Scope:** Public Series 4 group match result rendering for days 1–2.  
+**Scope:** Public Series 4 group match result rendering, days 1–2.  
 **Production project:** Supabase `dfrppbapaaydbjeflozw` (read-only audit only).
 
 ## Baseline and diagnosis
 
 - Repository: `Omidso82/Plato-land-preview`
 - Main baseline reviewed: `b8be1ab05b0729c78e895ade58d3cf4e75d06628`
-- Live IR, ORG and XYZ `/series4/` pages showed the same match layout and public result data.
-- Root cause: the page is RTL, while the result pair was emitted in A:B order without an LTR isolation. The players are laid out with Player A on the right and Player B on the left. The browser's bidi presentation made the adjacent score appear associated with the opposite player.
-- The match result cards did not change the stored score order. The existing group standings calculator associates `score_a` with Player A and `score_b` with Player B; the production qualification RPC also consumes A/B fields directly. No ranking or qualification defect was found from this visual issue.
-- Current-player-ID projection can display current aliases for historical IDs; that is an existing identity projection and was not changed by this fix.
+- The live IR, ORG and XYZ `/series4/` pages showed the same cards.
+- Root cause: the page is RTL, but the result pair lacked LTR isolation. Player A is laid out on the right, Player B on the left. The browser's bidi presentation made the adjacent score appear associated with the opposite player.
+- Stored records retain A/B scores correctly. The existing standings calculator pairs `score_a` with A and `score_b` with B; the production qualification RPC also consumes A/B directly. No ranking or qualification defect was found.
+- Current-player-ID projection can display current aliases for historical IDs; that existing projection was not changed.
 
 ## Production record audit (read-only)
 
-A fresh SELECT from `public.plato_land_series4_group_match_results` for 2026-12-12 and 2026-12-13 returned 32 rows, 16 per day; every row was `completed`. Each ID and score pair was compared with the public card's contestants and scores. No production result was edited. `S4-E-4` is at version 3; the other 31 records are at version 2.
+A fresh SELECT from `public.plato_land_series4_group_match_results` for 2026-12-12 and 2026-12-13 returned 32 completed rows, 16 per day. Each match ID, participant order, and A/B score was compared against the public cards. No Production result was edited. `S4-E-4` is version 3; the other 31 records are version 2.
 
 | Day | Match | Player A | A | Player B | B |
 |---|---|---|---:|---|---:|
@@ -56,27 +56,29 @@ A fresh SELECT from `public.plato_land_series4_group_match_results` for 2026-12-
 ## Change candidate
 
 - Branch: `work15/s4-rtl-score-display`
-- PR: #449 — https://github.com/Omidso82/Plato-land-preview/pull/449
-- Main source change: `src/Series4PublicDashboard.tsx` only. Isolate score pair with `dir="ltr"`, visually emit B:A so the physical left score matches the left-hand Player B, and provide an explicit accessible label naming Player A/B and their respective scores.
-- Test change: `tests/series4-iphone-local-e2e.mjs` asserts the completed synthetic fixture shows B:A, LTR direction, Player A on the right, and accessible A/B score association.
+- PR #449: https://github.com/Omidso82/Plato-land-preview/pull/449
+- Exact source change: `src/Series4PublicDashboard.tsx` isolates the score pair with `dir="ltr"`, visually emits B:A so the physical left score matches left-hand Player B, and provides an accessible label associating each player with their score.
+- Regression change: `tests/series4-iphone-local-e2e.mjs` checks the completed synthetic fixture's B:A visual order, LTR direction, Player A on the right, and accessible A/B association at 390×844.
+- Documentation: this report.
 - No tournament rule, stored result, ranking/qualification calculation, rewards club, database schema, or migration was changed.
-- Code commit: `e7c16b0aa9093755274d432c00d6336adf44c3be`
-- Latest candidate commit before this report: `ba382f8d096f982d8a363b1844f4c225d5cb1488`
+- Source commit: `e7c16b0aa9093755274d432c00d6336adf44c3be`
+- Test commit before report: `60bb2dc5f4f9ee43f0ad9dd0657bd2f4ceeb18de`
+- Current PR head after report: `8285fb4fe7c57309932ea58aebfdd8ece4c49b6f`
 
 ## Verification
 
-- GitHub Actions Build and typecheck run **49229981871** (run #2175): **success**.
-- Passed: npm ci, TypeScript, production build, auth tests, all configured Deno checks/tests including Series 4 group scoring, isolated PostgreSQL 17 jobs, local controlled iPhone-sized E2E at 390×844, and read-only public guest integration from the allowed IR origin.
-- Branch preview workflow run **49229981996** (#1903): **success**. Its deployment job is configured to run only on manual dispatch from `main`; no PR preview or production deployment occurred.
-- The iPhone assertion is against synthetic completed test data; the IR-origin integration is read-only. No owner-device iPhone acceptance was claimed.
+- Build and typecheck run **49230548674** (#2176) for the current PR head: **success**.
+- Passed: npm ci, TypeScript, production build, auth checks, configured Deno checks/tests including Series 4 group scoring, isolated PostgreSQL 17 jobs, local controlled iPhone-sized E2E at 390×844, and read-only public guest integration from the allowed IR origin.
+- Preview workflow run **49230548770** (#1904): **success**. Deployment is configured for manual dispatch from `main`; no PR preview or production deployment occurred.
+- iPhone assertions use synthetic completed data; the IR-origin integration is read-only. No owner-device acceptance is claimed.
 
-## Release gate and domain status
+## R114 release gate and domains
 
-- At report creation the fix is **not merged or deployed**. Live IR/ORG/XYZ therefore still show the old rendering.
-- IR must be released first through the required R114 PREPARE, artifact verification, backup, DEPLOY and rollback-readiness controls. The prior Work 14 deployment records are historical and do not authorize reuse of an old artifact for this candidate.
-- ORG uses a separate manual deployment workflow from `main`; XYZ release/configuration is a separate status to verify. No domain is to be deployed outside the approved release order and gates.
-- Known historical R114 records reviewed: PREPARE run `49044119280`; DEPLOY run `49044354449`; those belong to an earlier release and are not this candidate's gate evidence.
-- **Outstanding:** complete the current candidate's R114 workflow, preserve its approvals, confirm the exact artifact and backup/rollback controls, then verify IR, ORG and XYZ live parity. Update this report with run IDs, release SHA and results only after each action is observed. If a security gate or permitted release action is unavailable, stop at that exact gate and document the blocker.
+- **No merge or live release has occurred.** IR, ORG and XYZ still show the old rendering.
+- The private IR Operations repo's current `.github/workflows/ir-permanent-release.yml` requires owner-opened PREPARE/DEPLOY issues. Its pinned gate script `scripts/ir-permanent-release.py` has an exact candidate allowlist. It currently pins **R15 to PR #446**, head `dd681e5a6c9e6c39bdbaa6732c882eb356ff4950`, with only three auth files. It does not recognize PR #449 or this result-display file set. The current candidate therefore cannot pass R114 as-is.
+- Historical R114 PREPARE `49044119280` and DEPLOY `49044354449` are from an earlier release and cannot authorize this candidate.
+- ORG deployment is a separate manual workflow from `main`; XYZ release/configuration is a separate status to verify. None was run.
+- I did not loosen or bypass the gate, change its allowlist, merge unrecognized code, or start deployment. Expanding R114 correctly requires an exact new candidate pin and negative/positive self-tests to be reviewed and merged in the private Operations repo before this candidate can enter PREPARE. That gate change is outside the current app PR.
 
 ## Change record
 
@@ -86,5 +88,6 @@ A fresh SELECT from `public.plato_land_series4_group_match_results` for 2026-12-
 | Database/schema migration | No |
 | Match rules or standings/qualification logic changed | No |
 | Rewards club changed | No |
-| Candidate source/test/doc PR | Open, awaiting merge and gated release |
-| Live deployment | Pending R114 |
+| App source/test/report PR #449 | Open; CI successful |
+| R114 current candidate PREPARE/DEPLOY | Blocked: PR #449 is not allowlisted |
+| Live deployment across IR/ORG/XYZ | Pending; all remain on prior rendering |
