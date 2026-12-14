@@ -32,8 +32,22 @@ The production state supplied by central management remains authoritative for th
 
 The candidate adds automated coverage for 14- and 16-player draws, automatic semifinal winner/loser promotion, final and third-place scores, public visibility settings, removal of a synthetic test draw while registration is reopened, and public registration status. The existing 23-player general knockout integration test remains in place.
 
-Verification result: pending GitHub Actions on the draft candidate. Production database changes, deployment, ORG/XYZ release, and actual tournament data changes are out of scope.
+Verification result: Targeted isolated verification passed on code commit `dfd093bd34f5c5f44bf11874b821a57665db8b79` (Build and typecheck run 49378893632):
+- TypeScript, production build, Auth redirect/profile regressions, and the configured Deno unit suite passed.
+- Targeted public knockout unit tests passed, including 14/16 entry brackets and registration lifecycle states.
+- Isolated PostgreSQL integration passed: 23-player general knockout; 14- and 16-player Mench brackets; ordinary 2-point and final/third-place 4-point validation; semifinal winner/loser promotion; public names/Plato IDs and results; publicBracket true/false; synthetic draw cleanup after reopening registration.
+- Controlled local guest iPhone end-to-end passed at 390×844; the read-only browser guard reported no attempted writes.
+- The automatically triggered read-only IR Series 4 mobile check loaded the live page without write attempts but failed two unrelated Series 4 assertions (“saved bracket slots and progression are shown” and “public bracket shows saved qualifier labels and feeder match IDs”). The log shows those checks on the live Series 4 page; this run does not establish a baseline comparison, so the failure is recorded as unresolved/outside the Mench target rather than called a regression or pass.
+- The website deployment workflow uploaded its build artifact but skipped the deploy job. An automatic Cloudflare Pages branch preview was created; no .ir/.org/.xyz production deployment or database write occurred.
+
+## Candidate and release gate
+
+Draft PR #457: https://github.com/Omidso82/Plato-land-preview/pull/457  
+Branch: `work17/general-knockout-public-recovery-20261214`  
+Code commit verified above; the latest branch head is a test-fixture/documentation-only follow-up.
+
+The exact R114 PREPARE bundle and hashes are not yet available. The existing R114 procedure requires the exact merged candidate SHA; PR #457 remains draft/unmerged, and no merge or production-capable action was taken. Therefore the code candidate is ready for central review, while official R114 PREPARE and any deployment remain pending the approved merge/source SHA and management’s release decision. Registration remains open; no real bracket, score, or tournament data was created or changed.
 
 ## Release gate
 
-Release remains blocked until central management reviews the exact candidate and completes the R114 approval and artifact-binding process. This document and the code candidate do not authorize deployment.
+Release remains blocked until central management reviews the exact candidate and approves the merge/source SHA needed for R114 PREPARE. Final R114 deployment requires a separate management approval and exact artifact binding. This document and the code candidate do not authorize deployment.
