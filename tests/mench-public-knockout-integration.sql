@@ -23,7 +23,7 @@ BEGIN
   INSERT INTO public.tournaments(id,title,status,registration_open,series_name,game_type,platform_settings)
   VALUES
     (v14,'Synthetic Mench 14','published',false,'QA','منچ','{"publicBracket":true}'::jsonb),
-    (v16,'Synthetic Mench 16 hidden','published',false,'QA','منچ','{"publicBracket":false}'::jsonb),
+    (v16,'Synthetic Mench 16','published',false,'QA','منچ','{"publicBracket":true}'::jsonb),
     (v_reset,'Synthetic draw reset','published',false,'QA','منچ','{"publicBracket":true}'::jsonb),
     (v_hidden,'Synthetic hidden draw','published',false,'QA','منچ','{"publicBracket":false}'::jsonb);
   INSERT INTO public.registrations(tournament_id,status,is_reserve,registration_type,display_name,plato_id,player_id)
