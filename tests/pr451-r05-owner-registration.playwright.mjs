@@ -10,7 +10,7 @@ const output=process.env.R05_ARTIFACT_DIR||'artifacts/pr451-r05';
 await mkdir(output,{recursive:true});
 const report={target:'PR #451 candidate e949e48dd6916971809933c7fa128ae73e9058f4',environment:'local disposable Supabase + synthetic accounts',checks:[],screenshots:[]};
 const serviceClient=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
-const browser=await chromium.launch({headless:true,args:['--no-proxy-server']});
+const browser=await chromium.launch({headless:true,args:['--no-proxy-server']});\nconst networkDiagnostics=[];
 function check(name,pass,details){report.checks.push({name,pass:!!pass,...(details===undefined?{}:{details})});if(!pass)throw new Error('Failed: '+name);}
 async function capture(page,name){const path=output+'/'+name+'.png';await page.screenshot({path,fullPage:false});report.screenshots.push(path);}
 async function login(page,email,password){
@@ -72,7 +72,7 @@ try{
  async function publicStatus(open){
   await page.goto(base+'/?page=tournaments');
   const game=page.locator('article.game-catalog-card').filter({hasText:'منچ'}).first();
-  await game.waitFor({state:'visible',timeout:30000});
+  await game.waitFor({state:'visible',timeout:10000}).catch(async error=>{report.publicPageDiagnostics={url:page.url(),body:(await page.locator('body').innerText().catch(()=>'' )).slice(0,2500),network:networkDiagnostics};await capture(page,'public-game-catalog-missing').catch(()=>{});throw error});
   await game.click();
   await page.getByRole('tab',{name:/مسابقات آینده/}).click();
   const card=page.locator('article.tournament-card').filter({hasText:'R02 TEST ONLY — سری اول حذفی منچ انفرادی'}).first();
@@ -101,7 +101,7 @@ try{
  report.finished=true;
  await nonownerPage.close();
  await page.close();
-}catch(error){report.fatal=String(error?.stack||error)}
+}catch(error){report.fatal=String(error?.stack||error);report.networkDiagnostics=networkDiagnostics;}
 finally{
  await writeFile(output+'/report.json',JSON.stringify(report,null,2));
  await browser.close();
