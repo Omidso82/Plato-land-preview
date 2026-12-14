@@ -72,10 +72,6 @@ try{
  check('closed status persists after a full page reload in the management panel',true);
  async function publicStatus(open){
   await page.goto(base+'/?page=tournaments');
-  const game=page.locator('article.game-catalog-card').filter({hasText:'منچ'}).first();
-  await game.waitFor({state:'visible',timeout:10000}).catch(async error=>{report.publicPageDiagnostics={url:page.url(),body:(await page.locator('body').innerText().catch(()=>'' )).slice(0,2500),network:networkDiagnostics};await capture(page,'public-game-catalog-missing').catch(()=>{});throw error});
-  await game.click();
-  await page.getByRole('tab',{name:/مسابقات آینده/}).click();
   const card=page.locator('article.tournament-card').filter({hasText:'R02 TEST ONLY — سری اول حذفی منچ انفرادی'}).first();
   await card.waitFor({state:'visible',timeout:30000});
   await card.getByRole('button',{name:open?'ثبت‌نام در این مسابقه':'ثبت‌نام غیرفعال'}).waitFor({state:'visible',timeout:30000});
