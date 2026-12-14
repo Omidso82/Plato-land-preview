@@ -76,7 +76,7 @@ function updateWinner(rounds:Round[],roundIndex:number,matchIndex:number,winnerI
  return next;
 }
 
-export default function CompetitionVisuals({ tournaments }: { tournaments:Tournament[]; registrations?:Registration[] }) {
+export default function CompetitionVisuals<T extends Tournament>({ tournaments, registrationAvailable, registrationClosed: isRegistrationClosed }: { tournaments:T[]; registrations?:Registration[]; registrationAvailable:(t:T)=>boolean; registrationClosed:(t:T)=>boolean }) {
  const [tournamentId,setTournamentId] = useState('');
  const [manualTournamentSelection,setManualTournamentSelection] = useState(false);
  const [players,setPlayers] = useState<Player[]>([]);
@@ -90,7 +90,7 @@ export default function CompetitionVisuals({ tournaments }: { tournaments:Tourna
  const [registrationsError,setRegistrationsError] = useState('');
  const tournament = tournaments.find(t=>t.id===tournamentId);
  const knockoutOnly=tournament?.progression==='knockout_only';
- const registrationClosed=tournament?.status==='بسته';
+ const registrationClosed=!!tournament&&isRegistrationClosed(tournament);
  const loadTournamentRegistrations = useCallback(async () => {
   if(!tournamentId || !supabase){setDatabaseRegistrations([]);return;}
   setRegistrationsLoading(true);setRegistrationsError('');
@@ -167,7 +167,7 @@ export default function CompetitionVisuals({ tournaments }: { tournaments:Tourna
  return <section className="live-competition panel">
   <div className="live-head"><div><span className="live-kicker">LIVE COMPETITION BUILDER</span><h2>نمایش گرافیکی زندهٔ مسابقه</h2><p>ساختار نمایشی متناسب با فرمت انتخاب‌شدهٔ مسابقه</p></div><BarChart3 size={28}/></div>
   <label className="live-select">انتخاب مسابقه<select value={tournamentId} onChange={e=>{setManualTournamentSelection(true);setTournamentId(e.target.value)}}>{tournaments.map(t=>{const count=databaseRegistrations.filter(r=>r.tournamentId===t.id&&['approved','registered'].includes(r.status)&&!r.is_reserve).length;const duplicates=tournaments.filter(x=>x.title===t.title).length>1;return <option key={t.id} value={t.id}>{t.title}{duplicates?' · '+t.id.slice(0,8):''} · {count} تأییدشده</option>})}</select></label>
-  {tournament&&<div className="live-stats"><div><strong>{entrants.length}</strong><span>بازیکن تأییدشده</span></div><div><strong>{knockoutOnly?'-':pots.length}</strong><span>{knockoutOnly?'بدون سیدبندی':'سبد سیدبندی'}</span></div><div><strong>{knockoutOnly?(knockoutRounds.length||'—'):groups.length}</strong><span>{knockoutOnly?'مراحل حذفی':'گروه قرعه‌کشی'}</span></div><div><strong>{knockoutOnly?(registrationClosed?'بسته':'باز'):(drawReady?'آماده':'—')}</strong><span>{knockoutOnly?'وضعیت ثبت‌نام':'وضعیت قرعه'}</span></div></div>}
+  {tournament&&<div className="live-stats"><div><strong>{entrants.length}</strong><span>بازیکن تأییدشده</span></div><div><strong>{knockoutOnly?'-':pots.length}</strong><span>{knockoutOnly?'بدون سیدبندی':'سبد سیدبندی'}</span></div><div><strong>{knockoutOnly?(knockoutRounds.length||'—'):groups.length}</strong><span>{knockoutOnly?'مراحل حذفی':'گروه قرعه‌کشی'}</span></div><div><strong>{knockoutOnly?(tournament&&registrationAvailable(tournament)?'باز':registrationClosed?'بسته':'غیرفعال'):(drawReady?'آماده':'—')}</strong><span>{knockoutOnly?'وضعیت ثبت‌نام':'وضعیت قرعه'}</span></div></div>}
   <div className="live-actions"><button type="button" className="outline-button" onClick={()=>void loadTournamentRegistrations()} disabled={registrationsLoading}><RotateCcw size={15}/> {registrationsLoading?'در حال بروزرسانی…':'بروزرسانی فهرست تأییدشدگان'}</button></div>{registrationsError&&<p className="live-empty">{registrationsError}</p>}
   {knockoutOnly ? <>
    <div className="live-section live-disabled-section"><div className="live-section-title"><h3><ListOrdered size={18}/> سیدبندی و رتبه‌بندی</h3><small>برای فرمت فقط حذفی کاربرد ندارد</small></div><div className="live-disabled-content"><p>در مسابقهٔ فقط حذفی، سیدبندی و رتبه‌بندی انجام نمی‌شود. جایگاه بازیکنان با قرعه‌کشی تصادفی تعیین خواهد شد.</p></div></div>
