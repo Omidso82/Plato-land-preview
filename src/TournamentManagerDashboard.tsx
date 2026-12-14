@@ -34,7 +34,7 @@ export default function TournamentManagerDashboard({ owner = false }: { owner?: 
       let ids: string[] = [];
       const permissionMap:Record<string,string[]>={};
       if (owner) {
-        const { data: tsAll, error: tsAllError } = await supabase.from('tournaments').select('id,title,capacity,platform_settings,game_type,series_name,status,registration_open');
+        const { data: tsAll, error: tsAllError } = await supabase.from('tournaments').select('id,title,capacity,platform_settings,game_type,series_name,status,registration_open,registration_starts_at,registration_ends_at');
         if (tsAllError) throw tsAllError;
         ids = (tsAll || []).map((x: any) => x.id);
         ids.forEach(id=>permissionMap[id]=allManagerSections);
@@ -60,7 +60,7 @@ export default function TournamentManagerDashboard({ owner = false }: { owner?: 
       if (!ids.length) { setRows([]); setTournaments({}); setCompetitionTournaments([]); return; }
 
       const { data: ts, error: tsError } = await supabase.from('tournaments')
-        .select('id,title,capacity,platform_settings,game_type,series_name,status,registration_open')
+        .select('id,title,capacity,platform_settings,game_type,series_name,status,registration_open,registration_starts_at,registration_ends_at')
         .in('id', ids);
       if (tsError) throw tsError;
 
@@ -90,7 +90,7 @@ export default function TournamentManagerDashboard({ owner = false }: { owner?: 
         qualifiersPerGroup:String(t.platform_settings?.qualifiersPerGroup||'2'),
         publicSeeding:t.platform_settings?.publicSeeding!==false,publicDraw:t.platform_settings?.publicDraw!==false,
         publicTables:t.platform_settings?.publicTables!==false,publicBracket:t.platform_settings?.publicBracket!==false,
-        status:t.status==='draft'?'پیش‌نویس':t.registration_open?'در حال ثبت‌نام':'بسته'
+        status:t.status==='draft'?'پیش‌نویس':t.registration_open?'در حال ثبت‌نام':'بسته', dbStatus:t.status, registrationOpen:t.registration_open===true, registrationStartsAt:t.registration_starts_at, registrationEndsAt:t.registration_ends_at
       })));
 
       const evidenceMap = new Map((evidence || []).map((e: any) => [e.registration_id, e.storage_path]));
@@ -192,7 +192,7 @@ export default function TournamentManagerDashboard({ owner = false }: { owner?: 
         </section>;
       })
     }
-    {competitionTournaments.length>0&&<div className="manager-competition-tools"><CompetitionVisuals tournaments={competitionTournaments}/></div>}
+    {competitionTournaments.length>0&&<div className="manager-competition-tools"><CompetitionVisuals tournaments={competitionTournaments} registrationAvailable={t=>t.dbStatus==='published'&&t.registrationOpen&&(!t.registrationStartsAt||Date.parse(t.registrationStartsAt)<=Date.now())&&(!t.registrationEndsAt||Date.parse(t.registrationEndsAt)>Date.now())} registrationClosed={t=>t.dbStatus==='published'&&(!t.registrationOpen||!!t.registrationEndsAt&&Date.parse(t.registrationEndsAt)<=Date.now())}/></div>}
     <div className="form-footnote"><ClipboardList size={14}/> مجوزهای ثبت‌نام، گروه‌بندی، زمان‌بندی و نتایج برای هر مسابقه جداگانه در دیتابیس کنترل می‌شوند.</div>
   </section>;
 }
