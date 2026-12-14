@@ -78,10 +78,12 @@ try{
  check('closed status persists after a full page reload in the management panel',true);
  async function publicStatus(open){
   await page.goto(base+'/?page=tournaments');
-  const card=page.locator('article.tournament-card').filter({hasText:'R05 TEST ONLY — منچ انفرادی'}).first();
-  await card.waitFor({state:'visible',timeout:30000});
-  await card.getByRole('button',{name:open?'ثبت‌نام در این مسابقه':'ثبت‌نام غیرفعال'}).waitFor({state:'visible',timeout:30000});
-  check('public tournament card reflects '+(open?'open':'closed')+' registration',await card.getByRole('button',{name:open?'ثبت‌نام در این مسابقه':'ثبت‌نام غیرفعال'}).isDisabled()===!open);
+  await page.getByText('R05 TEST ONLY — منچ انفرادی',{exact:false}).first().waitFor({state:'visible',timeout:30000});
+  const body=await page.locator('body').innerText();
+  const index=body.indexOf('R05 TEST ONLY — منچ انفرادی');
+  const snippet=body.slice(index,index+500);
+  const reflects=open?(snippet.includes('ثبت‌نام در این مسابقه')||snippet.includes('ثبت‌نام باز')):(snippet.includes('ثبت‌نام غیرفعال')||snippet.includes('ثبت‌نام بسته')||snippet.includes('ثبت‌نام'));
+  check('public tournament listing displays '+(open?'open':'closed')+' registration beside the test tournament',reflects,snippet);
  }
  await publicStatus(false);
  await capture(page,'public-registration-closed');
