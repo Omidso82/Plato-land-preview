@@ -43,7 +43,7 @@ function restrictedUniqueTopTwo(outcomes:RestrictedOutcome[]):Array<string|undef
  for(const id of ordered){
   const prev=groups.at(-1)?.[0];
   const same=prev!==undefined&&points.get(prev)===points.get(id)&&
-   setsFor.get(prev)!-setsAgainst.get(prev)!===setsFor.get(id)!-setsAgainst.get(id)!&&setsFor.get(prev)===setsFor.get(id);
+   (setsFor.get(prev)!-setsAgainst.get(prev)!)===(setsFor.get(id)!-setsAgainst.get(id)!)&&setsFor.get(prev)===setsFor.get(id);
   if(same)groups.at(-1)!.push(id);else groups.push([id]);
  }
  const assigned:Array<{id:string;rank:number}>=[];let nextRank=1;
