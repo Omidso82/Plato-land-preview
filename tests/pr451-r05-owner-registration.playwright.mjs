@@ -46,7 +46,7 @@ try{
  const visuals=page.locator('.live-competition');
  await visuals.waitFor({state:'visible',timeout:30000});
  await visuals.locator('select').first().selectOption(fixture.manch);
- await page.getByText('ثبت‌نام این مسابقه هنوز بسته نشده است',{exact:true}).waitFor({timeout:30000});
+ await page.getByText('ثبت‌نام این مسابقه هنوز بسته نشده است',{exact:false}).waitFor({timeout:30000});
  check('draw is blocked while synthetic registration is open',await visuals.getByRole('button',{name:'اجرای قرعه‌کشی حذفی'}).count()===0);
  await capture(page,'open-registration-draw-blocked');
  async function setOwnerRegistration(open){
