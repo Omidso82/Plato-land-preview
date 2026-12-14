@@ -41,7 +41,7 @@ try{
  await login(page,fixture.ownerEmail,fixture.ownerPassword);
  check('owner session reaches authenticated app route',page.url().includes('page=')||page.url().endsWith('/'));
  await page.goto(base+'/account?page=admin&section=tournaments');
- const management=page.locator('.admin-tournament').filter({hasText:'R02 TEST ONLY — سری اول حذفی منچ انفرادی'}).first();
+ const management=page.locator('.admin-tournament').filter({hasText:'R05 TEST ONLY — منچ انفرادی'}).first();
  await management.waitFor({state:'visible',timeout:30000});
  check('admin panel initially shows open state',/ثبت‌نام باز/.test(await management.innerText()));
  const visuals=page.locator('.live-competition');
@@ -51,7 +51,7 @@ try{
  check('draw is blocked while synthetic registration is open',await visuals.getByRole('button',{name:'اجرای قرعه‌کشی حذفی'}).count()===0);
  await capture(page,'open-registration-draw-blocked');
  async function setOwnerRegistration(open){
-  const row=page.locator('.admin-tournament').filter({hasText:'R02 TEST ONLY — سری اول حذفی منچ انفرادی'}).first();
+  const row=page.locator('.admin-tournament').filter({hasText:'R05 TEST ONLY — منچ انفرادی'}).first();
   await row.getByRole('button',{name:/ویرایش/}).click();
   const form=page.locator('form.form-panel').filter({hasText:'باز بودن ثبت‌نام (طبق زمان‌بندی تعیین‌شده)'});
   await form.waitFor({state:'visible',timeout:10000});
@@ -60,7 +60,7 @@ try{
   if(current!==open)await toggle.setChecked(open);
   await form.getByRole('button',{name:/ذخیرهٔ ویرایش/}).click();
   await page.getByText('تغییرات مسابقه در پایگاه داده ذخیره شد.',{exact:false}).waitFor({timeout:30000});
-  await page.locator('.admin-tournament').filter({hasText:'R02 TEST ONLY — سری اول حذفی منچ انفرادی'}).first().getByText(open?'ثبت‌نام باز':'ثبت‌نام بسته',{exact:false}).waitFor({timeout:30000});
+  await page.locator('.admin-tournament').filter({hasText:'R05 TEST ONLY — منچ انفرادی'}).first().getByText(open?'ثبت‌نام باز':'ثبت‌نام بسته',{exact:false}).waitFor({timeout:30000});
  }
  await setOwnerRegistration(false);
  await visuals.getByRole('button',{name:'اجرای قرعه‌کشی حذفی'}).waitFor({state:'visible',timeout:30000});
@@ -68,11 +68,11 @@ try{
  await capture(page,'owner-closed-draw-available');
  await page.reload();
  await page.goto(base+'/account?page=admin&section=tournaments');
- await page.locator('.admin-tournament').filter({hasText:'R02 TEST ONLY — سری اول حذفی منچ انفرادی'}).first().getByText('ثبت‌نام بسته',{exact:false}).waitFor({timeout:30000});
+ await page.locator('.admin-tournament').filter({hasText:'R05 TEST ONLY — منچ انفرادی'}).first().getByText('ثبت‌نام بسته',{exact:false}).waitFor({timeout:30000});
  check('closed status persists after a full page reload in the management panel',true);
  async function publicStatus(open){
   await page.goto(base+'/?page=tournaments');
-  const card=page.locator('article.tournament-card').filter({hasText:'R02 TEST ONLY — سری اول حذفی منچ انفرادی'}).first();
+  const card=page.locator('article.tournament-card').filter({hasText:'R05 TEST ONLY — منچ انفرادی'}).first();
   await card.waitFor({state:'visible',timeout:30000});
   await card.getByRole('button',{name:open?'ثبت‌نام در این مسابقه':'ثبت‌نام غیرفعال'}).waitFor({state:'visible',timeout:30000});
   check('public tournament card reflects '+(open?'open':'closed')+' registration',await card.getByRole('button',{name:open?'ثبت‌نام در این مسابقه':'ثبت‌نام غیرفعال'}).isDisabled()===!open);
@@ -80,11 +80,11 @@ try{
  await publicStatus(false);
  await capture(page,'public-registration-closed');
  await page.goto(base+'/account?page=admin&section=tournaments');
- await page.locator('.admin-tournament').filter({hasText:'R02 TEST ONLY — سری اول حذفی منچ انفرادی'}).first().waitFor({state:'visible',timeout:30000});
+ await page.locator('.admin-tournament').filter({hasText:'R05 TEST ONLY — منچ انفرادی'}).first().waitFor({state:'visible',timeout:30000});
  await setOwnerRegistration(true);
  await page.reload();
  await page.goto(base+'/account?page=admin&section=tournaments');
- await page.locator('.admin-tournament').filter({hasText:'R02 TEST ONLY — سری اول حذفی منچ انفرادی'}).first().getByText('ثبت‌نام باز',{exact:false}).waitFor({timeout:30000});
+ await page.locator('.admin-tournament').filter({hasText:'R05 TEST ONLY — منچ انفرادی'}).first().getByText('ثبت‌نام باز',{exact:false}).waitFor({timeout:30000});
  check('owner reopens registration and open state persists after reload',true);
  await publicStatus(true);
  await capture(page,'public-registration-open');
