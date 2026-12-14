@@ -80,9 +80,6 @@ BEGIN
     IF match_row->>'winner_registration_id' IS NULL THEN
       RAISE EXCEPTION 'final and third-place winner were not recorded for % entrants',expected_count;
     END IF;
-    SELECT value INTO first_semifinal FROM jsonb_array_elements(draw->'matches') value WHERE value->>'stage'='R4' ORDER BY value->>'key' LIMIT 1;
-    SELECT value INTO second_semifinal FROM jsonb_array_elements(draw->'matches') value WHERE value->>'stage'='R4' ORDER BY value->>'key' OFFSET 1 LIMIT 1;
-    SELECT value INTO third_match FROM jsonb_array_elements(draw->'matches') value WHERE value->>'stage'='third_place';
     public_bracket := public.tournament_knockout_public_bracket(tournament_id);
     IF public_bracket IS NULL THEN RAISE EXCEPTION 'public bracket missing for publicBracket=true, roster %',expected_count; END IF;
     IF public_bracket::text LIKE '%registration_id%' OR public_bracket::text LIKE '%player_id%' THEN RAISE EXCEPTION 'public bracket leaked internal identifiers'; END IF;
