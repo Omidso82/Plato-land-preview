@@ -79,11 +79,13 @@ try{
  async function publicStatus(open){
   await page.goto(base+'/?page=tournaments');
   await page.getByText('R05 TEST ONLY — منچ انفرادی',{exact:false}).first().waitFor({state:'visible',timeout:30000});
-  const body=await page.locator('body').innerText();
-  const index=body.indexOf('R05 TEST ONLY — منچ انفرادی');
-  const snippet=body.slice(index,index+500);
-  const reflects=open?(snippet.includes('ثبت‌نام در این مسابقه')||snippet.includes('ثبت‌نام باز')):(snippet.includes('ثبت‌نام غیرفعال')||snippet.includes('ثبت‌نام بسته')||snippet.includes('ثبت‌نام'));
-  check('public tournament listing displays '+(open?'open':'closed')+' registration beside the test tournament',reflects,snippet);
+  const dom=await page.getByText('R05 TEST ONLY — منچ انفرادی',{exact:false}).first().evaluate(el=>{const ancestors=[];let n=el;for(let i=0;n&&i<7;i++,n=n.parentElement)ancestors.push({tag:n.tagName,className:String(n.className||''),text:(n.innerText||'').slice(0,800)});return ancestors});
+  const cards=await page.locator('.tournament-card').evaluateAll(nodes=>nodes.map(n=>({title:n.querySelector('h3')?.innerText,text:(n.innerText||'').slice(0,500)})));
+  report.publicPage={expected:open?'open':'closed',dom,cards};
+  const item=cards.find(card=>card.title?.includes('R05 TEST ONLY — منچ انفرادی'));
+  const snippet=item?.text||'';
+  const reflects=open?snippet.includes('ثبت‌نام در این مسابقه'):snippet.includes('ثبت‌نام غیرفعال');
+  check('public tournament card reflects '+(open?'open':'closed')+' registration',reflects,{snippet,dom,cards});
  }
  await publicStatus(false);
  await capture(page,'public-registration-closed');
