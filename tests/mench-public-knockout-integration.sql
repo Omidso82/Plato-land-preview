@@ -61,6 +61,15 @@ BEGIN
       RAISE EXCEPTION '16-player bracket must start directly at 16 with no byes';
     END IF;
 
+    public_bracket := public.tournament_knockout_public_bracket(tournament_id);
+    IF public_bracket IS NULL THEN RAISE EXCEPTION 'public bracket missing before results for roster %',expected_count; END IF;
+    IF EXISTS (
+      SELECT 1 FROM jsonb_array_elements(public_bracket->'matches') value
+      WHERE value->>'winner_plato_id' IS NOT NULL
+    ) THEN
+      RAISE EXCEPTION 'unresolved public matches must not expose a winner for roster %',expected_count;
+    END IF;
+
     SELECT value->>'key' INTO first_ordinary
     FROM jsonb_array_elements(draw->'matches') value
     WHERE value->>'stage' NOT IN ('final','third_place')

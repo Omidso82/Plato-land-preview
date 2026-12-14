@@ -6,7 +6,7 @@ on:
     branches: [main, rewards/h19-integration]
 jobs:
   general-knockout-postgres-e2e:
-    if: contains(github.head_ref, 'general-knockout') || contains(github.ref_name, 'general-knockout')
+    if: contains(github.head_ref, 'general-knockout') || contains(github.ref_name, 'general-knockout') || startsWith(github.head_ref, 'work17/')
     runs-on: ubuntu-latest
     services:
       postgres:
