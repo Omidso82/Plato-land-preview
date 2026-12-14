@@ -12,6 +12,7 @@ const report={target:'PR #451 candidate e949e48dd6916971809933c7fa128ae73e9058f4
 const serviceClient=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
 const browser=await chromium.launch({headless:true,args:['--no-proxy-server']});
 const networkDiagnostics=[];
+ browser.on('requestfailed',request=>networkDiagnostics.push({url:request.url(),failure:request.failure()?.errorText||'unknown'}));
 function check(name,pass,details){report.checks.push({name,pass:!!pass,...(details===undefined?{}:{details})});if(!pass)throw new Error('Failed: '+name);}
 async function capture(page,name){const path=output+'/'+name+'.png';await page.screenshot({path,fullPage:false});report.screenshots.push(path);}
 async function login(page,email,password){
@@ -24,6 +25,8 @@ async function login(page,email,password){
 }
 const ownerClient=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false}});
 try{
+ const publicGames=await createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false}}).from('site_games').select('id,name,enabled').eq('enabled',true);
+ check('local anon API exposes the synthetic public game catalog',!publicGames.error&&(publicGames.data||[]).some(row=>row.name==='منچ'),publicGames.error?.message||publicGames.data);
  const ownerAuth=await ownerClient.auth.signInWithPassword({email:fixture.ownerEmail,password:fixture.ownerPassword});
  if(ownerAuth.error)throw ownerAuth.error;
  const ownerRole=await ownerClient.rpc('current_user_role');
@@ -72,7 +75,7 @@ try{
  check('closed status persists after a full page reload in the management panel',true);
  async function publicStatus(open){
   await page.goto(base+'/?page=tournaments');
-  await page.locator('.game-catalog-grid, .selected-game-banner').first().waitFor({state:'visible',timeout:30000});
+  try{await page.locator('.game-catalog-grid, .selected-game-banner').first().waitFor({state:'visible',timeout:30000});}catch(error){report.publicPage={url:page.url(),cards:await page.locator('.game-catalog-card').count(),banner:await page.locator('.selected-game-banner').count(),body:(await page.locator('body').innerText()).slice(0,2000),networkDiagnostics};throw error;}
   const gameCard=page.locator('.game-catalog-card').filter({hasText:'منچ'}).first();
   if(await gameCard.count())await gameCard.click();
   else if(await page.locator('.selected-game-banner').count()){}
