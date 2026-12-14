@@ -9,5 +9,5 @@ export function normalizeSignupOtp(value) {
 }
 
 export function isValidSignupOtp(value) {
-  return /^[0-9]{6}$/.test(String(value ?? ''));
+  return /^[0-9]{8}$/.test(String(value ?? ''));
 }
