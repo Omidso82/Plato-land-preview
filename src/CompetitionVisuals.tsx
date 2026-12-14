@@ -76,7 +76,7 @@ function updateWinner(rounds:Round[],roundIndex:number,matchIndex:number,winnerI
  return next;
 }
 
-export default function CompetitionVisuals({ tournaments }: { tournaments:Tournament[]; registrations?:Registration[] }) {
+export default function CompetitionVisuals<T extends Tournament>({ tournaments, registrationAvailable }: { tournaments:T[]; registrations?:Registration[]; registrationAvailable:(t:T)=>boolean }) {
  const [tournamentId,setTournamentId] = useState('');
  const [manualTournamentSelection,setManualTournamentSelection] = useState(false);
  const [players,setPlayers] = useState<Player[]>([]);
@@ -90,7 +90,7 @@ export default function CompetitionVisuals({ tournaments }: { tournaments:Tourna
  const [registrationsError,setRegistrationsError] = useState('');
  const tournament = tournaments.find(t=>t.id===tournamentId);
  const knockoutOnly=tournament?.progression==='knockout_only';
- const registrationClosed=tournament?.status==='بسته';
+ const registrationClosed=!!tournament&&!registrationAvailable(tournament);
  const loadTournamentRegistrations = useCallback(async () => {
   if(!tournamentId || !supabase){setDatabaseRegistrations([]);return;}
   setRegistrationsLoading(true);setRegistrationsError('');
