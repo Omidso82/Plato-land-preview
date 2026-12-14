@@ -104,7 +104,7 @@ BEGIN
   PERFORM public.tournament_knockout_create_draw(v_reset);
   IF (public.tournament_knockout_admin_snapshot(v_reset)->>'locked')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'synthetic draw was not created'; END IF;
   UPDATE public.tournaments SET registration_open=true,registration_ends_at=pg_catalog.now()+interval '1 hour' WHERE id=v_reset;
-  DELETE FROM public.tournament_knockout_draws WHERE tournament_id=v_reset;
+  DELETE FROM public.tournament_knockout_draws AS d WHERE d.tournament_id=v_reset;
   snapshot := public.tournament_knockout_admin_snapshot(v_reset);
   IF (snapshot->>'locked')::boolean IS NOT FALSE OR snapshot->'draw' IS DISTINCT FROM 'null'::jsonb THEN RAISE EXCEPTION 'cleared synthetic draw remained in the manager snapshot'; END IF;
   IF public.tournament_knockout_public_bracket(v_reset) IS NOT NULL OR public.tournament_knockout_public_index() ? v_reset::text THEN
