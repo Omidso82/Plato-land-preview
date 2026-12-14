@@ -1,0 +1,88 @@
+name: PR451 R05 isolated registration acceptance
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/pr451-r05-isolated.yml'
+      - 'tests/pr451-r05-*'
+permissions:
+  contents: read
+jobs:
+  owner-registration-isolated-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Fetch and pin PR #451 candidate source
+        env:
+          CANDIDATE_SHA: e949e48dd6916971809933c7fa128ae73e9058f4
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin "$CANDIDATE_SHA"
+          git worktree add "$RUNNER_TEMP/plato-pr451-candidate" "$CANDIDATE_SHA"
+          cp tests/pr451-r05-* "$RUNNER_TEMP/plato-pr451-candidate/tests/"
+          cd "$RUNNER_TEMP/plato-pr451-candidate"
+          npm ci --no-audit --no-fund
+          npm install --no-save --no-package-lock --no-audit --no-fund @playwright/test@1.66.0
+          npx playwright install --with-deps chromium
+      - name: Start disposable local Supabase only
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pr451-r05-supabase"
+          cd "$RUNNER_TEMP/pr451-r05-supabase"
+          npx supabase init --force
+          npx supabase start --exclude studio,mailpit,logflare,vector
+          npx supabase status -o env > "$RUNNER_TEMP/pr451-r05-supabase.env"
+          set -a
+          . "$RUNNER_TEMP/pr451-r05-supabase.env"
+          set +a
+          case "$API_URL" in http://127.0.0.1:54321) ;; *) echo "Refusing non-local Supabase URL"; exit 1 ;; esac
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/plato-pr451-candidate/tests/work9-r02-ui-bootstrap.sql"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/plato-pr451-candidate/tests/pr451-r05-owner-tournament-rls.sql"
+          {
+            echo "R05_SUPABASE_URL=$API_URL"
+            echo "R05_ANON_KEY=$ANON_KEY"
+            echo "R05_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+            echo "R05_DB_URL=$DB_URL"
+          } >> "$GITHUB_ENV"
+      - name: Create synthetic accounts and open tournament fixture
+        env:
+          SUPABASE_URL: ${{ env.R05_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.R05_SERVICE_ROLE_KEY }}
+          R02_FIXTURE_PATH: ${{ runner.temp }}/pr451-r05-fixture-private.json
+        run: |
+          set -euo pipefail
+          node "$RUNNER_TEMP/plato-pr451-candidate/tests/work9-r02-prepare-ui-fixture.mjs"
+          SUPABASE_URL="$R05_SUPABASE_URL" SUPABASE_SERVICE_ROLE_KEY="$R05_SERVICE_ROLE_KEY" R02_FIXTURE_PATH="$R02_FIXTURE_PATH" node "$RUNNER_TEMP/plato-pr451-candidate/tests/pr451-r05-seed-fixture.mjs"
+          echo "R02_FIXTURE_PATH=$R02_FIXTURE_PATH" >> "$GITHUB_ENV"
+      - name: Build exact candidate against local-only Supabase
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/plato-pr451-candidate"
+          VITE_SUPABASE_LOCAL_TEST=true VITE_SUPABASE_URL="$R05_SUPABASE_URL" VITE_SUPABASE_PUBLISHABLE_KEY="$R05_ANON_KEY" npm run build
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/pr451-r05-vite.log" 2>&1 &
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/pr451-r05-vite.log"
+          exit 1
+      - name: Exercise owner toggle, RLS denial, public status, draw guard and reload
+        env:
+          R05_BASE_URL: http://127.0.0.1:4173
+          R05_ARTIFACT_DIR: ${{ github.workspace }}/artifacts/pr451-r05
+        run: node "$RUNNER_TEMP/plato-pr451-candidate/tests/pr451-r05-owner-registration.playwright.mjs"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr451-r05-isolated-acceptance
+          path: artifacts/pr451-r05/
+          if-no-files-found: warn
+      - name: Stop local Supabase and discard synthetic database
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/pr451-r05-supabase"
+          npx supabase stop --no-backup
