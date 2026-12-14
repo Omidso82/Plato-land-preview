@@ -1,4 +1,5 @@
 import { planKnockout, resolveKnockoutSlot, knockoutRankings, type KnockoutEntrant } from '../src/tournamentKnockout.ts';
+import { publicTournamentStatus } from '../src/publicTournamentStatus.ts';
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -83,4 +84,49 @@ Deno.test('power-of-two rosters enter the bracket without artificial byes', () =
   const two = planKnockout(players.slice(0, 2), seededRandom);
   assert(two.preliminaryCount === 0 && two.byeCount === 0, 'two finalists should not be reported as byes');
   assert(two.matches.filter(match => match.stage === 'final').length === 1, 'two players should proceed directly to the final');
+});
+
+Deno.test('14- and 16-player Mench brackets include automatic promotion, final and third-place rankings', () => {
+  for (const count of [14, 16]) {
+    const plan = planKnockout(players.slice(0, count), seededRandom, true);
+    assert(plan.entrantCount === count, `expected ${count} entrants`);
+    assert(plan.matches.filter(match => match.stage === 'third_place').length === 1, 'two semifinal losers must have one third-place match');
+    assert(plan.matches.filter(match => match.stage === 'final').length === 1, 'the bracket must have exactly one final');
+    assert(plan.matches.filter(match => match.stage === 'R4').length === 2, 'the bracket must have two semifinals');
+    for (const match of plan.matches.filter(item => item.stage !== 'final' && item.stage !== 'third_place')) {
+      const one = resolveKnockoutSlot(match.slotOne, plan.matches);
+      const two = resolveKnockoutSlot(match.slotTwo, plan.matches);
+      assert(one && two, `${match.id} must receive players from its previous round`);
+      match.scoreOne = 2;
+      match.scoreTwo = 1;
+      match.winnerRegistrationId = one.registrationId;
+    }
+    const final = plan.matches.find(match => match.stage === 'final')!;
+    const finalists = [resolveKnockoutSlot(final.slotOne, plan.matches), resolveKnockoutSlot(final.slotTwo, plan.matches)];
+    assert(finalists[0] && finalists[1], 'both semifinal winners must advance to the final');
+    final.scoreOne = 4;
+    final.scoreTwo = 3;
+    final.winnerRegistrationId = finalists[0].registrationId;
+    const bronze = plan.matches.find(match => match.stage === 'third_place')!;
+    const thirdPlacePlayers = [resolveKnockoutSlot(bronze.slotOne, plan.matches), resolveKnockoutSlot(bronze.slotTwo, plan.matches)];
+    assert(thirdPlacePlayers[0] && thirdPlacePlayers[1], 'both semifinal losers must advance to the third-place match');
+    assert(thirdPlacePlayers[0].registrationId !== thirdPlacePlayers[1].registrationId, 'third-place players must be distinct');
+    bronze.scoreOne = 4;
+    bronze.scoreTwo = 2;
+    bronze.winnerRegistrationId = thirdPlacePlayers[0].registrationId;
+    const rankings = knockoutRankings(plan);
+    assert(rankings[0]?.entrants[0]?.registrationId === finalists[0].registrationId, 'final winner must rank first');
+    assert(rankings[1]?.entrants[0]?.registrationId === finalists[1].registrationId, 'final loser must rank second');
+    assert(rankings[2]?.entrants[0]?.registrationId === thirdPlacePlayers[0].registrationId, 'third-place winner must rank third');
+    assert(rankings[3]?.entrants[0]?.registrationId === thirdPlacePlayers[1].registrationId, 'third-place loser must rank fourth');
+  }
+});
+
+Deno.test('public tournament status distinguishes open, not-started, ended and closed registration', () => {
+  const now = Date.now();
+  const base = { status: 'بسته', published: true, registrationEnabled: true };
+  assert(publicTournamentStatus(base, now) === 'ثبت‌نام باز', 'open registration should be explicit');
+  assert(publicTournamentStatus({ ...base, registrationStartsAt: new Date(now + 60000).toISOString() }, now) === 'ثبت‌نام هنوز آغاز نشده', 'future registration should be labeled not started');
+  assert(publicTournamentStatus({ ...base, registrationEndsAt: new Date(now - 60000).toISOString() }, now) === 'ثبت‌نام پایان یافته', 'expired registration should be labeled ended');
+  assert(publicTournamentStatus({ ...base, registrationEnabled: false }, now) === 'ثبت‌نام بسته', 'manually closed registration should be labeled closed');
 });

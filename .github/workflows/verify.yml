@@ -31,6 +31,10 @@ jobs:
         env:
           PGPASSWORD: knockout-test-only
         run: psql -h 127.0.0.1 -U postgres -d plato_knockout_test -v ON_ERROR_STOP=1 -f tests/general-knockout-db-integration.sql
+      - name: Test 14/16-player Mench public knockout recovery
+        env:
+          PGPASSWORD: knockout-test-only
+        run: psql -h 127.0.0.1 -U postgres -d plato_knockout_test -v ON_ERROR_STOP=1 -f tests/mench-public-knockout-integration.sql
   work9-r02-staging-edge-cors:
     runs-on: ubuntu-latest
     steps:

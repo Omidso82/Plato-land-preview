@@ -5,27 +5,28 @@ import { knockoutRankings, type KnockoutPlan, type KnockoutSlot } from './tourna
 import './tournamentKnockout.css';
 
 type Entrant = { registration_id: string; display_name: string; plato_id: string };
-type Slot = Entrant | { source_match: string };
+type Slot = Entrant | { source_match: string; source_outcome?: 'winner' | 'loser' };
 type Match = {
   key: string; round: number; stage: string; slot_one: Slot; slot_two: Slot;
   score_one: number | null; score_two: number | null; winner_registration_id: string | null;
 };
 type Draw = { entrant_count: number; main_round_size: number; preliminary_count: number; bye_count: number; bye_entrants: Entrant[]; matches: Match[] };
-type Tournament = { id: string; title: string; status: string; registration_open: boolean; registration_ends_at: string | null; starts_at: string | null };
+type Tournament = { id: string; title: string; game_type: string; status: string; registration_open: boolean; registration_ends_at: string | null; starts_at: string | null };
 type Snapshot = { eligible_count: number; locked: boolean; revision?: number; locked_at?: string; draw: Draw | null; result_history?: Array<{ match_key: string; previous_result: { score_one: number; score_two: number } | null; new_result: { score_one: number; score_two: number }; reason: string; created_at: string }> };
-const stageNames: Record<string, string> = { preliminary: 'مقدماتی', R128: 'مرحلهٔ ۱۲۸ نفره', R64: 'مرحلهٔ ۶۴ نفره', R32: 'مرحلهٔ ۳۲ نفره', R16: 'یک‌هشتم نهایی', R8: 'یک‌چهارم نهایی', R4: 'نیمه‌نهایی', final: 'فینال' };
+const stageNames: Record<string, string> = { preliminary: 'مقدماتی', R128: 'مرحلهٔ ۱۲۸ نفره', R64: 'مرحلهٔ ۶۴ نفره', R32: 'مرحلهٔ ۳۲ نفره', R16: 'یک‌هشتم نهایی', R8: 'یک‌چهارم نهایی', R4: 'نیمه‌نهایی', final: 'فینال', third_place: 'رده‌بندی' };
 function participant(slot: Slot, matches: Match[], depth = 0): Entrant | null {
   if ('registration_id' in slot) return slot;
   if (depth > matches.length) return null;
   const source = matches.find(match => match.key === slot.source_match);
   if (!source?.winner_registration_id) return null;
-  for (const candidate of [source.slot_one, source.slot_two]) {
-    const resolved = participant(candidate, matches, depth + 1);
-    if (resolved?.registration_id === source.winner_registration_id) return resolved;
-  }
-  return null;
+  const resolved = [source.slot_one, source.slot_two].map(candidate => participant(candidate, matches, depth + 1));
+  return resolved.find(value => slot.source_outcome==='loser'
+    ? !!value && value.registration_id!==source.winner_registration_id
+    : value?.registration_id===source.winner_registration_id) || null;
 }
 function showPlayer(value: Entrant | null) { return value ? `${value.display_name} · ${value.plato_id}` : 'در انتظار صعود'; }
+function isMench(tournament?: Tournament) { const game=(tournament?.game_type||'').trim().toLowerCase(); return game.includes('منچ')||/mench|ludo/.test(game); }
+function winningScore(match: Match, tournament?: Tournament) { return isMench(tournament) ? (match.stage==='final'||match.stage==='third_place' ? 4 : 2) : 999; }
 function closed(tournament: Tournament | undefined) {
   if (!tournament) return false;
   const now = Date.now();
@@ -53,7 +54,7 @@ export default function TournamentKnockoutManager() {
     if (!snapshot?.draw) return [];
     const asSlot = (slot: Slot): KnockoutSlot => 'registration_id' in slot
       ? { kind: 'entrant', entrant: { registrationId: slot.registration_id, displayName: slot.display_name, platoId: slot.plato_id } }
-      : { kind: 'winner', matchId: slot.source_match };
+      : slot.source_outcome==='loser' ? { kind: 'loser', matchId: slot.source_match } : { kind: 'winner', matchId: slot.source_match };
     const plan: KnockoutPlan = {
       entrantCount: snapshot.draw.entrant_count,
       mainRoundSize: snapshot.draw.main_round_size,
@@ -73,7 +74,7 @@ export default function TournamentKnockoutManager() {
     setLoading(true); setError('');
     try {
       const { data, error: queryError } = await supabase.from('tournaments')
-        .select('id,title,status,registration_open,registration_ends_at,starts_at')
+        .select('id,title,game_type,status,registration_open,registration_ends_at,starts_at')
         .in('status', ['published', 'ongoing', 'completed']).order('created_at', { ascending: false });
       if (queryError) throw queryError;
       const rows = (data || []) as Tournament[];
@@ -124,6 +125,10 @@ export default function TournamentKnockoutManager() {
     if (!draft || draft.one.trim() === '' || draft.two.trim() === '' || !Number.isInteger(one) || !Number.isInteger(two) || one < 0 || two < 0 || one === two) {
       setError('برای هر دو بازیکن امتیاز صحیح و متفاوت وارد کن.'); return;
     }
+    if (isMench(selected)) {
+      const target=winningScore(match,selected);
+      if (Math.max(one,two)!==target || Math.min(one,two)>=target) { setError(`برنده باید دقیقاً ${target} امتیاز بگیرد و امتیاز حریف کمتر از ${target} باشد.`); return; }
+    }
     if (!participant(match.slot_one, matches) || !participant(match.slot_two, matches)) { setError('این مسابقه هنوز دو بازیکن صعودکرده ندارد.'); return; }
     if (match.winner_registration_id && draft.reason.trim().length < 5) { setError('برای اصلاح نتیجه دلیل حداقل پنج‌حرفی وارد کن.'); return; }
     setBusy(match.key); setError(''); setNotice('');
@@ -138,7 +143,7 @@ export default function TournamentKnockoutManager() {
   }
 
   return <section className="panel tournament-knockout-manager" dir="rtl" aria-labelledby="general-knockout-title">
-    <div className="admin-toolbar"><div><span className="section-kicker">سیستم عمومی مرحلهٔ حذفی</span><h2 id="general-knockout-title">قرعه، نتایج و صعود</h2><p>فقط بازیکنان انفرادی تأییدشده وارد قرعه می‌شوند؛ قرعه پس از قفل‌شدن قابل جایگزینی نیست.</p></div><Trophy size={23}/></div>
+    <div className="admin-toolbar"><div><span className="section-kicker">سیستم عمومی مرحلهٔ حذفی</span><h2 id="general-knockout-title">قرعه، نتایج و صعود</h2><p>فقط بازیکنان انفرادی تأییدشده وارد قرعه می‌شوند؛ قرعه پس از قفل‌شدن قابل جایگزینی نیست. برندگان به‌صورت خودکار صعود می‌کنند.</p>{isMench(selected)&&<p>قانون منچ: بازی‌های عادی ۲ امتیازی، فینال و رده‌بندی ۴ امتیازی.</p>}</div><Trophy size={23}/></div>
     {loading ? <p role="status">در حال دریافت فهرست مسابقات…</p> : tournaments.length === 0 ? <p className="empty-state">مسابقهٔ منتشرشده‌ای برای مدیریت حذفی پیدا نشد.</p> : <div className="admin-toolbar operations-toolbar"><label>انتخاب مسابقه<select value={selectedId} onChange={event => setSelectedId(event.target.value)}>{tournaments.map(tournament => <option key={tournament.id} value={tournament.id}>{tournament.title}</option>)}</select></label><button className="outline-button" type="button" onClick={() => void loadSnapshot()} disabled={busy !== ''}><RefreshCw size={15}/> به‌روزرسانی</button></div>}
     {error && <p className="auth-inline-error" role="alert">{error}</p>}{notice && <p role="status" className="info-note">{notice}</p>}
     {snapshot && !snapshot.locked && <div className="knockout-draw-start"><p><ShieldCheck size={16}/> {snapshot.eligible_count} بازیکن انفرادی تأییدشده در قرعهٔ احتمالی شرکت می‌کنند.</p><button className="gold-button" type="button" onClick={() => void createDraw()} disabled={!closed(selected) || busy !== '' || snapshot.eligible_count < 2}><Shuffle size={16}/>{closed(selected) ? 'ساخت و قفل قرعهٔ تصادفی' : 'پس از بسته‌شدن ثبت‌نام فعال می‌شود'}</button></div>}
@@ -150,7 +155,7 @@ export default function TournamentKnockoutManager() {
         const corrections = (snapshot.result_history || []).filter(item => item.match_key === match.key && item.previous_result);
         return <article className="knockout-admin-match" key={match.key}><h4>{match.key}</h4><p><strong>{showPlayer(one)}</strong><span>{match.score_one ?? '—'}</span></p><p><strong>{showPlayer(two)}</strong><span>{match.score_two ?? '—'}</span></p>
           {match.winner_registration_id && <small>برنده: {showPlayer([one, two].find(player => player?.registration_id === match.winner_registration_id) || null)}</small>}
-          {one && two && <div className="knockout-result-editor"><div><input aria-label={`امتیاز ${one.plato_id} در ${match.key}`} inputMode="numeric" type="number" min="0" max="999" value={draft.one} onChange={event => setDrafts(old => ({ ...old, [match.key]: { ...draft, one: event.target.value } }))}/><input aria-label={`امتیاز ${two.plato_id} در ${match.key}`} inputMode="numeric" type="number" min="0" max="999" value={draft.two} onChange={event => setDrafts(old => ({ ...old, [match.key]: { ...draft, two: event.target.value } }))}/></div>
+          {one && two && <div className="knockout-result-editor"><div><input aria-label={`امتیاز ${one.plato_id} در ${match.key}`} inputMode="numeric" type="number" min="0" max={winningScore(match,selected)} value={draft.one} onChange={event => setDrafts(old => ({ ...old, [match.key]: { ...draft, one: event.target.value } }))}/><input aria-label={`امتیاز ${two.plato_id} در ${match.key}`} inputMode="numeric" type="number" min="0" max={winningScore(match,selected)} value={draft.two} onChange={event => setDrafts(old => ({ ...old, [match.key]: { ...draft, two: event.target.value } }))}/></div>
             {match.winner_registration_id && <input aria-label={`دلیل اصلاح ${match.key}`} value={draft.reason} onChange={event => setDrafts(old => ({ ...old, [match.key]: { ...draft, reason: event.target.value } }))} placeholder="دلیل اصلاح نتیجه"/>}
             <button type="button" className="outline-button" disabled={busy !== ''} onClick={() => void saveResult(match)}>{busy === match.key ? 'در حال ذخیره…' : match.winner_registration_id ? 'اصلاح نتیجه' : 'ثبت نتیجه'}</button>
           </div>}
