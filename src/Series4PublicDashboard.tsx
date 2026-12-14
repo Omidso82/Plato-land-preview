@@ -1,3 +1,4 @@
+import { fixedSeries4TopTwo } from './series4GroupScoring';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import TemporaryPageHeader from './TemporaryPageHeader';
 import {supabase} from './supabase';
@@ -76,20 +77,11 @@ export default function Series4PublicDashboard(){
  const fixtures=useMemo(()=>[...(data?.fixtures||[])].sort((a,b)=>a.match_date.localeCompare(b.match_date)||a.group_name.localeCompare(b.group_name)||a.match_no-b.match_no),[data]);
  const standings=useMemo(()=>data?groupsOrder.map(group=>({group,players:calculateStandings(group,data.groups.find(g=>g.name===group)?.players||[],fixtures)})):[],[data,fixtures]);
  const groupDates=useMemo(()=>[...new Set(fixtures.map(x=>x.match_date))].sort(),[fixtures]);
- const groupStageComplete=fixtures.length===48&&fixtures.every(x=>x.result_status!=='pending');
- const qualifierBySlot=useMemo(()=>{
-  const map=new Map<string,string>();
-  if(!groupStageComplete)return map;
-  for(const {group,players} of standings)for(const player of players)if(player.rank===1||player.rank===2)map.set(group+player.rank,player.plato_id);
-  return map;
- },[groupStageComplete,standings]);
- const resolvedQualifiers=data?.bracket?.resolvedSlots;
  const slots=useMemo(()=>{
   const map=new Map<string,string>();
-  if(resolvedQualifiers){for(const [key,value] of Object.entries(resolvedQualifiers))map.set(key,value);}
-  else for(const [key,value] of qualifierBySlot)map.set(key,value);
+  for(const group of groupsOrder) for(const [rank,id] of fixedSeries4TopTwo(fixtures,group)) map.set(group+rank,id);
   return map;
- },[resolvedQualifiers,qualifierBySlot]);
+ },[fixtures]);
  const knockout=useMemo(()=>{
   if(!data?.bracket)return [];
   const playersByMatch=new Map<string,[string|null,string|null]>();
