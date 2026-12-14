@@ -10,6 +10,7 @@ const admin=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:fa
 const tournament=await admin.from('tournaments').select('platform_settings').eq('id',fixture.manch).single();
 if(tournament.error) throw tournament.error;
 const updated=await admin.from('tournaments').update({
+ title:'R05 TEST ONLY — منچ انفرادی',
  platform_settings:{...tournament.data.platform_settings,progression:'knockout_only'},
  registration_open:true,status:'published',
 }).eq('id',fixture.manch);
