@@ -31,8 +31,8 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub',owner_id::text,true);
   INSERT INTO public.tournaments(id,title,status,registration_open,series_name,game_type,platform_settings,registration_starts_at,registration_ends_at,starts_at)
   VALUES
-    (v14,'Synthetic Mench 14','published',false,'QA','منچ','{"publicBracket":true}'::jsonb),
-    (v16,'Synthetic Mench 16','published',false,'QA','منچ','{"publicBracket":true}'::jsonb),
+    (v14,'Synthetic Mench 14','published',false,'QA','منچ','{"publicBracket":true}'::jsonb,NULL,NULL,NULL),
+    (v16,'Synthetic Mench 16','published',false,'QA','منچ','{"publicBracket":true}'::jsonb,NULL,NULL,NULL),
     (v_reset,'Synthetic draw reset','published',false,'QA','منچ','{"publicBracket":true}'::jsonb,pg_catalog.now()-interval '2 days',pg_catalog.now()-interval '1 hour',pg_catalog.now()+interval '1 day'),
     (v_hidden,'Synthetic hidden draw','published',false,'QA','منچ','{"publicBracket":false}'::jsonb,null,null,pg_catalog.now()+interval '1 day'),
     (v_post_result,'Synthetic reset blocked by knockout result','published',false,'QA','منچ','{"publicBracket":true}'::jsonb,null,null,pg_catalog.now()+interval '1 day'),
