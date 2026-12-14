@@ -98,11 +98,12 @@ Deno.test('cutoff above three pending games is safe for every 0-2 settled fixtur
  assert(checkedStates===154);
 });
 Deno.test('double no-show and an unresolved equal top pair never invent a second-place slot',()=>{
- const rows=[fixture('a','b',null,null),fixture('a','c',5,0),fixture('a','d',5,0),fixture('b','c',0,5),fixture('b','d',0,5),fixture('c','d',0,5)];
+ const rows=[fixture('a','b',null,null),fixture('a','c',5,0),fixture('a','d',5,0),fixture('b','c',5,0),fixture('b','d',5,0),
+  {group_name:'A',player_a_plato_id:'c',player_b_plato_id:'d',result_status:'double_no_show',score_a:null,score_b:null}];
  const tied=fixedSeries4TopTwo(rows,'A');
  assert(tied.size===0);
  const noShow=rows.map(r=>({...r}));
  noShow[0]={...noShow[0],result_status:'double_no_show',score_a:null,score_b:null};
  const afterNoShow=fixedSeries4TopTwo(noShow,'A');
- assert(!afterNoShow.has(2));
+ assert(!afterNoShow.has(1)&&!afterNoShow.has(2));
 });
