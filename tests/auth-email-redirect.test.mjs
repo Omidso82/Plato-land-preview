@@ -47,7 +47,7 @@ test('successful IR email confirmation is styled as a success notice', () => {
   assert.equal(isPositiveAuthNotice('درخواست ارسال دوباره ثبت شد.'), true);
   assert.equal(isPositiveAuthNotice('اطلاعات ورود صحیح نیست.'), false);
   assert.equal(isPositiveAuthNotice('ارسال مجدد انجام نشد. کمی بعد دوباره تلاش کن.'), false);
-  assert.equal(isPositiveAuthNotice('کد شش‌رقمی تأیید به ایمیل فرستاده شد. آن را وارد کن.'), true);
+  assert.equal(isPositiveAuthNotice('کد هشت‌رقمی تأیید به ایمیل فرستاده شد. آن را وارد کن.'), true);
 });
 
 test('password recovery uses the exact callback for each supported domain and preview', () => {
