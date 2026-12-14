@@ -26,3 +26,5 @@ create policy r05_public_enabled_games on public.site_games for select to anon,a
 insert into public.site_games(id,slug,name,description,enabled,is_mixed,included_game_slugs,sort_order)
 values('51000000-0000-4000-8000-000000000001','manch','منچ','R05 local synthetic game',true,false,'{}',1)
 on conflict(id) do nothing;
+
+notify pgrst,'reload schema';
