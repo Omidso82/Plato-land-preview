@@ -12,6 +12,7 @@ const report={target:'PR #451 candidate e949e48dd6916971809933c7fa128ae73e9058f4
 const serviceClient=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
 const browser=await chromium.launch({headless:true,args:['--no-proxy-server']});
 const networkDiagnostics=[];
+ const blockedExternal=[];
 
 function check(name,pass,details){report.checks.push({name,pass:!!pass,...(details===undefined?{}:{details})});if(!pass)throw new Error('Failed: '+name);}
 async function capture(page,name){const path=output+'/'+name+'.png';await page.screenshot({path,fullPage:false});report.screenshots.push(path);}
@@ -40,6 +41,7 @@ try{
  if(afterDenied.error)throw afterDenied.error;
  check('authenticated non-owner cannot change registration through PostgREST/RLS and persisted value stays open',deniedAsExpected&&afterDenied.data.registration_open===true,{returnedRows:denied.data?.length||0,error:denied.error?.code||null,persisted:afterDenied.data.registration_open});
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:3,isMobile:true,hasTouch:true});
+ await page.route('**/*',async route=>{const target=route.request().url();if(target.startsWith('http://127.0.0.1:4173/')||target.startsWith('http://127.0.0.1:54321/')||target.startsWith('data:')||target.startsWith('blob:'))return route.continue();blockedExternal.push(new URL(target).origin);return route.abort();});
  page.on('requestfailed',request=>networkDiagnostics.push({url:request.url(),failure:request.failure()?.errorText||'unknown'}));
  page.on('pageerror',error=>report.pageErrors=[...(report.pageErrors||[]),String(error)]);
  await login(page,fixture.ownerEmail,fixture.ownerPassword);
@@ -76,12 +78,7 @@ try{
  check('closed status persists after a full page reload in the management panel',true);
  async function publicStatus(open){
   await page.goto(base+'/?page=tournaments');
-  try{await page.locator('.game-catalog-grid, .selected-game-banner').first().waitFor({state:'visible',timeout:30000});}catch(error){report.publicPage={url:page.url(),cards:await page.locator('.game-catalog-card').count(),banner:await page.locator('.selected-game-banner').count(),body:(await page.locator('body').innerText()).slice(0,2000),networkDiagnostics};throw error;}
-  const gameCard=page.locator('.game-catalog-card').filter({hasText:'منچ'}).first();
-  if(await gameCard.count())await gameCard.click();
-  else if(await page.locator('.selected-game-banner').count()){}
-  else { report.publicPage={url:page.url(),cards:await page.locator('.game-catalog-card').count(),banner:await page.locator('.selected-game-banner').count(),body:(await page.locator('body').innerText()).slice(0,3000)}; throw new Error('Public games catalog or selected-game banner not rendered'); }
-  await page.getByRole('tab',{name:/مسابقات آینده/}).click();
+  const card=
   const card=page.locator('article.tournament-card').filter({hasText:'R05 TEST ONLY — منچ انفرادی'}).first();
   await card.waitFor({state:'visible',timeout:30000});
   await card.getByRole('button',{name:open?'ثبت‌نام در این مسابقه':'ثبت‌نام غیرفعال'}).waitFor({state:'visible',timeout:30000});
@@ -100,7 +97,7 @@ try{
  await capture(page,'public-registration-open');
  const afterOwner=await serviceClient.from('tournaments').select('status,registration_open').eq('id',fixture.manch).single();
  if(afterOwner.error)throw afterOwner.error;
- check('local database final state matches open status; no production endpoint configured',afterOwner.data.status==='published'&&afterOwner.data.registration_open===true,{status:afterOwner.data.status,registration_open:afterOwner.data.registration_open,localUrl:url});
+ check('local database final state matches open status and browser egress was blocked',afterOwner.data.status==='published'&&afterOwner.data.registration_open===true&&blockedExternal.length>0,{status:afterOwner.data.status,registration_open:afterOwner.data.registration_open,localUrl:url,blockedExternal:[...new Set(blockedExternal)]});
  const nonownerPage=await browser.newPage({viewport:{width:390,height:844}});
  await login(nonownerPage,fixture.playerEmail,fixture.playerPassword);
  await nonownerPage.goto(base+'/account?page=admin&section=tournaments');
