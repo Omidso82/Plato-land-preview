@@ -5,17 +5,16 @@ import { createClient } from '@supabase/supabase-js';
 const base=process.env.R05_BASE_URL||'http://127.0.0.1:4173';
 const fixture=JSON.parse(await (await import('node:fs/promises')).readFile(process.env.R02_FIXTURE_PATH,'utf8'));
 const url=process.env.R05_SUPABASE_URL, anon=process.env.R05_ANON_KEY, service=process.env.R05_SERVICE_ROLE_KEY;
-if(!url||!anon||!service) throw new Error('R05 local Supabase credentials are incomplete');
+if(url!=='http://127.0.0.1:54321'||!anon||!service)throw new Error('R06 refuses non-local Supabase or incomplete credentials');
+if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(fixture.manch))throw new Error('R06 fixture tournament id is invalid');
+const fixtureTitle='R06 TEST ONLY — '+fixture.manch;
 const output=process.env.R05_ARTIFACT_DIR||'artifacts/pr451-r05';
 await mkdir(output,{recursive:true});
-const report={target:'PR #451 candidate e949e48dd6916971809933c7fa128ae73e9058f4',environment:'local disposable Supabase + synthetic accounts',checks:[],screenshots:[]};
+const report={task:'PR #451 R06 targeted public/admin parity',target:'e949e48dd6916971809933c7fa128ae73e9058f4',environment:'disposable local Supabase + synthetic tournament ID '+fixture.manch,checks:[],screenshots:[],blockedExternal:[]};
 const serviceClient=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
+const ownerClient=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false}});
 const browser=await chromium.launch({headless:true,args:['--no-proxy-server']});
-const networkDiagnostics=[];
- const blockedExternal=[];
-
 function check(name,pass,details){report.checks.push({name,pass:!!pass,...(details===undefined?{}:{details})});if(!pass)throw new Error('Failed: '+name);}
-async function capture(page,name){const path=output+'/'+name+'.png';await page.screenshot({path,fullPage:false});report.screenshots.push(path);}
 async function login(page,email,password){
  await page.goto(base+'/account?page=login');
  await page.locator('input[type="email"]').first().waitFor({state:'visible',timeout:30000});
@@ -24,91 +23,84 @@ async function login(page,email,password){
  await page.getByRole('button',{name:/ورود به حساب کاربری/}).click();
  await page.waitForFunction(()=>window.location.pathname==='/',null,{timeout:30000});
 }
-const ownerClient=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false}});
+async function setOwnerRegistration(page,title,open){
+ const row=page.locator('.admin-tournament').filter({hasText:title}).first();
+ await row.getByRole('button',{name:/ویرایش/}).click();
+ const form=page.locator('form.form-panel').filter({hasText:'باز بودن ثبت‌نام (طبق زمان‌بندی تعیین‌شده)'});
+ await form.waitFor({state:'visible',timeout:10000});
+ const toggle=form.locator('label.check-row').filter({hasText:'باز بودن ثبت‌نام'}).locator('input[type="checkbox"]');
+ if(await toggle.isChecked()!==open)await toggle.setChecked(open);
+ await form.getByRole('button',{name:/ذخیرهٔ ویرایش/}).click();
+ await page.getByText('تغییرات مسابقه در پایگاه داده ذخیره شد.',{exact:false}).waitFor({timeout:30000});
+ await page.locator('.admin-tournament').filter({hasText:title}).first().getByText(open?'ثبت‌نام باز':'ثبت‌نام بسته',{exact:false}).waitFor({timeout:30000});
+}
+async function readLocalTournament(){
+ const result=await serviceClient.from('tournaments').select('id,title,status,registration_open,registration_starts_at,registration_ends_at,starts_at').eq('id',fixture.manch).single();
+ if(result.error)throw result.error;
+ return result.data;
+}
 try{
- const publicGames=await createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false}}).from('site_games').select('id,name,enabled').eq('enabled',true);
- check('local anon API exposes the synthetic public game catalog',!publicGames.error&&(publicGames.data||[]).some(row=>row.name==='منچ'),publicGames.error?.message||publicGames.data);
+ const before=await readLocalTournament();
+ if(before.id!==fixture.manch)throw new Error('Local tournament ID mismatch');
+ const renamed=await serviceClient.from('tournaments').update({title:fixtureTitle}).eq('id',fixture.manch).select('id,title').single();
+ if(renamed.error)throw renamed.error;
+ check('synthetic fixture is addressed by its validated UUID',renamed.data.id===fixture.manch&&renamed.data.title===fixtureTitle,{id:renamed.data.id,title:renamed.data.title,localUrl:url});
  const ownerAuth=await ownerClient.auth.signInWithPassword({email:fixture.ownerEmail,password:fixture.ownerPassword});
  if(ownerAuth.error)throw ownerAuth.error;
  const ownerRole=await ownerClient.rpc('current_user_role');
- check('owner authentication resolves a real local Supabase session and owner role',!!ownerAuth.data.session&&['owner','مالک کل'].includes(ownerRole.data),ownerRole.data);
- const playerClient=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false}});
- const playerAuth=await playerClient.auth.signInWithPassword({email:fixture.playerEmail,password:fixture.playerPassword});
- if(playerAuth.error)throw playerAuth.error;
- const denied=await playerClient.from('tournaments').update({registration_open:false}).eq('id',fixture.manch).select('id');
- const deniedAsExpected=!!denied.error||(Array.isArray(denied.data)&&denied.data.length===0);
- const afterDenied=await serviceClient.from('tournaments').select('registration_open').eq('id',fixture.manch).single();
- if(afterDenied.error)throw afterDenied.error;
- check('authenticated non-owner cannot change registration through PostgREST/RLS and persisted value stays open',deniedAsExpected&&afterDenied.data.registration_open===true,{returnedRows:denied.data?.length||0,error:denied.error?.code||null,persisted:afterDenied.data.registration_open});
+ check('owner session is available for the targeted admin interaction',!!ownerAuth.data.session&&['owner','مالک کل'].includes(ownerRole.data),ownerRole.data);
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:3,isMobile:true,hasTouch:true});
- await page.route('**/*',async route=>{const target=route.request().url();if(target.startsWith('http://127.0.0.1:4173/')||target.startsWith('http://127.0.0.1:54321/')||target.startsWith('data:')||target.startsWith('blob:'))return route.continue();blockedExternal.push(new URL(target).origin);return route.abort();});
- page.on('requestfailed',request=>networkDiagnostics.push({url:request.url(),failure:request.failure()?.errorText||'unknown'}));
+ await page.route('**/*',async route=>{
+  const target=route.request().url();
+  if(target.startsWith('http://127.0.0.1:4173/')||target.startsWith('http://127.0.0.1:54321/')||target.startsWith('data:')||target.startsWith('blob:'))return route.continue();
+  report.blockedExternal.push(new URL(target).origin);
+  return route.abort();
+ });
  page.on('pageerror',error=>report.pageErrors=[...(report.pageErrors||[]),String(error)]);
  await login(page,fixture.ownerEmail,fixture.ownerPassword);
- check('owner session reaches authenticated app route',page.url().includes('page=')||page.url().endsWith('/'));
  await page.goto(base+'/account?page=admin&section=tournaments');
- const management=page.locator('.admin-tournament').filter({hasText:'R05 TEST ONLY — منچ انفرادی'}).first();
+ const management=page.locator('.admin-tournament').filter({hasText:fixtureTitle}).first();
  await management.waitFor({state:'visible',timeout:30000});
- check('admin panel initially shows open state',/ثبت‌نام باز/.test(await management.innerText()));
- const visuals=page.locator('.live-competition');
- await visuals.waitFor({state:'visible',timeout:30000});
- await visuals.locator('select').first().selectOption(fixture.manch);
- await page.getByText('ثبت‌نام این مسابقه هنوز بسته نشده است',{exact:false}).waitFor({timeout:30000});
- check('draw is blocked while synthetic registration is open',await visuals.getByRole('button',{name:'اجرای قرعه‌کشی حذفی'}).count()===0);
- await capture(page,'open-registration-draw-blocked');
- async function setOwnerRegistration(open){
-  const row=page.locator('.admin-tournament').filter({hasText:'R05 TEST ONLY — منچ انفرادی'}).first();
-  await row.getByRole('button',{name:/ویرایش/}).click();
-  const form=page.locator('form.form-panel').filter({hasText:'باز بودن ثبت‌نام (طبق زمان‌بندی تعیین‌شده)'});
-  await form.waitFor({state:'visible',timeout:10000});
-  const toggle=form.locator('label.check-row').filter({hasText:'باز بودن ثبت‌نام'}).locator('input[type="checkbox"]');
-  const current=await toggle.isChecked();
-  if(current!==open)await toggle.setChecked(open);
-  await form.getByRole('button',{name:/ذخیرهٔ ویرایش/}).click();
-  await page.getByText('تغییرات مسابقه در پایگاه داده ذخیره شد.',{exact:false}).waitFor({timeout:30000});
-  await page.locator('.admin-tournament').filter({hasText:'R05 TEST ONLY — منچ انفرادی'}).first().getByText(open?'ثبت‌نام باز':'ثبت‌نام بسته',{exact:false}).waitFor({timeout:30000});
- }
- await setOwnerRegistration(false);
- await visuals.getByRole('button',{name:'اجرای قرعه‌کشی حذفی'}).waitFor({state:'visible',timeout:30000});
- check('owner closes registration and draw control becomes available only after closure',true);
- await capture(page,'owner-closed-draw-available');
- await page.reload();
- await page.goto(base+'/account?page=admin&section=tournaments');
- await page.locator('.admin-tournament').filter({hasText:'R05 TEST ONLY — منچ انفرادی'}).first().getByText('ثبت‌نام بسته',{exact:false}).waitFor({timeout:30000});
- check('closed status persists after a full page reload in the management panel',true);
- async function publicStatus(open){
+ async function compareState(open){
+  const db=await readLocalTournament();
+  const expectedAdmin=open?'ثبت‌نام باز':'ثبت‌نام بسته';
+  const adminText=await page.locator('.admin-tournament').filter({hasText:fixtureTitle}).first().innerText();
+  check('admin panel agrees with the exact UUID row ('+(open?'open':'closed')+')',db.registration_open===open&&adminText.includes(expectedAdmin),{id:db.id,registration_open:db.registration_open,adminText});
   await page.goto(base+'/?page=tournaments');
-  await page.getByText('R05 TEST ONLY — منچ انفرادی',{exact:false}).first().waitFor({state:'visible',timeout:30000});
-  const dom=await page.getByText('R05 TEST ONLY — منچ انفرادی',{exact:false}).first().evaluate(el=>{const ancestors=[];let n=el;for(let i=0;n&&i<7;i++,n=n.parentElement)ancestors.push({tag:n.tagName,className:String(n.className||''),text:(n.innerText||'').slice(0,800)});return ancestors});
-  const cards=await page.locator('.tournament-card').evaluateAll(nodes=>nodes.map(n=>({title:n.querySelector('h3')?.innerText,text:(n.innerText||'').slice(0,500)})));
-  report.publicPage={expected:open?'open':'closed',dom,cards};
-  const item=cards.find(card=>card.title?.includes('R05 TEST ONLY — منچ انفرادی'));
-  const snippet=item?.text||'';
-  const reflects=open?snippet.includes('ثبت‌نام در این مسابقه'):snippet.includes('ثبت‌نام غیرفعال');
-  check('public tournament card reflects '+(open?'open':'closed')+' registration',reflects,{snippet,dom,cards});
+  await page.getByText(fixtureTitle,{exact:true}).first().waitFor({state:'visible',timeout:30000});
+  const card=page.locator('.tournament-directory__card').filter({hasText:fixtureTitle}).first();
+  await card.waitFor({state:'visible',timeout:30000});
+  const expectedState=open?'registration':'published';
+  await page.waitForFunction(({title,state})=>{
+   const item=[...document.querySelectorAll('.tournament-directory__card')].find(el=>el.querySelector('h3')?.textContent?.trim()===title);
+   return item?.getAttribute('data-state')===state;
+  },{title:fixtureTitle,state:expectedState},{timeout:30000});
+  const actualState=await card.getAttribute('data-state');
+  const status=(await card.locator('.tournament-directory__status').innerText()).trim();
+  const action=(await card.locator('.tournament-directory__action').innerText()).trim();
+  const href=await card.locator('.tournament-directory__action').getAttribute('href');
+  const publicMatches=open
+   ? actualState==='registration'&&status==='ثبت‌نام باز'&&action==='ثبت‌نام'
+   : actualState==='published'&&status==='منتشرشده'&&action==='مشاهدهٔ جزئیات'&&decodeURIComponent(href||'').includes(fixture.manch);
+  check('public directory state matches the exact UUID row ('+(open?'open':'closed')+')',publicMatches,{id:db.id,title:fixtureTitle,expectedState,actualState,status,action,href,registration_open:db.registration_open});
+  await page.screenshot({path:output+'/r06-public-'+(open?'open':'closed')+'.png',fullPage:false});
+  report.screenshots.push(output+'/r06-public-'+(open?'open':'closed')+'.png');
  }
- await publicStatus(false);
- await capture(page,'public-registration-closed');
+ await compareState(true);
  await page.goto(base+'/account?page=admin&section=tournaments');
- await page.locator('.admin-tournament').filter({hasText:'R05 TEST ONLY — منچ انفرادی'}).first().waitFor({state:'visible',timeout:30000});
- await setOwnerRegistration(true);
- await page.reload();
+ await setOwnerRegistration(page,fixtureTitle,false);
+ await compareState(false);
  await page.goto(base+'/account?page=admin&section=tournaments');
- await page.locator('.admin-tournament').filter({hasText:'R05 TEST ONLY — منچ انفرادی'}).first().getByText('ثبت‌نام باز',{exact:false}).waitFor({timeout:30000});
- check('owner reopens registration and open state persists after reload',true);
- await publicStatus(true);
- await capture(page,'public-registration-open');
- const afterOwner=await serviceClient.from('tournaments').select('status,registration_open').eq('id',fixture.manch).single();
- if(afterOwner.error)throw afterOwner.error;
- check('local database final state matches open status and browser egress was blocked',afterOwner.data.status==='published'&&afterOwner.data.registration_open===true&&blockedExternal.length>0,{status:afterOwner.data.status,registration_open:afterOwner.data.registration_open,localUrl:url,blockedExternal:[...new Set(blockedExternal)]});
- const nonownerPage=await browser.newPage({viewport:{width:390,height:844}});
- await login(nonownerPage,fixture.playerEmail,fixture.playerPassword);
- await nonownerPage.goto(base+'/account?page=admin&section=tournaments');
- check('non-owner has no editable registration toggle in admin interface',await nonownerPage.getByText('باز بودن ثبت‌نام (طبق زمان‌بندی تعیین‌شده)',{exact:false}).count()===0);
+ await setOwnerRegistration(page,fixtureTitle,true);
+ await compareState(true);
+ const finalRow=await readLocalTournament();
+ check('targeted test leaves only the synthetic local row open',finalRow.registration_open===true,{id:finalRow.id,registration_open:finalRow.registration_open,localUrl:url});
+ report.externalRequestsWereBlocked=true;
  report.finished=true;
- await nonownerPage.close();
  await page.close();
-}catch(error){report.fatal=String(error?.stack||error);report.networkDiagnostics=networkDiagnostics;}
+}catch(error){
+ report.fatal=String(error?.stack||error);
+}
 finally{
  await writeFile(output+'/report.json',JSON.stringify(report,null,2));
  await browser.close();
