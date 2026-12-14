@@ -179,7 +179,7 @@ export default function TournamentKnockoutManager() {
           <RotateCcw size={15}/> پاک‌کردن قرعه و بازگشایی ثبت‌نام
         </button>
         {!snapshot.can_reset_draw && <small>این عملیات فقط با دسترسی مالک، پیش از شروع رسمی و در نبود نتیجه یا سابقهٔ نتیجه فعال است.</small>}
-      </div>
+      </div>}
       {snapshot.draw.bye_entrants.length > 0 && <details className="knockout-byes"><summary>{snapshot.draw.bye_entrants.length} بازیکن با BYE مستقیم وارد مرحلهٔ اصلی شدند</summary><ul>{snapshot.draw.bye_entrants.map(player => <li key={player.registration_id}>{showPlayer(player)}</li>)}</ul></details>}
       {groupedMatches.map(([stage, stageMatches]) => <section key={stage} className="knockout-admin-round"><h3>{stageLabel(stage)}</h3><div className="knockout-admin-grid">{stageMatches.map(match => {
         const one = participant(match.slot_one, matches), two = participant(match.slot_two, matches), draft = drafts[match.key] || { one: '', two: '', reason: '' };
