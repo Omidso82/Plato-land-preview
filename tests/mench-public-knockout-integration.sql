@@ -124,7 +124,7 @@ BEGIN
   EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
   END;
   UPDATE public.tournaments SET registration_open=false,registration_ends_at=pg_catalog.now()-interval '1 hour' WHERE id=v_reset;
-  SELECT coalesce(jsonb_agg(jsonb_build_object('id',id,'display_name',display_name,'plato_id',plato_id,'player_id',player_id,'status',status,'is_reserve',is_reserve,'registration_type',registration_type) ORDER BY id),'[]'::jsonb) INTO roster_before FROM public.registrations WHERE tournament_id=v_reset;
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id',r.id,'display_name',r.display_name,'plato_id',r.plato_id,'player_id',r.player_id,'status',r.status,'is_reserve',r.is_reserve,'registration_type',r.registration_type) ORDER BY r.id),'[]'::jsonb) INTO roster_before FROM public.registrations r WHERE r.tournament_id=v_reset;
   PERFORM public.tournament_knockout_create_draw(v_reset);
   snapshot := public.tournament_knockout_admin_snapshot(v_reset);
   IF snapshot->>'locked' IS DISTINCT FROM 'true' OR snapshot->>'can_reset_draw' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'owner should see a locked pre-start draw eligible for reset'; END IF;
@@ -154,7 +154,7 @@ BEGIN
     RAISE EXCEPTION 'owner reset did not atomically remove draw and reopen registration';
   END IF;
   snapshot := public.tournament_knockout_admin_snapshot(v_reset);
-  SELECT coalesce(jsonb_agg(jsonb_build_object('id',id,'display_name',display_name,'plato_id',plato_id,'player_id',player_id,'status',status,'is_reserve',is_reserve,'registration_type',registration_type) ORDER BY id),'[]'::jsonb) INTO roster_after FROM public.registrations WHERE tournament_id=v_reset;
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id',r.id,'display_name',r.display_name,'plato_id',r.plato_id,'player_id',r.player_id,'status',r.status,'is_reserve',r.is_reserve,'registration_type',r.registration_type) ORDER BY r.id),'[]'::jsonb) INTO roster_after FROM public.registrations r WHERE r.tournament_id=v_reset;
   IF snapshot->>'locked' IS DISTINCT FROM 'false' OR snapshot->'draw' IS DISTINCT FROM 'null'::jsonb THEN RAISE EXCEPTION 'reset draw remained in manager snapshot'; END IF;
   IF snapshot->>'can_reset_draw' IS DISTINCT FROM 'false' OR jsonb_array_length(snapshot->'reset_history')<>1 THEN RAISE EXCEPTION 'owner audit history did not persist after reset'; END IF;
   IF roster_after IS DISTINCT FROM roster_before OR jsonb_array_length(roster_after)<>2 THEN RAISE EXCEPTION 'reset changed existing registration or player identity rows'; END IF;
