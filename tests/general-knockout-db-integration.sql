@@ -1,5 +1,6 @@
 \set ON_ERROR_STOP on
 \i supabase/migrations/20261211210000_general_tournament_knockout.sql
+\i supabase/migrations/20261214120000_public_mench_knockout_rules.sql
 DO $$
 DECLARE
   v_tournament_id uuid := '91000000-0000-4000-8000-000000000001';
@@ -124,5 +125,117 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
   RAISE NOTICE 'PASS: 23 synthetic approved entrants => 7 preliminary matches + 9 byes => a 16-player round; locked draw, automatic promotion, result correction audit, complete public bracket, and guest write denial';
+END;
+$$;
+
+DO $$
+DECLARE
+  target_id uuid := 'd0c00d7d-c544-42d7-9bc6-a49163f3d430';
+  owner_id uuid := '91000000-0000-4000-8000-000000000005';
+  draw jsonb;
+  public_bracket jsonb;
+  match_row jsonb;
+  stage_name text;
+  entrant_count integer;
+  expected_matches integer;
+BEGIN
+  INSERT INTO auth.users(id) VALUES(owner_id);
+  INSERT INTO public.user_roles(user_id,role) VALUES(owner_id,'owner');
+  PERFORM set_config('request.jwt.claim.sub',owner_id::text,true);
+
+  INSERT INTO public.tournaments(id,title,status,registration_open,series_name,game_type,platform_settings)
+  VALUES(target_id,'Synthetic Mench Singles Knockout','published',true,'سری اول','منچ','{"publicDraw":true,"publicBracket":true}'::jsonb);
+
+  FOREACH entrant_count IN ARRAY ARRAY[14,16] LOOP
+    DELETE FROM public.tournament_knockout_result_history WHERE tournament_id=target_id;
+    DELETE FROM public.tournament_knockout_draws WHERE tournament_id=target_id;
+    DELETE FROM public.registrations WHERE tournament_id=target_id;
+    UPDATE public.tournaments SET registration_open=true,registration_ends_at=pg_catalog.now()+interval '1 hour',platform_settings='{"publicDraw":true,"publicBracket":true}'::jsonb WHERE id=target_id;
+    INSERT INTO public.registrations(tournament_id,status,is_reserve,registration_type,display_name,plato_id,player_id)
+    SELECT target_id,'approved',false,'individual','Synthetic Mench '||n,'MenchQA'||n,gen_random_uuid()
+    FROM generate_series(1,entrant_count) n;
+
+    BEGIN
+      PERFORM public.tournament_knockout_create_draw(target_id);
+      RAISE EXCEPTION 'a Mench draw was created while registration was open';
+    EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
+    END;
+    IF EXISTS(SELECT 1 FROM public.tournament_knockout_draws WHERE tournament_id=target_id) THEN
+      RAISE EXCEPTION 'open-registration guard left a draw in storage';
+    END IF;
+
+    UPDATE public.tournaments SET registration_open=false,registration_ends_at=NULL WHERE id=target_id;
+    draw := public.tournament_knockout_create_draw(target_id)->'draw';
+    expected_matches := entrant_count;
+    IF jsonb_array_length(draw->'matches')<>expected_matches THEN
+      RAISE EXCEPTION 'expected % total matches for %, got %',expected_matches,entrant_count,jsonb_array_length(draw->'matches');
+    END IF;
+    IF (draw->>'preliminary_count')::integer<>(CASE WHEN entrant_count=14 THEN 6 ELSE 0 END) OR
+       (draw->>'bye_count')::integer<>(CASE WHEN entrant_count=14 THEN 2 ELSE 0 END) THEN
+      RAISE EXCEPTION 'unexpected preliminary or BYE counts for % entrants',entrant_count;
+    END IF;
+    IF NOT EXISTS(
+      SELECT 1 FROM jsonb_array_elements(draw->'matches') m
+      WHERE m->>'stage'='third_place'
+        AND m->'slot_one'->>'source_result'='loser'
+        AND m->'slot_two'->>'source_result'='loser'
+    ) THEN RAISE EXCEPTION 'third-place match is missing semifinal-loser links'; END IF;
+
+    BEGIN
+      PERFORM public.tournament_knockout_save_result(target_id,
+        (SELECT value->>'key' FROM jsonb_array_elements(draw->'matches') value WHERE value->>'stage'<>'final' AND value->>'stage'<>'third_place' LIMIT 1),3,0,'آزمون امتیاز نامعتبر');
+      RAISE EXCEPTION 'a 3-point ordinary match was accepted';
+    EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
+    END;
+
+    FOR match_row IN
+      SELECT value FROM jsonb_array_elements(draw->'matches') WITH ORDINALITY AS item(value,ordinality)
+      ORDER BY (value->>'round')::integer,ordinality
+    LOOP
+      stage_name := match_row->>'stage';
+      IF stage_name='third_place' THEN CONTINUE; END IF;
+      IF stage_name='final' THEN
+        PERFORM public.tournament_knockout_save_result(target_id,match_row->>'key',4,0,'');
+      ELSE
+        PERFORM public.tournament_knockout_save_result(target_id,match_row->>'key',2,0,'');
+      END IF;
+    END LOOP;
+    PERFORM public.tournament_knockout_save_result(target_id,'THIRD-PLACE',4,0,'');
+
+    BEGIN
+      PERFORM public.tournament_knockout_save_result(target_id,'FINAL-1',3,0,'آزمون امتیاز نامعتبر');
+      RAISE EXCEPTION 'a 3-point final was accepted';
+    EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
+    END;
+    public_bracket := public.tournament_knockout_public_bracket(target_id);
+    IF jsonb_array_length(public_bracket->'matches')<>expected_matches THEN
+      RAISE EXCEPTION 'public bracket did not include all % matches',expected_matches;
+    END IF;
+    IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(public_bracket->'matches') m WHERE m->>'stage'='third_place' AND m->>'score_one'='4') THEN
+      RAISE EXCEPTION 'public bracket omitted the completed third-place result';
+    END IF;
+    IF NOT (public.tournament_knockout_public_index() @> to_jsonb(target_id)) THEN
+      RAISE EXCEPTION 'public bracket setting true did not publish the draw';
+    END IF;
+
+    UPDATE public.tournaments SET platform_settings='{"publicDraw":false,"publicBracket":true}'::jsonb WHERE id=target_id;
+    IF public.tournament_knockout_public_bracket(target_id) IS NOT NULL OR public.tournament_knockout_public_index() @> to_jsonb(target_id) THEN
+      RAISE EXCEPTION 'public bracket was exposed while the public-draw setting was false';
+    END IF;
+    UPDATE public.tournaments SET platform_settings='{"publicDraw":true,"publicBracket":false}'::jsonb WHERE id=target_id;
+    IF public.tournament_knockout_public_bracket(target_id) IS NOT NULL OR public.tournament_knockout_public_index() @> to_jsonb(target_id) THEN
+      RAISE EXCEPTION 'public bracket was exposed while the public-bracket setting was false';
+    END IF;
+
+    DELETE FROM public.tournament_knockout_result_history WHERE tournament_id=target_id;
+    DELETE FROM public.tournament_knockout_draws WHERE tournament_id=target_id;
+    UPDATE public.tournaments SET registration_open=true,platform_settings='{"publicDraw":true,"publicBracket":true}'::jsonb WHERE id=target_id;
+    IF EXISTS(SELECT 1 FROM public.tournament_knockout_draws WHERE tournament_id=target_id)
+       OR public.tournament_knockout_public_bracket(target_id) IS NOT NULL
+       OR public.tournament_knockout_public_index() @> to_jsonb(target_id) THEN
+      RAISE EXCEPTION 'removed trial draw remained publicly visible';
+    END IF;
+  END LOOP;
+  RAISE NOTICE 'PASS: isolated 14/16-player Mench brackets, automatic winner and semifinal-loser advancement, 2/4-point results, public visibility toggle, and removed-draw visibility';
 END;
 $$;

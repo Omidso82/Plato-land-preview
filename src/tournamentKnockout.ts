@@ -6,7 +6,8 @@ export type KnockoutEntrant = {
 
 export type KnockoutSlot =
   | { kind: 'entrant'; entrant: KnockoutEntrant }
-  | { kind: 'winner'; matchId: string };
+  | { kind: 'winner'; matchId: string }
+  | { kind: 'loser'; matchId: string };
 
 export type KnockoutMatch = {
   id: string;
@@ -39,7 +40,7 @@ function shuffled<T>(values: readonly T[], random: () => number): T[] {
   return result;
 }
 
-export function planKnockout(entrants: readonly KnockoutEntrant[], random: () => number = Math.random): KnockoutPlan {
+export function planKnockout(entrants: readonly KnockoutEntrant[], random: () => number = Math.random, includeThirdPlace = false): KnockoutPlan {
   if (entrants.length < 2) throw new Error('At least two approved entrants are required');
   const ids = entrants.map(entrant => entrant.registrationId);
   if (entrants.some(entrant => !entrant.registrationId.trim() || !entrant.displayName.trim() || !entrant.platoId.trim()) || new Set(ids).size !== ids.length) {
@@ -95,6 +96,15 @@ export function planKnockout(entrants: readonly KnockoutEntrant[], random: () =>
     round += 1;
   }
 
+  if (includeThirdPlace) {
+    const semifinals = matches.filter(match => match.stage === 'R4');
+    if (semifinals.length !== 2) throw new Error('A third-place match requires two semifinals');
+    matches.push({
+      id: 'THIRD-PLACE', round: Math.max(...semifinals.map(match => match.round)) + 1, stage: 'third_place',
+      slotOne: { kind: 'loser', matchId: semifinals[0].id }, slotTwo: { kind: 'loser', matchId: semifinals[1].id },
+      scoreOne: null, scoreTwo: null, winnerRegistrationId: null,
+    });
+  }
   return { entrantCount: entrants.length, mainRoundSize, preliminaryCount, byeCount: byeEntrants.length, byeEntrants, matches };
 }
 
@@ -102,6 +112,13 @@ export function resolveKnockoutSlot(slot: KnockoutSlot, matches: readonly Knocko
   if (slot.kind === 'entrant') return slot.entrant;
   const source = matches.find(match => match.id === slot.matchId);
   if (!source?.winnerRegistrationId) return null;
+  if (slot.kind === 'loser') {
+    for (const sourceSlot of [source.slotOne, source.slotTwo]) {
+      const entrant = resolveKnockoutSlot(sourceSlot, matches);
+      if (entrant && entrant.registrationId !== source.winnerRegistrationId) return entrant;
+    }
+    return null;
+  }
   for (const sourceSlot of [source.slotOne, source.slotTwo]) {
     const entrant = resolveKnockoutSlot(sourceSlot, matches);
     if (entrant?.registrationId === source.winnerRegistrationId) return entrant;
@@ -121,13 +138,22 @@ export function knockoutRankings(plan: KnockoutPlan): Array<{ placement: number;
   if (champion) rankings.push({ placement: 1, entrants: [champion] });
   if (runnerUp) rankings.push({ placement: 2, entrants: [runnerUp] });
 
+  const thirdPlace = matches.find(match => match.stage === 'third_place');
+  if (thirdPlace?.winnerRegistrationId) {
+    const [one, two] = resolved(thirdPlace);
+    const bronze = [one, two].find(entrant => entrant?.registrationId === thirdPlace.winnerRegistrationId);
+    const fourth = [one, two].find(entrant => entrant && entrant.registrationId !== thirdPlace.winnerRegistrationId);
+    if (bronze) rankings.push({ placement: 3, entrants: [bronze] });
+    if (fourth) rankings.push({ placement: 4, entrants: [fourth] });
+  }
+
   const eliminationStages = [...new Set(matches.filter(match => match.winnerRegistrationId).map(match => match.stage))]
-    .filter(stage => stage !== 'final')
+    .filter(stage => stage !== 'final' && stage !== 'third_place' && !(thirdPlace?.winnerRegistrationId && stage === 'R4'))
     .sort((a, b) => {
       const size = (stage: string) => stage === 'preliminary' ? Number.POSITIVE_INFINITY : Number(stage.slice(1));
       return size(a) - size(b);
     });
-  let placement = 3;
+  let placement = thirdPlace?.winnerRegistrationId ? 5 : 3;
   for (const stage of eliminationStages) {
     const losers: KnockoutEntrant[] = [];
     for (const match of matches.filter(item => item.stage === stage && item.winnerRegistrationId)) {

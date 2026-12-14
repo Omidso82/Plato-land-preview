@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase';
 import { RefreshCw, Shuffle, ShieldCheck, Trophy } from 'lucide-react';
 import { knockoutRankings, type KnockoutPlan, type KnockoutSlot } from './tournamentKnockout';
+import { isValidMenchMatchResult, menchMatchTarget } from './menchKnockoutRules';
 import './tournamentKnockout.css';
 
 type Entrant = { registration_id: string; display_name: string; plato_id: string };
-type Slot = Entrant | { source_match: string };
+type Slot = Entrant | { source_match: string; source_result?: 'winner' | 'loser' };
 type Match = {
   key: string; round: number; stage: string; slot_one: Slot; slot_two: Slot;
   score_one: number | null; score_two: number | null; winner_registration_id: string | null;
@@ -19,9 +20,10 @@ function participant(slot: Slot, matches: Match[], depth = 0): Entrant | null {
   if (depth > matches.length) return null;
   const source = matches.find(match => match.key === slot.source_match);
   if (!source?.winner_registration_id) return null;
+  const wantLoser = slot.source_result === 'loser';
   for (const candidate of [source.slot_one, source.slot_two]) {
     const resolved = participant(candidate, matches, depth + 1);
-    if (resolved?.registration_id === source.winner_registration_id) return resolved;
+    if (resolved && (wantLoser ? resolved.registration_id !== source.winner_registration_id : resolved.registration_id === source.winner_registration_id)) return resolved;
   }
   return null;
 }
@@ -31,7 +33,7 @@ function closed(tournament: Tournament | undefined) {
   const now = Date.now();
   return !tournament.registration_open || (!!tournament.registration_ends_at && Date.parse(tournament.registration_ends_at) <= now) || (!!tournament.starts_at && Date.parse(tournament.starts_at) <= now);
 }
-function stageLabel(stage: string) { return stageNames[stage] || `مرحلهٔ ${stage.slice(1)} نفره`; }
+function stageLabel(stage: string) { return stage === 'third_place' ? 'رده‌بندی' : stageNames[stage] || `مرحلهٔ ${stage.slice(1)} نفره`; }
 
 export default function TournamentKnockoutManager() {
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
@@ -53,7 +55,7 @@ export default function TournamentKnockoutManager() {
     if (!snapshot?.draw) return [];
     const asSlot = (slot: Slot): KnockoutSlot => 'registration_id' in slot
       ? { kind: 'entrant', entrant: { registrationId: slot.registration_id, displayName: slot.display_name, platoId: slot.plato_id } }
-      : { kind: 'winner', matchId: slot.source_match };
+      : slot.source_result === 'loser' ? { kind: 'loser', matchId: slot.source_match } : { kind: 'winner', matchId: slot.source_match };
     const plan: KnockoutPlan = {
       entrantCount: snapshot.draw.entrant_count,
       mainRoundSize: snapshot.draw.main_round_size,
@@ -124,6 +126,10 @@ export default function TournamentKnockoutManager() {
     if (!draft || draft.one.trim() === '' || draft.two.trim() === '' || !Number.isInteger(one) || !Number.isInteger(two) || one < 0 || two < 0 || one === two) {
       setError('برای هر دو بازیکن امتیاز صحیح و متفاوت وارد کن.'); return;
     }
+    const target = menchMatchTarget(selectedId, match.stage);
+    if (!isValidMenchMatchResult(selectedId, match.stage, one, two)) {
+      setError(`برنده باید دقیقاً ${target} امتیاز و بازنده کمتر از ${target} امتیاز بگیرد.`); return;
+    }
     if (!participant(match.slot_one, matches) || !participant(match.slot_two, matches)) { setError('این مسابقه هنوز دو بازیکن صعودکرده ندارد.'); return; }
     if (match.winner_registration_id && draft.reason.trim().length < 5) { setError('برای اصلاح نتیجه دلیل حداقل پنج‌حرفی وارد کن.'); return; }
     setBusy(match.key); setError(''); setNotice('');
@@ -150,7 +156,7 @@ export default function TournamentKnockoutManager() {
         const corrections = (snapshot.result_history || []).filter(item => item.match_key === match.key && item.previous_result);
         return <article className="knockout-admin-match" key={match.key}><h4>{match.key}</h4><p><strong>{showPlayer(one)}</strong><span>{match.score_one ?? '—'}</span></p><p><strong>{showPlayer(two)}</strong><span>{match.score_two ?? '—'}</span></p>
           {match.winner_registration_id && <small>برنده: {showPlayer([one, two].find(player => player?.registration_id === match.winner_registration_id) || null)}</small>}
-          {one && two && <div className="knockout-result-editor"><div><input aria-label={`امتیاز ${one.plato_id} در ${match.key}`} inputMode="numeric" type="number" min="0" max="999" value={draft.one} onChange={event => setDrafts(old => ({ ...old, [match.key]: { ...draft, one: event.target.value } }))}/><input aria-label={`امتیاز ${two.plato_id} در ${match.key}`} inputMode="numeric" type="number" min="0" max="999" value={draft.two} onChange={event => setDrafts(old => ({ ...old, [match.key]: { ...draft, two: event.target.value } }))}/></div>
+          {one && two && <div className="knockout-result-editor"><div><input aria-label={`امتیاز ${one.plato_id} در ${match.key}`} inputMode="numeric" type="number" min="0" max={menchMatchTarget(selectedId, match.stage) ?? 999} value={draft.one} onChange={event => setDrafts(old => ({ ...old, [match.key]: { ...draft, one: event.target.value } }))}/><input aria-label={`امتیاز ${two.plato_id} در ${match.key}`} inputMode="numeric" type="number" min="0" max={menchMatchTarget(selectedId, match.stage) ?? 999} value={draft.two} onChange={event => setDrafts(old => ({ ...old, [match.key]: { ...draft, two: event.target.value } }))}/></div>
             {match.winner_registration_id && <input aria-label={`دلیل اصلاح ${match.key}`} value={draft.reason} onChange={event => setDrafts(old => ({ ...old, [match.key]: { ...draft, reason: event.target.value } }))} placeholder="دلیل اصلاح نتیجه"/>}
             <button type="button" className="outline-button" disabled={busy !== ''} onClick={() => void saveResult(match)}>{busy === match.key ? 'در حال ذخیره…' : match.winner_registration_id ? 'اصلاح نتیجه' : 'ثبت نتیجه'}</button>
           </div>}

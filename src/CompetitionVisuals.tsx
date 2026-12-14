@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase';
+import { MENCH_SERIES_ONE_KNOCKOUT_ID } from './menchKnockoutRules';
 import { Trophy, Shuffle, Layers3, ListOrdered, Users, BarChart3, RotateCcw, Crown } from 'lucide-react';
 
 type Tournament = { id:string; title:string; game:string; progression:string; seedingMetric:string; seedingOrder:string; qualifiersPerGroup:string; publicSeeding:boolean; publicDraw:boolean; publicTables:boolean; publicBracket:boolean; status?:string };
@@ -90,6 +91,7 @@ export default function CompetitionVisuals<T extends Tournament>({ tournaments, 
  const [registrationsError,setRegistrationsError] = useState('');
  const tournament = tournaments.find(t=>t.id===tournamentId);
  const knockoutOnly=tournament?.progression==='knockout_only';
+ const useCentralKnockout=tournamentId===MENCH_SERIES_ONE_KNOCKOUT_ID;
  const registrationClosed=!!tournament&&isRegistrationClosed(tournament);
  const loadTournamentRegistrations = useCallback(async () => {
   if(!tournamentId || !supabase){setDatabaseRegistrations([]);return;}
@@ -108,25 +110,25 @@ export default function CompetitionVisuals<T extends Tournament>({ tournaments, 
  },[tournamentId]);
  const entrants = useMemo(()=>databaseRegistrations.filter(r=>['approved','registered'].includes(r.status)&&!r.is_reserve),[databaseRegistrations]);
  useEffect(()=>{
-  if(manualTournamentSelection||!tournamentId||!tournaments.length)return;
+  if(useCentralKnockout||manualTournamentSelection||!tournamentId||!tournaments.length)return;
   const currentCount=databaseRegistrations.filter(r=>r.tournamentId===tournamentId&&['approved','registered'].includes(r.status)&&!r.is_reserve).length;
   if(currentCount>0)return;
   const counts=tournaments.map(t=>({id:t.id,count:databaseRegistrations.filter(r=>r.tournamentId===t.id&&['approved','registered'].includes(r.status)&&!r.is_reserve).length}));
   const best=counts.sort((a,b)=>b.count-a.count)[0];
   if(best&&best.count>0&&best.id!==tournamentId)setTournamentId(best.id);
- },[manualTournamentSelection,tournamentId,tournaments,databaseRegistrations]);
+ },[manualTournamentSelection,tournamentId,tournaments,databaseRegistrations,useCentralKnockout]);
  const confirmedPlayers=useMemo(()=>entrants.map(r=>({id:r.id,name:r.name,platoId:r.platoId,wins:0,level:0})),[entrants]);
  useEffect(()=>{ if(!tournamentId && tournaments.length) setTournamentId(tournaments[0].id); },[tournaments,tournamentId]);
  useEffect(()=>{
-  if(!tournamentId)return;
+  if(!tournamentId||useCentralKnockout)return;
   void loadTournamentRegistrations();
   const channel=supabase?.channel('competition-registrations-'+tournamentId)
    .on('postgres_changes',{event:'*',schema:'public',table:'registrations',filter:'tournament_id=eq.'+tournamentId},()=>{void loadTournamentRegistrations();})
    .subscribe();
   return ()=>{if(channel)supabase?.removeChannel(channel);};
- },[tournamentId,loadTournamentRegistrations]);
+ },[tournamentId,loadTournamentRegistrations,useCentralKnockout]);
  useEffect(()=>{
-  if(!tournamentId||!supabase)return;
+  if(!tournamentId||!supabase||useCentralKnockout)return;
   let alive=true;
   setLoadedTournamentId('');
   (async()=>{
@@ -142,9 +144,9 @@ export default function CompetitionVisuals<T extends Tournament>({ tournaments, 
    }catch(e:any){if(alive){setRegistrationsError(e?.message||'دریافت وضعیت قرعه از پایگاه داده ناموفق بود.');setPlayers(entrants.map(r=>({id:r.id,name:r.name,platoId:r.platoId,wins:0,level:0})));setGroups([]);setDrawReady(false);setScores({});setKnockoutRounds([]);setLoadedTournamentId(tournamentId);}}
   })();
   return ()=>{alive=false};
- },[tournamentId,entrants]);
+ },[tournamentId,entrants,useCentralKnockout]);
  useEffect(()=>{
-  if(!tournamentId||loadedTournamentId!==tournamentId||!supabase)return;
+  if(!tournamentId||loadedTournamentId!==tournamentId||!supabase||useCentralKnockout)return;
   const snapshot={players,groups,drawReady,scores,knockoutRounds};
   let cancelled=false;
   (async()=>{const {data:{user}}=await supabase.auth.getUser();if(cancelled||!user)return;
@@ -152,7 +154,7 @@ export default function CompetitionVisuals<T extends Tournament>({ tournaments, 
    if(error&&!cancelled)setRegistrationsError('ذخیرهٔ قرعه برای نمایش به بازیکنان ناموفق بود: '+error.message);
   })();
   return ()=>{cancelled=true};
- },[tournamentId,loadedTournamentId,players,groups,drawReady,scores,knockoutRounds]);
+ },[tournamentId,loadedTournamentId,players,groups,drawReady,scores,knockoutRounds,useCentralKnockout]);
  function generateKnockoutDraw(){if(!registrationClosed||confirmedPlayers.length<2)return;const rounds=makeKnockout(confirmedPlayers);if(rounds.length){setKnockoutRounds(rounds);setDrawReady(true);setGroups([]);setScores({});}}
  function resetKnockoutDraw(){setKnockoutRounds([]);setDrawReady(false);}
  const sorted = useMemo(()=>[...players].sort((a,b)=>{const key=tournament?.seedingMetric||'wins';const d=key==='level'?a.level-b.level:a.wins-b.wins;return (tournament?.seedingOrder==='asc'?1:-1)*d||a.platoId.localeCompare(b.platoId);}),[players,tournament]);
@@ -161,6 +163,7 @@ export default function CompetitionVisuals<T extends Tournament>({ tournaments, 
  function resetDraw(){setGroups([]);setDrawReady(false);setScores({});}
  const groupStandings=(g:Group)=>[...g.players].sort((a,b)=>{const sa=scores[a.id]||{points:0,won:0};const sb=scores[b.id]||{points:0,won:0};return sb.points-sa.points||sb.won-sa.won;});
  if(!tournaments.length)return <section className="live-competition panel"><h2>نمایش زندهٔ ساختار مسابقه</h2><p>ابتدا یک مسابقه در فرم مدیریت بساز.</p></section>;
+if(useCentralKnockout)return <section className="live-competition panel" dir="rtl"><div className="live-head"><div><span className="live-kicker">سیستم رسمی مسابقه</span><h2>قرعه، نتایج و صعود حذفی</h2><p>این رویداد فقط از مدیر عمومی حذفی استفاده می‌کند. قرعهٔ آزمایشی CompetitionVisuals در این پنل تولید یا ذخیره نمی‌شود.</p></div><Trophy size={28}/></div><p className="live-note">پس از بسته‌شدن ثبت‌نام، مدیریت قرعهٔ قفل‌شده و نتایج از کارت «سیستم عمومی مرحلهٔ حذفی» انجام می‌شود.</p></section>;
  const champion=knockoutRounds.length?knockoutRounds[knockoutRounds.length-1].matches[0]?.winnerId:null;
  const finalMatch=knockoutRounds.length?knockoutRounds[knockoutRounds.length-1].matches[0]:null;
  const championPlayer=champion&&finalMatch?(finalMatch.player1?.id===champion?finalMatch.player1:finalMatch.player2):null;
