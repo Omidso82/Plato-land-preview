@@ -10,7 +10,8 @@ const output=process.env.R05_ARTIFACT_DIR||'artifacts/pr451-r05';
 await mkdir(output,{recursive:true});
 const report={target:'PR #451 candidate e949e48dd6916971809933c7fa128ae73e9058f4',environment:'local disposable Supabase + synthetic accounts',checks:[],screenshots:[]};
 const serviceClient=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
-const browser=await chromium.launch({headless:true,args:['--no-proxy-server']});\nconst networkDiagnostics=[];
+const browser=await chromium.launch({headless:true,args:['--no-proxy-server']});
+const networkDiagnostics=[];
 function check(name,pass,details){report.checks.push({name,pass:!!pass,...(details===undefined?{}:{details})});if(!pass)throw new Error('Failed: '+name);}
 async function capture(page,name){const path=output+'/'+name+'.png';await page.screenshot({path,fullPage:false});report.screenshots.push(path);}
 async function login(page,email,password){
