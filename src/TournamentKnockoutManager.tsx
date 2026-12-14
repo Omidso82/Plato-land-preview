@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase';
-import { RefreshCw, Shuffle, ShieldCheck, Trophy } from 'lucide-react';
+import { RefreshCw, RotateCcw, Shuffle, ShieldCheck, Trophy } from 'lucide-react';
 import { knockoutRankings, type KnockoutPlan, type KnockoutSlot } from './tournamentKnockout';
 import './tournamentKnockout.css';
 
@@ -12,7 +12,8 @@ type Match = {
 };
 type Draw = { entrant_count: number; main_round_size: number; preliminary_count: number; bye_count: number; bye_entrants: Entrant[]; matches: Match[] };
 type Tournament = { id: string; title: string; game_type: string; status: string; registration_open: boolean; registration_ends_at: string | null; starts_at: string | null };
-type Snapshot = { eligible_count: number; locked: boolean; revision?: number; locked_at?: string; draw: Draw | null; result_history?: Array<{ match_key: string; previous_result: { score_one: number; score_two: number } | null; new_result: { score_one: number; score_two: number }; reason: string; created_at: string }> };
+type ResetAudit = { reset_at: string; draw_revision: number; draw_locked_at: string; entrant_count: number; registration_was_open: boolean; registration_starts_at: string | null; registration_ends_at: string | null };
+type Snapshot = { eligible_count: number; locked: boolean; revision?: number; locked_at?: string; draw: Draw | null; can_reset_draw?: boolean; reset_history?: ResetAudit[]; result_history?: Array<{ match_key: string; previous_result: { score_one: number; score_two: number } | null; new_result: { score_one: number; score_two: number }; reason: string; created_at: string }> };
 const stageNames: Record<string, string> = { preliminary: 'مقدماتی', R128: 'مرحلهٔ ۱۲۸ نفره', R64: 'مرحلهٔ ۶۴ نفره', R32: 'مرحلهٔ ۳۲ نفره', R16: 'یک‌هشتم نهایی', R8: 'یک‌چهارم نهایی', R4: 'نیمه‌نهایی', final: 'فینال', third_place: 'رده‌بندی' };
 function participant(slot: Slot, matches: Match[], depth = 0): Entrant | null {
   if ('registration_id' in slot) return slot;
@@ -108,13 +109,31 @@ export default function TournamentKnockoutManager() {
   async function createDraw() {
     if (!supabase || !selected) return;
     if (!closed(selected)) { setError('قرعه‌کشی پس از بسته‌شدن ثبت‌نام مجاز است.'); return; }
-    if (!window.confirm(`برای «${selected.title}» یک قرعهٔ تصادفی از همهٔ بازیکنان تأییدشده بساز و برای همیشه قفل کن؟ پس از آن قرعه‌کشی مجدد ممکن نیست.`)) return;
+    if (!window.confirm(`برای «${selected.title}» یک قرعهٔ تصادفی از همهٔ بازیکنان تأییدشده بساز و قفل کن؟ فقط مالک می‌تواند پیش از شروع رسمی و در نبود هرگونه نتیجه، قرعه را با تأیید صریح پاک و ثبت‌نام را باز کند.`)) return;
     setBusy('draw'); setError(''); setNotice('');
     try {
       const { error: drawError } = await supabase.rpc('tournament_knockout_create_draw', { p_tournament_id: selectedId });
       if (drawError) throw drawError;
       await loadSnapshot(); setNotice('قرعه با موفقیت ایجاد و قفل شد.');
     } catch (reason: any) { setError(reason?.message || 'ساخت قرعه ناموفق بود.'); }
+    finally { setBusy(''); }
+  }
+
+  async function resetDraw() {
+    if (!supabase || !selected || !snapshot?.can_reset_draw || !isMench(selected)) return;
+    if (!window.confirm(`قرعهٔ «${selected.title}» پاک شود و ثبت‌نام دوباره باز شود؟ فقط پیش از شروع رسمی و وقتی هیچ نتیجه یا سابقهٔ نتیجه ثبت نشده باشد. ثبت‌نام‌های قبلی و اطلاعات بازیکنان حفظ می‌شوند و این کار در سابقه ثبت خواهد شد.`)) return;
+    setBusy('reset'); setError(''); setNotice('');
+    try {
+      const { data, error: resetError } = await supabase.rpc('tournament_knockout_reset_draw', {
+        p_tournament_id: selectedId,
+        p_confirmation: 'RESET_DRAW_AND_REOPEN_REGISTRATION',
+      });
+      if (resetError) throw resetError;
+      await loadSnapshot();
+      await loadTournaments();
+      const resetAt = data?.reset_at ? new Date(data.reset_at).toLocaleString('fa-IR') : '';
+      setNotice(`قرعه پاک شد و ثبت‌نام دوباره باز شد.${resetAt ? ` زمان ثبت سابقه: ${resetAt}` : ''}`);
+    } catch (reason: any) { setError(reason?.message || 'پاک‌کردن قرعه و بازگشایی ثبت‌نام ناموفق بود.'); }
     finally { setBusy(''); }
   }
 
@@ -143,12 +162,24 @@ export default function TournamentKnockoutManager() {
   }
 
   return <section className="panel tournament-knockout-manager" dir="rtl" aria-labelledby="general-knockout-title">
-    <div className="admin-toolbar"><div><span className="section-kicker">سیستم عمومی مرحلهٔ حذفی</span><h2 id="general-knockout-title">قرعه، نتایج و صعود</h2><p>فقط بازیکنان انفرادی تأییدشده وارد قرعه می‌شوند؛ قرعه پس از قفل‌شدن قابل جایگزینی نیست. برندگان به‌صورت خودکار صعود می‌کنند.</p>{isMench(selected)&&<p>قانون منچ: بازی‌های عادی ۲ امتیازی، فینال و رده‌بندی ۴ امتیازی.</p>}</div><Trophy size={23}/></div>
+    <div className="admin-toolbar"><div><span className="section-kicker">سیستم عمومی مرحلهٔ حذفی</span><h2 id="general-knockout-title">قرعه، نتایج و صعود</h2><p>فقط بازیکنان انفرادی تأییدشده وارد قرعه می‌شوند؛ پس از قفل‌شدن، فقط مالک می‌تواند پیش از شروع رسمی و بدون نتیجه آن را با تأیید صریح پاک کند. برندگان به‌صورت خودکار صعود می‌کنند.</p>{isMench(selected)&&<p>قانون منچ: بازی‌های عادی ۲ امتیازی، فینال و رده‌بندی ۴ امتیازی.</p>}</div><Trophy size={23}/></div>
     {loading ? <p role="status">در حال دریافت فهرست مسابقات…</p> : tournaments.length === 0 ? <p className="empty-state">مسابقهٔ منتشرشده‌ای برای مدیریت حذفی پیدا نشد.</p> : <div className="admin-toolbar operations-toolbar"><label>انتخاب مسابقه<select value={selectedId} onChange={event => setSelectedId(event.target.value)}>{tournaments.map(tournament => <option key={tournament.id} value={tournament.id}>{tournament.title}</option>)}</select></label><button className="outline-button" type="button" onClick={() => void loadSnapshot()} disabled={busy !== ''}><RefreshCw size={15}/> به‌روزرسانی</button></div>}
     {error && <p className="auth-inline-error" role="alert">{error}</p>}{notice && <p role="status" className="info-note">{notice}</p>}
     {snapshot && !snapshot.locked && <div className="knockout-draw-start"><p><ShieldCheck size={16}/> {snapshot.eligible_count} بازیکن انفرادی تأییدشده در قرعهٔ احتمالی شرکت می‌کنند.</p><button className="gold-button" type="button" onClick={() => void createDraw()} disabled={!closed(selected) || busy !== '' || snapshot.eligible_count < 2}><Shuffle size={16}/>{closed(selected) ? 'ساخت و قفل قرعهٔ تصادفی' : 'پس از بسته‌شدن ثبت‌نام فعال می‌شود'}</button></div>}
+    {snapshot?.reset_history && snapshot.reset_history.length > 0 && <details className="knockout-match-history">
+      <summary>سابقهٔ پاک‌کردن قرعه ({snapshot.reset_history.length})</summary>
+      <ul>{snapshot.reset_history.map((item, index) => <li key={item.reset_at + '-' + index}>
+        {new Date(item.reset_at).toLocaleString('fa-IR')} · {item.entrant_count} بازیکن · نسخهٔ قرعه {item.draw_revision} · ثبت‌نام دوباره باز شد
+      </li>)}</ul>
+    </details>}
     {snapshot?.locked && snapshot.draw && <>
       <div className="knockout-draw-summary"><strong>قرعه قفل شده</strong><span>{snapshot.draw.entrant_count} بازیکن · {snapshot.draw.preliminary_count} مسابقهٔ مقدماتی · {snapshot.draw.bye_count} BYE · مرحلهٔ اصلی {snapshot.draw.main_round_size} نفره</span><small>قفل: {snapshot.locked_at ? new Date(snapshot.locked_at).toLocaleString('fa-IR') : 'ثبت‌شده'} · نسخه {snapshot.revision}</small></div>
+      {isMench(selected) && <div className="knockout-draw-start knockout-reset-action">
+        <button type="button" className="outline-button" disabled={!snapshot.can_reset_draw || busy !== ''} title={snapshot.can_reset_draw ? undefined : 'فقط مالک می‌تواند پیش از زمان شروع رسمی و پیش از ثبت هر نتیجه، قرعه را پاک کند.'} onClick={() => void resetDraw()}>
+          <RotateCcw size={15}/> پاک‌کردن قرعه و بازگشایی ثبت‌نام
+        </button>
+        {!snapshot.can_reset_draw && <small>این عملیات فقط با دسترسی مالک، پیش از شروع رسمی و در نبود نتیجه یا سابقهٔ نتیجه فعال است.</small>}
+      </div>
       {snapshot.draw.bye_entrants.length > 0 && <details className="knockout-byes"><summary>{snapshot.draw.bye_entrants.length} بازیکن با BYE مستقیم وارد مرحلهٔ اصلی شدند</summary><ul>{snapshot.draw.bye_entrants.map(player => <li key={player.registration_id}>{showPlayer(player)}</li>)}</ul></details>}
       {groupedMatches.map(([stage, stageMatches]) => <section key={stage} className="knockout-admin-round"><h3>{stageLabel(stage)}</h3><div className="knockout-admin-grid">{stageMatches.map(match => {
         const one = participant(match.slot_one, matches), two = participant(match.slot_two, matches), draft = drafts[match.key] || { one: '', two: '', reason: '' };
