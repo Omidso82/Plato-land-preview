@@ -10,7 +10,7 @@ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const fixtureTitle='R06 TEST ONLY — '+fixture.manch;
 const output=process.env.R05_ARTIFACT_DIR||'artifacts/pr451-r05';
 await mkdir(output,{recursive:true});
-const report={task:'PR #451 R06 targeted public/admin parity',target:'e949e48dd6916971809933c7fa128ae73e9058f4',environment:'disposable local Supabase + synthetic tournament ID '+fixture.manch,checks:[],screenshots:[],blockedExternal:[]};
+const report={task:'PR #451 R06 targeted public/admin parity',target:'174d146220a466d5ebb4f7e609833463192e45f5',environment:'disposable local Supabase + synthetic tournament ID '+fixture.manch,checks:[],screenshots:[],blockedExternal:[]};
 const serviceClient=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
 const ownerClient=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false}});
 const browser=await chromium.launch({headless:true,args:['--no-proxy-server']});

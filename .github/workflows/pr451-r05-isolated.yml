@@ -18,7 +18,7 @@ jobs:
           node-version: 24
       - name: Fetch and pin PR #451 candidate source
         env:
-          CANDIDATE_SHA: e949e48dd6916971809933c7fa128ae73e9058f4
+          CANDIDATE_SHA: 174d146220a466d5ebb4f7e609833463192e45f5
         run: |
           set -euo pipefail
           git fetch --depth=1 origin "$CANDIDATE_SHA"
