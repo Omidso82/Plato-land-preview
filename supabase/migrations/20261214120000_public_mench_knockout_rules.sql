@@ -8,7 +8,7 @@ declare
   v_source jsonb;
   v_winner text;
   v_resolved jsonb;
-  v_want_loser boolean := p_slot->>'source_result'='loser';
+  v_want_loser boolean := coalesce(p_slot->>'source_result'='loser',false);
 begin
   if p_slot ? 'registration_id' then return p_slot; end if;
   if not (p_slot ? 'source_match') then return null; end if;
