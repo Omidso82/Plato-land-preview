@@ -144,8 +144,8 @@ BEGIN
     RAISE EXCEPTION 'a reset without the explicit confirmation token unexpectedly succeeded';
   EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
   END;
-  IF (SELECT count(*) FROM public.tournament_knockout_draws WHERE tournament_id=v_reset)<>1
-     OR (SELECT count(*) FROM private.tournament_knockout_draw_reset_audit WHERE tournament_id=v_reset)<>0 THEN
+  IF (SELECT count(*) FROM public.tournament_knockout_draws d WHERE d.tournament_id=v_reset)<>1
+     OR (SELECT count(*) FROM private.tournament_knockout_draw_reset_audit a WHERE a.tournament_id=v_reset)<>0 THEN
     RAISE EXCEPTION 'a denied reset changed draw or audit state';
   END IF;
 
@@ -176,7 +176,7 @@ BEGIN
   IF snapshot->>'locked' IS DISTINCT FROM 'true' OR jsonb_array_length(snapshot->'reset_history')<>1 THEN
     RAISE EXCEPTION 'redraw did not use the official draw table or preserve reset audit history';
   END IF;
-  IF (SELECT count(*) FROM public.tournament_knockout_draws WHERE tournament_id=v_reset)<>1 THEN
+  IF (SELECT count(*) FROM public.tournament_knockout_draws d WHERE d.tournament_id=v_reset)<>1 THEN
     RAISE EXCEPTION 'reset/redraw produced more than one official draw';
   END IF;
   public_bracket := public.tournament_knockout_public_bracket(v_reset);
@@ -197,8 +197,8 @@ BEGIN
     RAISE EXCEPTION 'draw with official match result unexpectedly reset';
   EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
   END;
-  IF (SELECT count(*) FROM public.tournament_knockout_draws WHERE tournament_id=v_post_result)<>1
-     OR (SELECT count(*) FROM public.tournament_knockout_result_history WHERE tournament_id=v_post_result)<>1 THEN
+  IF (SELECT count(*) FROM public.tournament_knockout_draws d WHERE d.tournament_id=v_post_result)<>1
+     OR (SELECT count(*) FROM public.tournament_knockout_result_history h WHERE h.tournament_id=v_post_result)<>1 THEN
     RAISE EXCEPTION 'blocked post-result reset changed draw or history';
   END IF;
 
@@ -210,7 +210,7 @@ BEGIN
     RAISE EXCEPTION 'draw with an official tournament result unexpectedly reset';
   EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
   END;
-  IF (SELECT count(*) FROM public.tournament_knockout_draws WHERE tournament_id=v_official_result)<>1 THEN RAISE EXCEPTION 'official result guard removed a draw'; END IF;
+  IF (SELECT count(*) FROM public.tournament_knockout_draws d WHERE d.tournament_id=v_official_result)<>1 THEN RAISE EXCEPTION 'official result guard removed a draw'; END IF;
 
   PERFORM public.tournament_knockout_create_draw(v_started);
   IF public.tournament_knockout_admin_snapshot(v_started)->>'can_reset_draw' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'a started tournament must not be reset-eligible'; END IF;
@@ -219,7 +219,7 @@ BEGIN
     RAISE EXCEPTION 'started tournament draw unexpectedly reset';
   EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
   END;
-  IF (SELECT count(*) FROM public.tournament_knockout_draws WHERE tournament_id=v_started)<>1 THEN RAISE EXCEPTION 'started-tournament guard removed a draw'; END IF;
+  IF (SELECT count(*) FROM public.tournament_knockout_draws d WHERE d.tournament_id=v_started)<>1 THEN RAISE EXCEPTION 'started-tournament guard removed a draw'; END IF;
 
   IF has_function_privilege('anon','public.tournament_knockout_reset_draw(uuid,text)','EXECUTE')
      OR has_table_privilege('authenticated','private.tournament_knockout_draw_reset_audit','SELECT') THEN
@@ -235,10 +235,10 @@ BEGIN
   IF has_function_privilege('authenticated','public.tournament_knockout_reset_draw(uuid,text)','EXECUTE') THEN
     RAISE EXCEPTION 'reset RPC is still callable after isolated rollback';
   END IF;
-  IF (SELECT count(*) FROM private.tournament_knockout_draw_reset_audit WHERE tournament_id='91000000-0000-4000-8000-000000000007')<>1 THEN
+  IF (SELECT count(*) FROM private.tournament_knockout_draw_reset_audit a WHERE a.tournament_id='91000000-0000-4000-8000-000000000007')<>1 THEN
     RAISE EXCEPTION 'safe rollback removed or changed the reset audit record';
   END IF;
-  IF (SELECT count(*) FROM public.tournament_knockout_draws WHERE tournament_id='91000000-0000-4000-8000-000000000007')<>1 THEN
+  IF (SELECT count(*) FROM public.tournament_knockout_draws d WHERE d.tournament_id='91000000-0000-4000-8000-000000000007')<>1 THEN
     RAISE EXCEPTION 'safe rollback changed the official redraw';
   END IF;
   RAISE NOTICE 'PASS: reset-feature rollback revokes only the new operation and preserves audit history and the current official draw';
