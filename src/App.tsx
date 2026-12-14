@@ -29,6 +29,7 @@ import {canSubmitTournamentRegistration,isAuthenticatedSession,syncPrimaryRegist
 import {navigateInternal} from './clientNavigation';
 import {trackDataRead} from './publicReadCache';
 import { consumeSignupConfirmationCallback, isSignupConfirmationCallback, isPositiveAuthNotice, passwordResetRedirectTo, resendSignupEmailOptions, signupEmailRedirectTo } from './authEmailRedirect';
+import {isValidSignupOtp,normalizeSignupOtp} from './authEmailOtp.js';
 import * as Lucide from 'lucide-react';
 const Series2SlidesManager=React.lazy(()=>import('./Series2SlidesManager'));
 const FallbackIcon = (props: any) => <span aria-hidden="true" style={{display:'inline-block',width:props.size||18,height:props.size||18,verticalAlign:'middle'}} />;
@@ -100,7 +101,7 @@ function App({publicAccountEntry=false,initialPage,initialAdminSection}:{publicA
  const [regTournament,setRegTournament]=useState(''),[regName,setRegName]=useState(''),[regId,setRegId]=useState(''),[regRules,setRegRules]=useState(false),[regImage,setRegImage]=useState(''),[regImageFile,setRegImageFile]=useState<File|null>(null),[regParticipation,setRegParticipation]=useState<'individual'|'team'>('individual'),[regTeamName,setRegTeamName]=useState(''),[regTeammates,setRegTeammates]=useState<{name:string;platoId:string}[]>([]);
  const registrationIdentityUser=useRef<string|null>(null),registrationNameDirty=useRef(false),registrationPlatoIdDirty=useRef(false);
  useEffect(()=>{const next=syncPrimaryRegistrationIdentity({profile,profileUserId,userId,previousUserId:registrationIdentityUser.current,currentName:regName,currentPlatoId:regId,nameDirty:registrationNameDirty.current,platoIdDirty:registrationPlatoIdDirty.current});registrationIdentityUser.current=next.userId;registrationNameDirty.current=next.nameDirty;registrationPlatoIdDirty.current=next.platoIdDirty;if(next.name!==regName)setRegName(next.name);if(next.platoId!==regId)setRegId(next.platoId)},[profile,profileUserId,userId]);
- const [accountName,setAccountName]=useState(profile.name),[accountId,setAccountId]=useState(profile.platoId),[accountEmail,setAccountEmail]=useState(''),[accountPassword,setAccountPassword]=useState(''),[authMode,setAuthMode]=useState<'login'|'register'|'verify-email'>('login'),[authBusy,setAuthBusy]=useState(false);
+ const [accountName,setAccountName]=useState(profile.name),[accountId,setAccountId]=useState(profile.platoId),[accountEmail,setAccountEmail]=useState(''),[accountPassword,setAccountPassword]=useState(''),[verificationCode,setVerificationCode]=useState(''),[authMode,setAuthMode]=useState<'login'|'register'|'verify-email'>('login'),[authBusy,setAuthBusy]=useState(false);
  const [avatar,setAvatar]=useState(profile.avatar);
  useEffect(()=>{setAvatar(profile.avatar);if(profile.loggedIn){setAccountName(profile.name);setAccountId(profile.platoId)}},[profile.name,profile.platoId,profile.avatar,profile.loggedIn]);
  useEffect(()=>{if(sessionEmail)setAccountEmail(sessionEmail)},[sessionEmail]);
@@ -450,8 +451,31 @@ function App({publicAccountEntry=false,initialPage,initialAdminSection}:{publicA
    setSiteUsersError('حذف حساب انجام نشد: '+(err?.message||'خطای ناشناخته'));
   }finally{setDeletingSiteUser('')}
  }
- async function loginPlayer(e:React.FormEvent){e.preventDefault();setAuthDebug('درخواست ورود دریافت شد؛ در حال بررسی اتصال…');if(!supabaseConfigured||!supabase){setNotice('اتصال به سامانه برقرار نیست. لطفاً بعداً تلاش کنید.');setAuthDebug('اتصال به سامانه برقرار نیست.');return}if(!accountEmail.trim()||!accountPassword){setNotice('ایمیل و رمز عبور را وارد کن.');return}setAuthBusy(true);try{const {error}=await supabase.auth.signInWithPassword({email:accountEmail.trim(),password:accountPassword});if(error)throw error;setAuthDebug('ورود پذیرفته شد؛ در حال دریافت پروفایل…');setNotice('ورود موفق بود؛ اطلاعات حساب در حال بارگذاری است.');navigateInternal(regTournament?'/?page=register':'/')}catch(err:any){const raw=err?.message||'';const msg=/invalid login credentials/i.test(raw)?'اطلاعات ورود صحیح نیست. اگر هنوز در PLATO LAND حساب نساخته‌ای، ابتدا از گزینهٔ «حساب نداری؟ ثبت‌نام کن» ثبت‌نام کن. اگر قبلاً ثبت‌نام کرده‌ای، ایمیل و رمز عبورت را بررسی کن.':/email not confirmed/i.test(raw)?'ایمیل شما هنوز تأیید نشده است. ابتدا ایمیل تأیید ارسال‌شده را باز کن و روی لینک تأیید بزن.':'ورود انجام نشد. لطفاً دوباره تلاش کنید.';setAuthDebug('ورود ناموفق؛ اطلاعات حساب را بررسی کن یا ابتدا ثبت‌نام کن.');setNotice(msg)}finally{setAuthBusy(false)}}
- async function requestPasswordReset(){
+ async function loginPlayer(e:React.FormEvent){
+  e.preventDefault();
+  setAuthDebug('درخواست ورود دریافت شد؛ در حال بررسی اتصال…');
+  if(!supabaseConfigured||!supabase){setNotice('اتصال به سامانه برقرار نیست. لطفاً بعداً تلاش کنید.');setAuthDebug('اتصال به سامانه برقرار نیست.');return}
+  if(!accountEmail.trim()||!accountPassword){setNotice('ایمیل و رمز عبور را وارد کن.');return}
+  setAuthBusy(true);
+  try{
+   const {error}=await supabase.auth.signInWithPassword({email:accountEmail.trim(),password:accountPassword});
+   if(error)throw error;
+   setAuthDebug('ورود پذیرفته شد؛ در حال دریافت پروفایل…');
+   setNotice('ورود موفق بود؛ اطلاعات حساب در حال بارگذاری است.');
+   navigateInternal(regTournament?'/?page=register':'/');
+  }catch(err:any){
+   const raw=err?.message||'';
+   const unconfirmed=/email not confirmed/i.test(raw);
+   if(unconfirmed){setAuthMode('verify-email');setVerificationCode('')}
+   const msg=/invalid login credentials/i.test(raw)
+    ?'اطلاعات ورود صحیح نیست. اگر هنوز در PLATO LAND حساب نساخته‌ای، ابتدا از گزینهٔ «حساب نداری؟ ثبت‌نام کن» ثبت‌نام کن. اگر قبلاً ثبت‌نام کرده‌ای، ایمیل و رمز عبورت را بررسی کن.'
+    :unconfirmed
+     ?'ایمیل این حساب هنوز تأیید نشده است. کد شش‌رقمی را وارد کن یا کد تازه بفرست.'
+     :'ورود انجام نشد. لطفاً دوباره تلاش کنید.';
+   setAuthDebug('ورود ناموفق؛ اطلاعات حساب را بررسی کن یا ابتدا ثبت‌نام کن.');
+   setNotice(msg);
+  }finally{setAuthBusy(false)}
+} async function requestPasswordReset(){
   if(!supabase||authBusy)return;
   const email=accountEmail.trim();
   if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){setNotice('ابتدا ایمیل معتبر خود را وارد کن.');return}
@@ -466,9 +490,70 @@ function App({publicAccountEntry=false,initialPage,initialAdminSection}:{publicA
   finally{setAuthBusy(false)}
  }
  async function completePasswordReset(e:React.FormEvent){e.preventDefault();if(!supabase||authBusy||!recovering)return;if(newPassword.length<8||newPassword!==confirmPassword){setNotice('رمز جدید باید حداقل ۸ کاراکتر باشد و با تکرار آن یکسان باشد.');return}setAuthBusy(true);try{const {data:{user},error:sessionError}=await supabase.auth.getUser();if(sessionError||!user)throw new Error('invalid session');const {error}=await supabase.auth.updateUser({password:newPassword});if(error)throw error;setNewPassword('');setConfirmPassword('');setAccountPassword('');setRecovering(false);setNotice('رمز عبور با موفقیت تغییر کرد.')}catch{setNotice('تغییر رمز انجام نشد. اعتبار لینک بازیابی را بررسی کن و دوباره تلاش کن.')}finally{setAuthBusy(false)}}
- async function resendConfirmation(){if(!supabase||authBusy)return;const email=accountEmail.trim();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){setNotice('ابتدا ایمیل معتبر خود را وارد کن.');return}setAuthBusy(true);setAuthDebug('');try{const {error}=await supabase.auth.resend({type:'signup',email,...resendSignupEmailOptions(window.location.origin)});if(error)throw error;setNotice(authMode==='verify-email'?'درخواست ارسال دوباره ثبت شد.':'اگر حساب در انتظار تأیید باشد، ایمیل تأیید ارسال می‌شود. پوشه اسپم را هم بررسی کن.')}catch{setNotice('ارسال مجدد انجام نشد. کمی بعد دوباره تلاش کن.')}finally{setAuthBusy(false)}}
- async function registerPlayer(e:React.FormEvent){e.preventDefault();if(!supabaseConfigured||!supabase){setNotice('اتصال به سامانه برقرار نیست. لطفاً بعداً تلاش کنید.');return}if(!accountName.trim()||!accountId.trim()||!accountEmail.trim()||accountPassword.length<8){setNotice('نام، Plato ID، ایمیل و رمز حداقل ۸ کاراکتری لازم است.');return}if(!isValidPlatoId(accountId)){setNotice('Plato ID باید فقط با حروف انگلیسی، عدد، خط تیره یا زیرخط وارد شود.');return}setAuthBusy(true);try{const {data,error}=await supabase.auth.signUp({email:accountEmail.trim(),password:accountPassword,options:{emailRedirectTo:signupEmailRedirectTo(window.location.origin),data:{display_name:accountName.trim(),plato_id:accountId.trim()}}});if(error){if(error.code==='user_already_exists'||error.code==='email_exists'){setAuthMode('login');setNotice('اگر این ایمیل قبلاً ثبت شده، وارد حساب شوید یا از گزینه «رمز عبور را فراموش کرده‌ام» استفاده کنید. در غیر این صورت، صندوق ایمیل و پوشه اسپم را برای پیام تأیید بررسی کنید.');return}throw error}if(data.session?.user){const {error:profileError}=await supabase.from('profiles').upsert({id:data.session.user.id,display_name:accountName.trim(),plato_id:accountId.trim(),avatar_url:null,updated_at:new Date().toISOString()},{onConflict:'id'});if(profileError)throw profileError;setNotice('حساب ساخته شد. در حال ورود به PLATO LAND هستی.')}else{setAuthMode('verify-email');setNotice('')}}catch(err:any){setNotice('ثبت‌نام انجام نشد. اطلاعات را بررسی کنید و دوباره تلاش کنید.')}finally{setAuthBusy(false)}}
- if(authMode==='verify-email'&&publicAccountEntry)return <div className="app-shell login-only-shell"><main className="login-screen"><PublicSiteHeader current="account"/><section className="panel form-panel login-card" aria-live="polite"><div className="auth-lock"><ShieldCheck size={30}/></div><h1>تأیید ایمیل</h1><p>پیام تأیید به <strong dir="ltr">{accountEmail}</strong> ارسال شد. صندوق ورودی و پوشهٔ هرزنامه را بررسی کن و پیوند داخل ایمیل را باز کن.</p>{notice&&(isPositiveAuthNotice(notice)?<div role="status" style={{padding:14,border:'1px solid #8e793d',borderRadius:12,color:'#f0d58b',background:'rgba(180,150,60,.08)'}}>{notice}</div>:<div className="auth-inline-error" role="alert">{notice}</div>)}<button type="button" className="gold-button full-button" disabled={authBusy} onClick={()=>void resendConfirmation()}>{authBusy?'در حال ارسال…':'ارسال دوبارهٔ ایمیل تأیید'}</button><p className="form-footnote">پیوند تأیید به صفحهٔ حساب PLATO LAND بازمی‌گردد. پس از تأیید موفق، این صفحه ورود را نشان می‌دهد.</p><button type="button" className="text-link" onClick={()=>{setAuthMode('register');setNotice('')}}>بازگشت به ثبت‌نام</button></section><PublicSiteFooter/></main></div>;
+ async function resendConfirmation(){
+  if(!supabase||authBusy)return;
+  const email=accountEmail.trim();
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){setNotice('ابتدا ایمیل معتبر خود را وارد کن.');return}
+  setAuthBusy(true);setAuthDebug('');setVerificationCode('');
+  try{
+   const {error}=await supabase.auth.resend({type:'signup',email,...resendSignupEmailOptions(window.location.origin)});
+   if(error)throw error;
+   setAuthMode('verify-email');
+   setNotice('اگر حساب در انتظار تأیید باشد، کد شش‌رقمی تازه ارسال می‌شود. پوشهٔ هرزنامه را هم بررسی کن.');
+  }catch{
+   setNotice('ارسال کد انجام نشد. کمی بعد دوباره تلاش کن.');
+  }finally{setAuthBusy(false)}
+}
+async function verifySignupOtp(e:React.FormEvent){
+  e.preventDefault();
+  if(!supabaseConfigured||!supabase||authBusy)return;
+  const email=accountEmail.trim();
+  const token=normalizeSignupOtp(verificationCode);
+  if(!email||!isValidSignupOtp(token)){setNotice('کد تأیید باید دقیقاً شش رقم باشد.');return}
+  setAuthBusy(true);setAuthDebug('');
+  try{
+   const {data,error}=await supabase.auth.verifyOtp({email,token,type:'signup'});
+   if(error)throw error;
+   if(!data.session?.user){
+    setAuthMode('login');
+    setNotice('کد تأیید شد، اما نشست ورود خودکار برنگشت. با همان ایمیل و رمز عبور وارد شوید.');
+    setVerificationCode('');
+    return;
+   }
+   setVerificationCode('');setAccountPassword('');
+   setNotice('ایمیل شما با موفقیت تأیید شد و ورود انجام شد.');
+   if(regTournament)navigateInternal('/?page=register');
+  }catch{
+   setNotice('کد تأیید معتبر نیست یا منقضی شده. آن را بررسی کن یا کد تازه بفرست.');
+  }finally{setAuthBusy(false)}
+} async function registerPlayer(e:React.FormEvent){
+  e.preventDefault();
+  if(!supabaseConfigured||!supabase){setNotice('اتصال به سامانه برقرار نیست. لطفاً بعداً تلاش کنید.');return}
+  if(!accountName.trim()||!accountId.trim()||!accountEmail.trim()||accountPassword.length<8){setNotice('نام، Plato ID، ایمیل و رمز حداقل ۸ کاراکتری لازم است.');return}
+  if(!isValidPlatoId(accountId)){setNotice('Plato ID باید فقط با حروف انگلیسی، عدد، خط تیره یا زیرخط وارد شود.');return}
+  setAuthBusy(true);
+  try{
+   const {data,error}=await supabase.auth.signUp({email:accountEmail.trim(),password:accountPassword,options:{emailRedirectTo:signupEmailRedirectTo(window.location.origin),data:{display_name:accountName.trim(),plato_id:accountId.trim()}}});
+   if(error){
+    if(error.code==='user_already_exists'||error.code==='email_exists'){
+     setVerificationCode('');setAuthMode('verify-email');
+     setNotice('اگر این حساب در انتظار تأیید است، کد تازه را دوباره ارسال کن. برای حساب تأییدشده، از گزینهٔ ورود استفاده کن.');
+     return;
+    }
+    throw error;
+   }
+   if(data.session?.user){
+    const {error:profileError}=await supabase.from('profiles').upsert({id:data.session.user.id,display_name:accountName.trim(),plato_id:accountId.trim(),avatar_url:null,updated_at:new Date().toISOString()},{onConflict:'id'});
+    if(profileError)throw profileError;
+    setNotice('حساب ساخته شد. در حال ورود به PLATO LAND هستی.');
+   }else{
+    setVerificationCode('');setAuthMode('verify-email');
+    setNotice('کد شش‌رقمی تأیید به ایمیل فرستاده شد. آن را وارد کن تا به‌طور خودکار وارد شوی.');
+   }
+  }catch{
+   setNotice('ثبت‌نام انجام نشد. اطلاعات را بررسی کنید و دوباره تلاش کنید.');
+  }finally{setAuthBusy(false)}
+} if(authMode==='verify-email'&&publicAccountEntry&&!profile.loggedIn)return <div className="app-shell login-only-shell"><main className="login-screen"><PublicSiteHeader current="account"/><section className="panel form-panel login-card" aria-live="polite"><div className="auth-lock"><ShieldCheck size={30}/></div><h1>تأیید ایمیل</h1><p>کد شش‌رقمی تأیید ایمیل <strong dir="ltr">{accountEmail}</strong> را وارد کن. پس از تأیید، ورود خودکار انجام می‌شود.</p>{notice&&(isPositiveAuthNotice(notice)?<div role="status" style={{padding:14,border:'1px solid #8e793d',borderRadius:12,color:'#f0d58b',background:'rgba(180,150,60,.08)'}}>{notice}</div>:<div className="auth-inline-error" role="alert">{notice}</div>)}<form onSubmit={verifySignupOtp}><label>کد تأیید شش‌رقمی<input type="text" inputMode="numeric" autoComplete="one-time-code" dir="ltr" pattern="[0-9]{6}" required value={verificationCode} onChange={e=>setVerificationCode(normalizeSignupOtp(e.currentTarget.value))} aria-label="کد تأیید شش‌رقمی"/></label><button type="submit" className="gold-button full-button" disabled={authBusy||!isValidSignupOtp(verificationCode)}>{authBusy?'در حال بررسی…':'تأیید کد و ورود'}</button></form><button type="button" className="gold-button full-button" disabled={authBusy} onClick={()=>void resendConfirmation()}>{authBusy?'در حال ارسال…':'ارسال دوبارهٔ کد تأیید'}</button><p className="form-footnote">اگر ایمیل قبلاً برای این حساب ثبت شده و تأیید نشده است، کد تازه بفرست؛ حساب جدیدی ساخته نمی‌شود.</p><button type="button" className="text-link" onClick={()=>{setAuthMode('register');setNotice('')}}>بازگشت به ثبت‌نام</button></section><PublicSiteFooter/></main></div>;
  if(recovering)return <div className="app-shell login-only-shell"><main className="login-screen"><PublicSiteHeader current="account"/><section className="panel form-panel login-card"><h1>تعیین رمز عبور جدید</h1><form onSubmit={completePasswordReset}><label>رمز جدید<input type="password" autoComplete="new-password" minLength={8} required value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label><label>تکرار رمز جدید<input type="password" autoComplete="new-password" minLength={8} required value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)}/></label><button className="gold-button full-button" disabled={authBusy||!sessionResolved} type="submit">ذخیره رمز جدید</button></form>{notice&&<div role="status">{notice}</div>}<a href="/account/">بازگشت به حساب کاربری</a></section><PublicSiteFooter/></main></div>;
  const accountTab=tab==='login'||tab==='signup'||tab==='profile'||tab==='rewards';
  if(accountTab&&!profile.loggedIn&&sessionStatus!=='signed-out')return <div className="app-shell login-only-shell"><main className="login-screen"><PublicSiteHeader current="account"/><section className="panel form-panel login-card"><div className="auth-lock"><Crown size={30}/></div><h1>{sessionStatus==='error'?'اتصال به سامانه برقرار نیست.':sessionStatus==='checking'?'در حال بررسی نشست حساب':'در حال دریافت اطلاعات حساب'}</h1><p role={sessionStatus==='error'?'alert':'status'}>{notice||authNotice|| (sessionStatus==='error'?'برای ورود، کمی بعد دوباره تلاش کن.':'اطلاعات حساب پس از تأیید نشست نمایش داده می‌شود.')}</p></section><PublicSiteFooter/></main></div>;
