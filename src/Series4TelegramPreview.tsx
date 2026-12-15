@@ -72,18 +72,9 @@ export default function Series4TelegramPreview(){
   const isGroupReport=kind==='schedule'||kind==='results';
   async function knockoutReport(stage?:Series4KnockoutReportStage,resultsOnly=false):Promise<{text:string;emptyReason?:'bracket_missing'|'results_missing'}> {
     if(!supabase)return {text:''};
-    const [draw,results,schedule]=await Promise.all([
-      supabase.from('plato_land_series4_knockout_draw').select('bracket').maybeSingle(),
-      supabase.from('plato_land_series4_knockout_scores').select('match_id,score_a,score_b'),
-      supabase.from('plato_land_series4_knockout_schedule').select('dates').maybeSingle(),
-    ]);
-    if(draw.error||results.error||schedule.error)throw Error('دریافت نتایج حذفی ناموفق بود.');
-    return buildSeries4KnockoutReport(
-      draw.data?.bracket as any,
-      (results.data??[]) as Array<{match_id:string;score_a:number;score_b:number}>,
-      (schedule.data?.dates??undefined) as Record<string,string>|undefined,
-      stage,resultsOnly,
-    );
+    const {data,error}=await supabase.rpc('plato_temp_public_series4_active');
+    if(error||!data?.active)throw Error('دریافت جدول رسمی سری چهارم ناموفق بود.');
+    return buildSeries4KnockoutReport(data.bracket, data.scores??[],data.schedule?.dates,stage,resultsOnly,data.fixtures??[]);
   }
   async function drawReport() {
     if(!supabase)return '';
