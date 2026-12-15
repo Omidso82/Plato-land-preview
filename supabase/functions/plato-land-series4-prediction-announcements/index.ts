@@ -1,6 +1,6 @@
 import {createClient} from "npm:@supabase/supabase-js@2.57.0";
 import {uuid,publicCampaign,buildMessage} from "./message.mjs";
-const headers = (origin:string|null) => ({"Content-Type":"application/json","Cache-Control":"no-store","Vary":"Origin",
+const headers = (origin:string|null):Record<string,string> => ({"Content-Type":"application/json","Cache-Control":"no-store","Vary":"Origin",
   ...(origin === "https://platoland.ir" ? {"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"POST, OPTIONS",
     "Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info, x-supabase-api-version"} : {})});
 const digest = async (value:string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))), b=>b.toString(16).padStart(2,"0")).join("");
@@ -41,7 +41,7 @@ Deno.serve(async req=>{
     if(body.action!=="list") query=query.in("id",ids);
     const {data:rows,error}=await query;
     if(error) throw Error("دریافت پیش‌بینی‌ها ناموفق بود.");
-    const campaigns=(rows??[]).map(row=>publicCampaign(row)).filter(Boolean);
+    const campaigns=(rows??[]).map(row=>publicCampaign(row)).filter((c):c is NonNullable<typeof c>=>c!==null);
     if(body.action==="list") return reply({campaigns});
     if(campaigns.length!==ids.length) return reply({error:"پیش‌بینی انتخاب‌شده دیگر منتشر نیست."},409);
     const message=buildMessage(campaigns);

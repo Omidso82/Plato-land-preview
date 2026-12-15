@@ -19,6 +19,8 @@ jobs:
         with:
           node-version: '20'
       - run: npm ci
+      - uses: denoland/setup-deno@v2
+      - run: deno check supabase/functions/plato-land-series4-prediction-announcements/index.ts
       - run: node --test tests/series4-prediction-announcements.test.mjs
       - run: npm run typecheck
       - run: npm run build
