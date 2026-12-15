@@ -524,8 +524,8 @@ img,video{max-width:100%}
 .series4-knockout-list{display:grid;gap:6px;min-width:0}
 .series4-knockout-list article{display:grid;grid-template-columns:24px minmax(0,1fr) 44px minmax(0,1fr);align-items:center;gap:5px;padding:8px 0;border-top:1px solid #30291d;min-width:0;font-size:11px}
 .series4-match-number{color:#e4c77e;text-align:center}
-.series4-side{display:grid;gap:3px;min-width:0;text-align:center;overflow-wrap:anywhere;unicode-bidi:plaintext}
-.series4-side small{color:#bfb39b;font-size:9px;overflow-wrap:anywhere}
+.series4-side{display:block;min-width:0;text-align:center;overflow-wrap:anywhere;unicode-bidi:plaintext}
+
 .series4-score{color:#e4c77e;text-align:center;font-size:10px;white-space:nowrap}
 .series4-action{min-height:44px;padding:9px 13px;border:1px solid #806638;border-radius:8px;background:#211b12;color:#e4c77e;font-family:inherit;font-weight:700;font-size:12px}
 @media(max-width:480px){.series4-public{padding-inline:0}.series4-public>section{padding:11px!important;border-radius:12px}.series4-fixture{padding:8px}.series4-fixture>div:first-child{font-size:9px}.series4-knockout-list article{grid-template-columns:19px minmax(0,1fr) 38px minmax(0,1fr);gap:3px}.series4-round-heading h2{font-size:14px}}
