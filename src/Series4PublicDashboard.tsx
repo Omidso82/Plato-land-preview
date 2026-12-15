@@ -1,4 +1,4 @@
-import { fixedSeries4TopTwo } from './series4GroupScoring';
+import { projectSeries4Knockout } from './series4KnockoutProjection';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import TemporaryPageHeader from './TemporaryPageHeader';
 import {supabase} from './supabase';
@@ -77,28 +77,7 @@ export default function Series4PublicDashboard(){
  const fixtures=useMemo(()=>[...(data?.fixtures||[])].sort((a,b)=>a.match_date.localeCompare(b.match_date)||a.group_name.localeCompare(b.group_name)||a.match_no-b.match_no),[data]);
  const standings=useMemo(()=>data?groupsOrder.map(group=>({group,players:calculateStandings(group,data.groups.find(g=>g.name===group)?.players||[],fixtures)})):[],[data,fixtures]);
  const groupDates=useMemo(()=>[...new Set(fixtures.map(x=>x.match_date))].sort(),[fixtures]);
- const slots=useMemo(()=>{
-  const map=new Map<string,string>();
-  for(const group of groupsOrder) for(const [rank,id] of fixedSeries4TopTwo(fixtures,group)) map.set(group+rank,id);
-  return map;
- },[fixtures]);
- const knockout=useMemo(()=>{
-  if(!data?.bracket)return [];
-  const playersByMatch=new Map<string,[string|null,string|null]>();
-  const scores=new Map(data.scores.map(score=>[score.match_id,score]));
-  for(const match of data.bracket.firstRound){playersByMatch.set(match.id,[slots.get(match.a.group+match.a.rank)||null,slots.get(match.b.group+match.b.rank)||null]);}
-  const winner=(id:string,loser=false):string|null=>{
-   const players=playersByMatch.get(id),score=scores.get(id);
-   if(!players||!score||!players[0]||!players[1]||score.score_a===score.score_b)return null;
-   return players[(score.score_a>score.score_b)!==loser?0:1];
-  };
-  const rows:{id:string;stage:string;a:string|null;b:string|null;sourceA?:string;sourceB?:string;score?:Score}[]=[];
-  for(const match of data.bracket.firstRound){const [a,b]=playersByMatch.get(match.id)!;rows.push({id:match.id,stage:'R16',a,b,score:scores.get(match.id)});}
-  for(const round of data.bracket.laterRounds)for(const match of round){const a=winner(match.fromA),b=winner(match.fromB);playersByMatch.set(match.id,[a,b]);rows.push({id:match.id,stage:stageFromId(match.id),a,b,sourceA:match.fromA,sourceB:match.fromB,score:scores.get(match.id)});}
-  const third=data.bracket.thirdPlace;
-  if(third){const a=winner(third.fromA,true),b=winner(third.fromB,true);rows.push({id:third.id,stage:'THIRD',a,b,sourceA:third.fromA,sourceB:third.fromB,score:scores.get(third.id)});}
-  return rows;
- },[data,slots]);
+ const knockout=useMemo(()=>data?.bracket?projectSeries4Knockout(data.bracket,data.scores,fixtures):[],[data,fixtures]);
  const tabs:[typeof tab,string][]=[['groups','گروه‌ها و جدول‌ها'],['schedule','برنامه و نتایج'],['bracket','مسیر تا قهرمانی']];
  function slotLabel(matchId:string,side:'a'|'b',player:string|null,source?:string){
   if(player)return player;
