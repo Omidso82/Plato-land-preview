@@ -242,4 +242,4 @@ BEGIN
 
   RETURN jsonb_build_object('id', existing_case.id, 'status', 'active', 'targets', target_details);
 END;
-$function$
+$function$;
