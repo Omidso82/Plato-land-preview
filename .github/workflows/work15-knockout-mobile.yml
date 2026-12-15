@@ -1,0 +1,42 @@
+name: Work 15 mobile verification
+on:
+  push:
+    branches: [work15/knockout-mobile-verification]
+    paths: [.github/workflows/work15-knockout-mobile.yml]
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4a16f5afb6bab1957fc72fa7aed4f10bbe6617fa
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - name: Verify source and mobile layout
+        run: |
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import assert from 'node:assert/strict';
+          import {chromium,devices} from 'playwright';
+          const source=readFileSync('src/Series4PublicDashboard.tsx','utf8');
+          const css=readFileSync('src/styles.css','utf8');
+          assert.ok(!source.includes('<small>از '));
+          assert.ok(source.includes('if(player)return player;'));
+          assert.ok(source.includes('برندهٔ بازی'));
+          const browser=await chromium.launch();
+          const page=await browser.newPage({...devices['iPhone 13']});
+          await page.setContent('<html dir="rtl"><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'</style><div class="series4-public"><div class="series4-knockout-list"><article><span class="series4-match-number">۱</span><div class="series4-side"><bdi>95m</bdi></div><strong class="series4-score">VS</strong><div class="series4-side"><bdi>برندهٔ بازی R16-3</bdi></div></article></div></div></html>');
+          assert.equal(await page.locator('.series4-side small').count(),0);
+          assert.equal(await page.locator('.series4-side').first().innerText(),'95m');
+          assert.equal(await page.locator('.series4-side').last().innerText(),'برندهٔ بازی R16-3');
+          assert.equal(await page.locator('.series4-side').first().evaluate(e=>getComputedStyle(e).display),'block');
+          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+          await browser.close();
+          console.log('MOBILE_LAYOUT_PASS');
+          JS
