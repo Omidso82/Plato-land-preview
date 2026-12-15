@@ -4,12 +4,15 @@ import test from 'node:test';
 
 const manager = await readFile(new URL('../src/TournamentKnockoutManager.tsx', import.meta.url), 'utf8');
 
-test('the manager refresh reloads authoritative registration status and knockout snapshot', () => {
-  const refresh = manager.match(/async function refreshManagerState\(\) \{[\s\S]*?\n  \}/)?.[0];
+test('the manager refresh reloads authoritative registration status and knockout snapshot', async () => {
+  const refresh = manager.match(/const refreshManagerState = useCallback\(async \(\) => \{[\s\S]*?\n  \}, \[/)?.[0];
   assert.ok(refresh, 'the manager needs an explicit combined refresh');
   assert.match(refresh, /await loadTournaments\(\)/);
   assert.match(refresh, /await loadSnapshot\(tournamentId\)/);
   assert.match(manager, /onClick=\{\(\) => void refreshManagerState\(\)\}/);
+  assert.match(manager, /\[active, registrationRevision, refreshManagerState\]/);
+  const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /<TournamentKnockoutManager active=\{adminSection==='results'\} registrationRevision=/);
 });
 
 test('registration-query failures clear the stale draw gate fail-closed', () => {
@@ -63,7 +66,7 @@ export const supabase={
     },
     load(id) {
       if(id==='\0knockout-fixture') return fixture;
-      if(id==='\0knockout-entry') return `import React from 'react'; import {createRoot} from 'react-dom/client'; import Manager from '/src/TournamentKnockoutManager.tsx'; window.confirm=()=>true; createRoot(document.getElementById('root')).render(React.createElement(Manager));`;
+      if(id==='\0knockout-entry') return `import React,{useState} from 'react'; import {createRoot} from 'react-dom/client'; import Manager from '/src/TournamentKnockoutManager.tsx'; function Owner(){const [active,setActive]=useState(true);const [revision,setRevision]=useState('open');return React.createElement(React.Fragment,null,React.createElement('button',{onClick:()=>setActive(false)},'fixture editor'),React.createElement('button',{onClick:()=>{window.__knockoutFixture.setOpen(false);setRevision('closed')}},'fixture save closed'),React.createElement('button',{onClick:()=>setActive(true)},'fixture results'),React.createElement('div',{hidden:!active},React.createElement(Manager,{active,registrationRevision:revision})));} window.confirm=()=>true; createRoot(document.getElementById('root')).render(React.createElement(Owner));`;
     },
     configureServer(server) {
       server.middlewares.use((req,res,next)=>{
@@ -118,6 +121,12 @@ export const supabase={
     await cdp('Page.navigate',{url:'http://127.0.0.1:4179/__knockout_ui_test__'},sessionId);
     await wait('Boolean('+button('پس از بسته‌شدن ثبت‌نام فعال می‌شود')+')');
     assert.equal(await evaluate('('+button('پس از بسته‌شدن ثبت‌نام فعال می‌شود')+').disabled'),true);
+    // The owner editor saves while the results panel remains mounted and hidden.
+    // Re-entering results must refresh without pressing its own refresh button.
+    await click('fixture editor'); await click('fixture save closed'); await click('fixture results');
+    await wait('Boolean('+button(draw)+' && !('+button(draw)+').disabled)');
+    await evaluate("window.__knockoutFixture.setOpen(true); window.dispatchEvent(new Event('focus'))");
+    await wait('Boolean('+button('پس از بسته‌شدن ثبت‌نام فعال می‌شود')+')');
     await evaluate("window.__knockoutFixture.setStart('2000-01-01T00:00:00Z')");
     await click(refresh);
     await wait('Boolean('+button('پس از بسته‌شدن ثبت‌نام فعال می‌شود')+' && !('+button(refresh)+').disabled)');
