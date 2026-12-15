@@ -4,7 +4,7 @@ import test from 'node:test';
 
 const manager = await readFile(new URL('../src/TournamentKnockoutManager.tsx', import.meta.url), 'utf8');
 
-test('the manager refresh reloads authoritative registration status and knockout snapshot', () => {
+test('the manager refresh reloads authoritative registration status and knockout snapshot', async () => {
   const refresh = manager.match(/const refreshManagerState = useCallback\(async \(\) => \{[\s\S]*?\n  \}, \[/)?.[0];
   assert.ok(refresh, 'the manager needs an explicit combined refresh');
   assert.match(refresh, /await loadTournaments\(\)/);
