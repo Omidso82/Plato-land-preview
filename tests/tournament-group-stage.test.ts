@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertThrows } from 'jsr:@std/assert';
-import { createGroupStage, finalizeGroupStage, projectGroupStage, readGroupStage, recordGroupResult, type GroupStage } from '../src/tournamentGroupStage.ts';
+import { createGroupStage, resolveGroupTie, scheduleGroupPlayoff, finalizeGroupStage, projectGroupStage, readGroupStage, recordGroupResult, type GroupStage } from '../src/tournamentGroupStage.ts';
 import { saveGroupResult, type GroupStageStore } from '../src/tournamentGroupOperations.ts';
 import fixture from './p02-rules-cases.json' with { type: 'json' };
 
@@ -153,4 +153,50 @@ Deno.test('head-to-head decides tied positions using their completed direct fixt
   const state = scoreAll(stage(4), (a, b) => wins.has(a + '-' + b) ? [5,0] : [0,5]);
   assertEquals(readGroupStage(state)[0].standings.map(row => [row.entrant.publicId,row.rank,row.points]),
     [['P0',1,6],['P1',2,6],['P3',3,3],['P2',4,3]]);
+});
+
+Deno.test('configured WO records 5–0 with points and score difference', () => {
+  const state = stage(4, { ...base, group: { ...base.group, score: {
+    ...base.group.score, no_show: 'forfeit', forfeit_score: [5,0],
+  } } });
+  const first = state.matches[0];
+  const next = recordGroupResult(state, { tournamentId: state.tournamentId, matchId: first.id,
+    expectedRevision: 0, result: {kind:'forfeit', winner: 1} }).stage;
+  assertEquals([next.matches[0].player_one_score, next.matches[0].player_two_score], [0,5]);
+  const winner = readGroupStage(next)[0].standings.find(row => row.entrant.playerId === first.player_two_id)!;
+  assertEquals([winner.points, winner.scoreFor - winner.scoreAgainst], [3,5]);
+});
+
+Deno.test('Series 4 exact policy uses the existing fixed-rank calculation', async () => {
+  const { fixedSeries4TopTwo } = await import('../src/series4GroupScoring.ts');
+  let state = stage(4, { ...base, group: { ...base.group, points: {win:3,draw:0,loss:0},
+    tie_breakers: ['score_difference','score_for','head_to_head'], early_qualification: 'series4_exact' } });
+  for (const [i, match] of state.matches.entries()) {
+    if (![match.player_one_id, match.player_two_id].every(id => id === 'private-2' || id === 'private-3')) state = result(state,i,match.player_one_id < match.player_two_id ? [5,0] : [0,5]).stage;
+  }
+  const expected = fixedSeries4TopTwo(state.matches.map(match=>({
+    group_name:'G1',player_a_plato_id:match.player_one_id,player_b_plato_id:match.player_two_id,
+    result_status:match.status==='completed'?'completed':'pending',score_a:match.player_one_score,score_b:match.player_two_score,
+  })), 'G1');
+  assert(expected.size > 0);
+  assertEquals(readGroupStage(state)[0].guaranteed.map(row=>row.playerId).sort(), [...expected.values()].sort());
+});
+
+Deno.test('a tied qualification is resolved only by a recorded playoff or evidence-bearing owner decision', () => {
+  const tied = (policy: string) => scoreAll(stage(4, { ...base, group: { ...base.group,
+    qualifiers: 1, unresolved_tie: policy, tie_breakers: [],
+    score: { ...base.group.score, allow_draw: true },
+  } }), (a,b) => a < 2 && b < 2 ? [0,0] : a < b ? [5,0] : [0,5]);
+  let playoff = tied('playoff');
+  assertThrows(() => finalizeGroupStage(playoff, playoff.revision));
+  playoff = scheduleGroupPlayoff(playoff, 'G1', ['private-0','private-1'], playoff.revision);
+  playoff = result(playoff, playoff.matches.length-1, [0,5], 'verified playoff score').stage;
+  assertEquals(readGroupStage(finalizeGroupStage(playoff, playoff.revision))[0].officialQualifiers[0].publicId, 'P1');
+  const owner = tied('owner_review');
+  const command = { groupId:'G1', expectedRevision:owner.revision, order:['private-1','private-0'],
+    reason:'documented league tiebreak', evidenceRef:'record-12', actorId:'owner-fixture' };
+  assertThrows(() => resolveGroupTie(owner, { ...command, evidenceRef:'' }));
+  const decided = resolveGroupTie(owner, command);
+  assertEquals(decided.tieDecisions?.[0].reason, command.reason);
+  assertEquals(readGroupStage(finalizeGroupStage(decided, decided.revision))[0].officialQualifiers[0].publicId, 'P1');
 });
