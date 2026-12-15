@@ -127,6 +127,7 @@ export function TournamentDirectoryEntry({ entries, activePending, activeContent
 
   return <section className="tournament-directory" aria-labelledby="temporary-competition-entry">
     <h1 id="temporary-competition-entry">مسابقات</h1>
+    {import.meta.env.VITE_P06_PUBLICATION==='true'&&<p><a className="outline-button" href="/tournament-publication">برنامه، نتایج و بایگانی مسابقات منتشرشده</a></p>}
     <div className="tournament-directory__tabs" role="tablist" aria-label="وضعیت مسابقات" ref={tabList}>
       {directoryTabs.map(({ key, label }, index) => <button
         type="button"
