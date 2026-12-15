@@ -1,5 +1,7 @@
-import {assert,assertStringIncludes} from 'jsr:@std/assert';
+import {assert,assertEquals,assertStringIncludes} from 'jsr:@std/assert';
 import {buildSeries4KnockoutReport} from '../src/series4TelegramKnockoutReport.ts';
+import {projectSeries4Knockout} from "../src/series4KnockoutProjection.ts";
+import {adaptSeries4Knockout} from "../src/series4TournamentReadAdapter.ts";
 const p=(g:string,r:number)=>({plato_id:g+r,group:g,rank:r,label:(r===1?'نفر اول گروه ':'نفر دوم گروه ')+g});
 const m=(id:string,fromA:string,fromB:string)=>({id,fromA,fromB});
 const pairs=[['A',1,'F',2],['B',1,'G',2],['C',1,'H',2],['D',1,'E',2],['E',1,'A',2],['F',1,'B',2],['G',1,'C',2],['H',1,'D',2]] as const;
@@ -30,4 +32,29 @@ Deno.test('empty result and missing bracket fail closed without sending',()=>{
  assert(buildSeries4KnockoutReport(undefined,[],undefined).emptyReason==='bracket_missing');
  assert(buildSeries4KnockoutReport(bracket,[],undefined,'THIRD',true,fixtures).emptyReason==='results_missing');
  assert(buildSeries4KnockoutReport(bracket,scores,undefined,'THIRD',true,fixtures).text.includes('THIRD-1'));
+});
+
+Deno.test('shared read model retains the Series 4 projection with resolved and pending slots',()=>{
+ for (const groupResults of [fixtures,[]]) {
+  const prior=projectSeries4Knockout(qualifiedBracket,scores,groupResults);
+  const model=adaptSeries4Knockout(qualifiedBracket,scores,groupResults,{'R16':'2026-12-15'});
+  assert(model.tournamentId==='series4');
+  assert(model.rulesRevision===undefined&&model.sourceRevision===undefined);
+  assertEquals(model.matches.map(match=>({
+   id:match.matchId,stage:match.stage,
+   players:match.slots.map(slot=>slot.kind==='unknown'?null:slot.entrant?.publicId??null),
+   feeders:match.slots.map(slot=>slot.kind==='winner'||slot.kind==='loser'?slot.matchId:undefined),
+   scores:match.result?.scores,
+  })),prior.map(row=>({
+   id:row.id,stage:row.stage,players:[row.a,row.b],feeders:[row.sourceA,row.sourceB],
+   scores:row.score?[row.score.score_a,row.score.score_b] as const:undefined,
+  })));
+  assertEquals(model.matches[0].slots[0],{kind:'group_rank',groupId:'A',rank:1,entrant:groupResults.length?{publicId:'A1'}:undefined});
+  assertEquals(model.matches[0].scheduledDate,'2026-12-15');
+  assertEquals(model.matches[0].scheduledAt,undefined);
+  assertEquals(model.matches.find(match=>match.stage==='THIRD')?.slots.map(slot=>slot.kind),['loser','loser']);
+  assertEquals(model.matches.find(match=>match.stage==='R2')?.slots.map(slot=>slot.kind),['winner','winner']);
+ }
+ const zeroScore=scores.map((score,i)=>i===0?{...score,score_b:0}:score);
+ assertStringIncludes(buildSeries4KnockoutReport(bracket,zeroScore,undefined,'R16',true,fixtures).text,'\u2068F2 (\u20660\u2069)\u2069');
 });

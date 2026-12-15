@@ -3,8 +3,8 @@ import { supabase } from './supabase';
 import { ChevronDown, ChevronUp, Trophy } from 'lucide-react';
 import { knockoutRankings, type KnockoutPlan, type KnockoutSlot } from './tournamentKnockout';
 
-export type PublicMatch = { feeders?: Array<{ match_key: string; outcome: string } | null>; key: string; round: number; stage: string; player_one: { display_name?: string; plato_id?: string } | null; player_two: { display_name?: string; plato_id?: string } | null; score_one: number | null; score_two: number | null; winner_plato_id: string | null };
-export type PublicBracket = { entrant_count: number; main_round_size: number; preliminary_count: number; bye_count: number; bye_entrants: Array<{ display_name: string; plato_id: string }>; matches: PublicMatch[] };
+import type { PublicBracket, PublicMatch } from './publicTournamentReadAdapter';
+
 const stageNames: Record<string, string> = { preliminary: 'مقدماتی', R128: 'مرحلهٔ ۱۲۸ نفره', R64: 'مرحلهٔ ۶۴ نفره', R32: 'مرحلهٔ ۳۲ نفره', R16: 'یک‌هشتم نهایی', R8: 'یک‌چهارم نهایی', R4: 'نیمه‌نهایی', final: 'فینال', third_place: 'رده‌بندی' };
 function playerName(player: PublicMatch['player_one']) { return player?.display_name || player?.plato_id || 'در انتظار صعود'; }
 
