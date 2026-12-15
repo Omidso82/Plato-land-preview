@@ -22,3 +22,84 @@
 .r09-player[data-winner] { background: #362d1b; color: #ffdfa0; }
 .r09-player bdi { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; flex: 1; }
 .r09-player small { color: #dec28b; font-size: 10px; }
+
+/* Shared public tournament detail typography and spacing. */
+.r09-page {
+  font-family: inherit;
+  line-height: 1.75;
+}
+.r09-page > article {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 20px;
+}
+.r09-page > article > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--brand-gold-light, #f0d991);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.r09-page > article > a:hover { color: #ffe8ad; }
+.r09-page > article > a:focus-visible {
+  outline: 2px solid var(--brand-gold, #d9b65d);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.r09-page > article > h1 {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 750;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.r09-page > article > p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.r09-page > article > .r09-state { font-size: 15px; font-weight: 600; }
+.r09-page > article > details { width: 100%; }
+.r09-page > article > details > summary {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--brand-gold-light, #f0d991);
+  cursor: pointer;
+}
+.r09-page > article > details > p {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.r09-page > h2 {
+  margin: 20px 0 10px;
+  font-size: 22px;
+  line-height: 1.5;
+  font-weight: 700;
+  color: var(--brand-gold-light, #f0d991);
+}
+.r09-page > .form-panel { gap: 16px; }
+.r09-page .r09-bracket h2 { font-size: 22px; line-height: 1.5; }
+@media (max-width: 680px) {
+  .r09-page { padding: 12px; }
+  .r09-page > article, .r09-page > .r09-bracket { padding: 14px; }
+  .r09-page > article { gap: 8px; }
+  .r09-page > article > a { font-size: 14px; }
+  .r09-page > article > h1 { font-size: 24px; }
+  .r09-page > article > p { font-size: 15px; }
+  .r09-page > article > .r09-state { font-size: 14px; }
+  .r09-page > article > details > summary { font-size: 16px; }
+  .r09-page > article > details > p { font-size: 14px; }
+  .r09-page > h2, .r09-page .r09-bracket h2 { font-size: 20px; }
+  .r09-page > h2 { margin: 16px 0 8px; }
+  .r09-page > .form-panel { gap: 12px; }
+  .r09-page > .form-panel .rules-inline p { font-size: 14px; line-height: 1.9; }
+}
