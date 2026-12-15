@@ -5,11 +5,14 @@ import test from 'node:test';
 const manager = await readFile(new URL('../src/TournamentKnockoutManager.tsx', import.meta.url), 'utf8');
 
 test('the manager refresh reloads authoritative registration status and knockout snapshot', () => {
-  const refresh = manager.match(/async function refreshManagerState\(\) \{[\s\S]*?\n  \}/)?.[0];
+  const refresh = manager.match(/const refreshManagerState = useCallback\(async \(\) => \{[\s\S]*?\n  \}, \[/)?.[0];
   assert.ok(refresh, 'the manager needs an explicit combined refresh');
   assert.match(refresh, /await loadTournaments\(\)/);
   assert.match(refresh, /await loadSnapshot\(tournamentId\)/);
   assert.match(manager, /onClick=\{\(\) => void refreshManagerState\(\)\}/);
+  assert.match(manager, /\[active, registrationRevision, refreshManagerState\]/);
+  const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /<TournamentKnockoutManager active=\{adminSection==='results'\} registrationRevision=/);
 });
 
 test('registration-query failures clear the stale draw gate fail-closed', () => {
