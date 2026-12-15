@@ -2,6 +2,7 @@ import React,{useState} from 'react';
 import {supabase} from './supabase';
 import {resolveCurrentPlatoIds} from './playerIdDisplay';
 import Series4PredictionReport from './Series4PredictionReport';
+import Series4PredictionAnnouncements from './Series4PredictionAnnouncements';
 import PredictionCampaignManager from './PredictionCampaignManager';
 import {formatSeries4TelegramScore} from './series4TelegramMatchScore.mjs';
 import {buildSeries4KnockoutReport,type Series4KnockoutReportStage} from './series4TelegramKnockoutReport';
@@ -316,6 +317,7 @@ export default function Series4TelegramPreview(){
         <summary>مدیریت پیش‌بینی‌های سری چهارم</summary>
         {showCampaigns&&<PredictionCampaignManager series4 />}
       </details>
+      <Series4PredictionAnnouncements />
       <Series4PredictionReport onDelivery={refreshHistory} />
       <details><summary>تاریخچه ارسال‌ها</summary>
         <button type="button" onClick={()=>void refreshHistory()}>تازه‌سازی تاریخچه</button>
@@ -326,3 +328,4 @@ export default function Series4TelegramPreview(){
     </div>
   </details>;
 }
+

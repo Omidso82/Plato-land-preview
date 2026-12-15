@@ -1,0 +1,24 @@
+name: Series 4 prediction announcements
+on:
+  pull_request:
+    paths:
+      - 'src/Series4PredictionAnnouncements.tsx'
+      - 'src/Series4TelegramPreview.tsx'
+      - 'src/PublicPredictions.tsx'
+      - 'supabase/functions/plato-land-series4-prediction-announcements/**'
+      - 'tests/series4-prediction-announcements.test.mjs'
+      - '.github/workflows/series4-prediction-announcements.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - run: node --test tests/series4-prediction-announcements.test.mjs
+      - run: npm run typecheck
+      - run: npm run build
