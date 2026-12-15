@@ -18,7 +18,10 @@ done
   cat supabase/migrations/20261211210000_general_tournament_knockout.sql \
     supabase/migrations/20261214010000_mench_knockout_public_recovery.sql \
     supabase/migrations/20261214020000_mench_knockout_safe_reset.sql \
-    supabase/migrations/20261215030000_public_tournament_experience.sql
+    supabase/migrations/20261215030000_public_tournament_experience.sql \
+    supabase/migrations/20261215030100_public_knockout_visibility_guard.sql
 } | docker exec -i "$container" psql -X -q -U postgres -v ON_ERROR_STOP=1 >/dev/null
+docker exec -i "$container" psql -X -q -U postgres -v ON_ERROR_STOP=1 \
+  < tests/public-knockout-visibility.sql >&2
 docker exec -i "$container" psql -X -qAt -U postgres -v ON_ERROR_STOP=1 \
   < tests/public-tournament-experience-fixtures.sql
