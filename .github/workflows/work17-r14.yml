@@ -1,0 +1,24 @@
+name: Work 17 R14 responsive bracket
+on:
+  pull_request:
+    paths:
+      - 'src/PublicKnockoutDiagram.tsx'
+      - 'src/publicKnockoutDiagram.css'
+      - 'tests/r14/**'
+      - '.github/workflows/work17-r14.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: node tests/r14/browser.mjs
+        env:
+          CHROME_BIN: google-chrome
