@@ -1,3 +1,4 @@
+import type { TournamentRulesV1 } from './tournamentRules.ts';
 import type { GroupStageStore, GroupStageTransaction } from './tournamentGroupOperations.ts';
 import { readTournamentRules } from './tournamentRules.ts';
 import type { GroupFixture, GroupStage } from './tournamentGroupStage.ts';
@@ -12,6 +13,22 @@ function canonical(value: unknown): string {
   if (value && typeof value === 'object') return '{' + Object.entries(value).sort(([a],[b]) => a.localeCompare(b))
     .map(([key, item]) => JSON.stringify(key) + ':' + canonical(item)).join(',') + '}';
   return JSON.stringify(value);
+}
+
+export async function readPostgresGroupStage(query: GroupPgConnection['query'], tournamentId: string, rules: TournamentRulesV1): Promise<GroupStage | undefined> {
+  if (!rules.group) return undefined;
+  const meta = await query<Pick<GroupStage,'groups'|'revision'|'finalized'>>(
+    'select groups,revision,finalized from private.p03_group_stage where tournament_id=$1', [tournamentId]);
+  if (!meta.rows[0]) return undefined;
+  const matches = await query<GroupFixture>(`select id,tournament_id,player_one_id,player_two_id,
+    player_one_score,player_two_score,winner_id,status,scheduled_at,p03_group_id as "groupId",
+    p03_round as round,p03_revision as revision,p03_playoff as playoff,p03_outcome as outcome
+    from public.matches where tournament_id=$1 and p03_group_id is not null order by p03_round,id`, [tournamentId]);
+  const decisions = await query<{decision: NonNullable<GroupStage['tieDecisions']>[number]}>(
+    "select change->'decision' as decision from private.p03_group_audit where tournament_id=$1 and change ? 'decision' order by stage_revision",
+    [tournamentId]);
+  return { ...meta.rows[0], matches: matches.rows, tournamentId, rules: rules.group!,
+    rulesRevision: rules.rules_revision, tieDecisions: decisions.rows.map(row => row.decision) };
 }
 
 /** Server-only. The caller must pass the verified authenticated actor, never a request-body UUID. */
@@ -50,18 +67,7 @@ export function postgresTournamentGroupStore(connect: () => Promise<GroupPgConne
         };
         const transaction: GroupStageTransaction = {
           async readStage() {
-            const meta = await query<Pick<GroupStage,'groups'|'revision'|'finalized'>>(
-              'select groups,revision,finalized from private.p03_group_stage where tournament_id=$1', [tournamentId]);
-            if (!meta.rows[0]) return undefined;
-            const matches = await query<GroupFixture>(`select id,tournament_id,player_one_id,player_two_id,
-              player_one_score,player_two_score,winner_id,status,scheduled_at,p03_group_id as "groupId",
-              p03_round as round,p03_revision as revision,p03_playoff as playoff,p03_outcome as outcome
-              from public.matches where tournament_id=$1 and p03_group_id is not null order by p03_round,id`, [tournamentId]);
-            const decisions = await query<{decision: NonNullable<GroupStage['tieDecisions']>[number]}>(
-              "select change->'decision' as decision from private.p03_group_audit where tournament_id=$1 and change ? 'decision' order by stage_revision",
-              [tournamentId]);
-            return { ...meta.rows[0], matches: matches.rows, tournamentId, rules: rules.group!,
-              rulesRevision: rules.rules_revision, tieDecisions: decisions.rows.map(row => row.decision) };
+            return readPostgresGroupStage(query, tournamentId, rules);
           },
           async insertSchedule(stage) {
             await requireSection('groups');
