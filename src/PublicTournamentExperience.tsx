@@ -90,7 +90,6 @@ export default function PublicTournamentExperience({ tournamentId, registration 
           <p>ظرفیت: {experience.capacity == null ? 'نامحدود' : experience.capacity.toLocaleString('fa-IR')}</p>
           {experience.prize && <p>جایزه: {experience.prize}</p>}
           {experience.rules && !experience.registration_available && <details><summary>قوانین مسابقه</summary><p>{experience.rules}</p></details>}
-          <button type="button" className="outline-button" onClick={() => setRetry(value => value + 1)}>تازه‌سازی وضعیت</button>
         </>}
     </article>
     {experience?.bracket ? <PublicKnockoutDiagram bracket={experience.bracket}/>
