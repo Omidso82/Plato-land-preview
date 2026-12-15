@@ -3,6 +3,7 @@ import {supabase} from './supabase';
 import {resolveCurrentPlatoIds} from './playerIdDisplay';
 import Series4PredictionReport from './Series4PredictionReport';
 import PredictionCampaignManager from './PredictionCampaignManager';
+import {formatSeries4TelegramScore} from './series4TelegramMatchScore.mjs';
 import {buildSeries4KnockoutReport,type Series4KnockoutReportStage} from './series4TelegramKnockoutReport';
 
 const HEADER='PLATO LAND | سری چهارم تخته‌نرد';
@@ -206,9 +207,10 @@ export default function Series4TelegramPreview(){
         const playerA=currentIds.get(row.player_a_plato_id.trim().toLocaleLowerCase())||row.player_a_plato_id;
         const playerB=currentIds.get(row.player_b_plato_id.trim().toLocaleLowerCase())||row.player_b_plato_id;
         const players=playerA+' — '+playerB;
-        const result=row.result_status==='double_no_show'?' · عدم حضور دوطرفه':
-          ' · '+String(row.score_a)+'–'+String(row.score_b);
-        return 'گروه '+row.group_name+' · '+players+(kind==='results'?result:'');
+        const text=kind!=='results' ? players : row.result_status==='double_no_show'
+          ? players+' · عدم حضور دوطرفه'
+          : formatSeries4TelegramScore(playerA,playerB,row.score_a,row.score_b);
+        return 'گروه '+row.group_name+' · '+text;
       });
       const label=new Date(date+'T12:00:00').toLocaleDateString('fa-IR',{dateStyle:'long'});
       setPreview('PLATO LAND | سری چهارم تخته‌نرد\n'+(kind==='results'?'نتایج گروهی':'برنامه بازی‌های گروهی')+' · '+label+'\n\n'+lines.join('\n'));
