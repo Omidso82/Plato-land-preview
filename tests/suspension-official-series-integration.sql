@@ -99,7 +99,7 @@ BEGIN
     'series', affected_series
   );
 END;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION private.plato_land_suspension_targets(source_id uuid)
  RETURNS uuid[]
@@ -120,7 +120,7 @@ AS $function$
     ORDER BY s.series_number
     LIMIT 2
   );
-$function$
+$function$;
 \ir ../supabase/migrations/20261215020000_suspension_official_series_sources.sql
 revoke all on function public.plato_land_suspension_admin(text,uuid,uuid,uuid,text,boolean,uuid[],uuid,integer,integer) from public, anon;
 grant execute on function public.plato_land_suspension_admin(text,uuid,uuid,uuid,text,boolean,uuid[],uuid,integer,integer) to authenticated;
