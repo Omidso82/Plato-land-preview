@@ -1,0 +1,74 @@
+name: Work 15 isolated report verification
+on: create
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event.ref_type == 'branch' && github.event.ref == 'verification/work15-pr461'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c981c6e61923a08e80fae11bc8e9bfc2e479a179
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Full build and typecheck
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm run build
+      - name: Focused group score and knockout report tests
+        run: |
+          node --test tests/series4-telegram-score.test.mjs
+          deno test --unstable-sloppy-imports tests/series4-telegram-knockout-report.test.ts
+      - name: Verify RTL rendering in a synthetic Chromium viewport
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.58.2
+          npx playwright install chromium
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { chromium } from 'playwright';
+          import { formatSeries4TelegramScore } from './src/series4TelegramMatchScore.mjs';
+          const browser = await chromium.launch();
+          try {
+            const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+            await page.setContent('<pre dir="rtl" style="font: 16px Arial; white-space: pre-wrap"></pre>');
+            const playerA = 'Player_A', playerB = 'بازیکن ب';
+            const report = 'گروه الف · ' + formatSeries4TelegramScore(playerA, playerB, 10, 0);
+            const layout = await page.evaluate(({ report, playerA, playerB }) => {
+              const pre = document.querySelector('pre');
+              pre.textContent = report;
+              const node = pre.firstChild;
+              const box = (value, from = 0) => {
+                const start = node.textContent.indexOf(value, from);
+                const range = document.createRange();
+                range.setStart(node, start);
+                range.setEnd(node, start + value.length);
+                const { left, right, top } = range.getBoundingClientRect();
+                return { x: (left + right) / 2, top };
+              };
+              return {
+                dir: getComputedStyle(pre).direction,
+                a: box(playerA), b: box(playerB),
+                scoreA: box('10', report.indexOf(playerA) + playerA.length),
+                scoreB: box('0', report.indexOf(playerB) + playerB.length),
+              };
+            }, { report, playerA, playerB });
+            const { a, b, scoreA, scoreB } = layout;
+            assert.equal(layout.dir, 'rtl');
+            assert.ok(a.x > b.x);
+            assert.equal(scoreA.top, a.top);
+            assert.equal(scoreB.top, b.top);
+            assert.ok(Math.abs(scoreA.x - a.x) < Math.abs(scoreA.x - b.x));
+            assert.ok(Math.abs(scoreB.x - b.x) < Math.abs(scoreB.x - a.x));
+            console.log('SERIES4_TELEGRAM_RTL_CHROMIUM_PASS');
+          } finally {
+            await browser.close();
+          }
+          JS
