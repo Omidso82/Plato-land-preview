@@ -1,93 +1,69 @@
-import { useState } from 'react';
-import { Minus, Plus } from 'lucide-react';
-import type { PublicBracket, PublicMatch } from './PublicTournamentKnockout';
-import './publicTournamentExperience.css';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { PublicMatch, PublicBracket } from './PublicTournamentKnockout';
+import './publicKnockoutDiagram.css';
 
-const stageNames: Record<string, string> = {
-  preliminary: 'مقدماتی', R128: 'مرحلهٔ ۱۲۸ نفره', R64: 'مرحلهٔ ۶۴ نفره',
-  R32: 'مرحلهٔ ۳۲ نفره', R16: 'یک‌هشتم نهایی', R8: 'یک‌چهارم نهایی',
-  R4: 'نیمه‌نهایی', final: 'فینال', third_place: 'رده‌بندی',
-};
-const columnWidth = 238;
-const cardWidth = 190;
-const cardHeight = 100;
-const rowHeight = 116;
-const headerHeight = 50;
-const fa = (n: number) => n.toLocaleString('fa-IR');
-const label = (stage: string) => stageNames[stage] || stage;
-
-export default function PublicKnockoutDiagram({ bracket }: { bracket: PublicBracket }) {
-  const [zoom, setZoom] = useState(100);
-  const rounds = new Map<number, PublicMatch[]>();
-  for (const match of bracket.matches) {
-    const group = rounds.get(match.round) ?? [];
-    group.push(match);
-    rounds.set(match.round, group);
+const W = 168, H = 106, GAP = 22, ROW = 124;
+export function layoutBracket(matches: PublicMatch[]) {
+  const stages = [...new Set(matches.map(m => m.stage))].sort((a,b) => {
+    const order = (s:string) => s === 'preliminary' ? 10000 : s === 'final' ? 0 : s === 'third_place' ? 0 : Number(s.slice(1)) || 0;
+    return order(b)-order(a);
+  }).filter(s => s !== 'third_place');
+  const byKey = new Map(matches.map(m => [m.key,m]));
+  const ys = new Map<string,number>(), visiting = new Set<string>();
+  let row = 0;
+  function place(key:string):number {
+    if (ys.has(key)) return ys.get(key)!;
+    const m = byKey.get(key);
+    if (!m || visiting.has(key)) return (row++ + .5)*ROW;
+    visiting.add(key);
+    const children = (m.feeders || []).filter(f => f && byKey.has(f.match_key));
+    const childYs = children.map(f => place(f!.match_key));
+    // Reserve a leaf position for each direct entrant, including byes.
+    for (let i=children.length;i<2;i++) childYs.push((row++ + .5)*ROW);
+    const y = childYs.reduce((a,b)=>a+b,0)/childYs.length;
+    ys.set(key,y); visiting.delete(key); return y;
   }
-  const columns = [...rounds.values()];
-  if (!columns.length) return null;
-  const bodyHeight = Math.max(...columns.map(column => column.length)) * rowHeight;
-  const width = columns.length * columnWidth;
-  const height = bodyHeight + headerHeight;
-  const positions = new Map(columns.flatMap((column, i) => column.map((match, j) => [
-    match.key, {
-      x: width - (i + 1) * columnWidth + (columnWidth - cardWidth) / 2,
-      y: headerHeight + (j + 0.5) * bodyHeight / column.length - cardHeight / 2,
-    },
-  ] as const)));
-  const byes = new Set(bracket.bye_entrants.map(player => player.plato_id));
-
-  return <section className="r09-bracket" aria-label="نمودار حذفی" dir="rtl">
-    <div className="r09-bracket-header">
-      <div>
-        <h2>نمودار حذفی</h2>
-        <p>{fa(bracket.entrant_count)} بازیکن · {fa(bracket.preliminary_count)} بازی مقدماتی · {fa(bracket.bye_count)} صعود مستقیم</p>
+  const final = matches.find(m=>m.stage==='final');
+  if (final) place(final.key);
+  for (const m of matches.filter(m=>m.stage!=='third_place')) if (!ys.has(m.key)) place(m.key);
+  for (const m of matches.filter(m=>m.stage==='third_place')) ys.set(m.key,(row++ + .5)*ROW);
+  const width = Math.max(1,stages.length)*(W+GAP)-GAP;
+  const height = Math.max(1,row)*ROW;
+  const cards = matches.map(m=>({match:m,x:(stages.length-1-Math.max(0,stages.indexOf(m.stage==='third_place'?'final':m.stage)))*(W+GAP),y:(ys.get(m.key)||ROW/2)-H/2}));
+  const positions = new Map(cards.map(c=>[c.match.key,c]));
+  const edges = cards.flatMap(c=>(c.match.feeders||[]).flatMap((f,i)=>{
+    const from = f && positions.get(f.match_key);
+    if (!from) return [];
+    const x1=from.x, y1=from.y+H/2, x2=c.x+W, y2=c.y+(i===0?H*.35:H*.75), mid=(x1+x2)/2;
+    return [{key:from.match.key+'-'+c.match.key+'-'+i,path:`M ${x1} ${y1} H ${mid} V ${y2} H ${x2}`}];
+  }));
+  return {cards,edges,width,height,stages};
+}
+const labels:Record<string,string> = {preliminary:'مقدماتی',R32:'مرحلهٔ ۳۲ نفره',R16:'یک‌هشتم نهایی',R8:'یک‌چهارم نهایی',R4:'نیمه‌نهایی',final:'فینال',third_place:'رده‌بندی'};
+export default function PublicKnockoutDiagram({bracket}:{bracket:PublicBracket}) {
+  const matches=bracket.matches;
+  const layout=useMemo(()=>layoutBracket(matches),[matches]);
+  const ref=useRef<HTMLDivElement>(null);
+  const [scale,setScale]=useState(1);
+  useEffect(()=>{
+    const el=ref.current; if(!el)return;
+    const fit=()=>setScale(Math.min(1,Math.max(.85,el.clientWidth/layout.width)));
+    fit(); const observer=new ResizeObserver(fit); observer.observe(el); return ()=>observer.disconnect();
+  },[layout.width]);
+  return <div className="pkd" dir="rtl">
+    <div className="pkd-controls"><button type="button" onClick={()=>setScale(s=>Math.max(.5,Math.round((s-.1)*10)/10))} aria-label="کوچک‌نمایی">−</button><span>{Math.round(scale*100)}٪</span><button type="button" onClick={()=>setScale(s=>Math.min(1.5,Math.round((s+.1)*10)/10))} aria-label="بزرگ‌نمایی">+</button><button type="button" onClick={()=>setScale(Math.min(1,Math.max(.85,(ref.current?.clientWidth||layout.width)/layout.width)))}>اندازهٔ مناسب</button></div>
+    <div className="pkd-scroll" ref={ref} dir="rtl"><div style={{width:layout.width*scale,height:(layout.height+32)*scale,position:'relative'}}>
+      <div className="pkd-canvas" dir="ltr" style={{width:layout.width,height:layout.height+32,transform:`scale(${scale})`}}>
+        {layout.stages.map((s,i)=><div className="pkd-heading" key={s} style={{left:(layout.stages.length-1-i)*(W+GAP),width:W}}>{labels[s]||s}</div>)}
+        <svg className="pkd-lines" width={layout.width} height={layout.height} style={{top:32}} aria-hidden="true">{layout.edges.map(e=><path key={e.key} d={e.path}/>)}</svg>
+        {layout.cards.map(({match:m,x,y})=><article className="pkd-card" key={m.key} style={{left:x,top:y+32,width:W,height:H}} dir="rtl">
+          <small>{m.stage==='third_place'?'رده‌بندی · ':''}{m.key}</small>
+          {([m.player_one,m.player_two] as const).map((p,i)=><div className="pkd-player" key={i} data-winner={!!p?.plato_id && m.winner_plato_id===p.plato_id || undefined}>
+            <span className="pkd-name" title={p?.display_name||p?.plato_id||''}><bdi>{p?.display_name||p?.plato_id||'در انتظار صعود'}</bdi>{p?.display_name && p.plato_id && <em><bdi>{p.plato_id}</bdi></em>}</span>
+            <strong>{(i===0?m.score_one:m.score_two)??'—'}</strong>
+          </div>)}
+        </article>)}
       </div>
-      <div className="r09-zoom" role="group" aria-label="بزرگ‌نمایی نمودار">
-        <button type="button" aria-label="بزرگ‌نمایی" disabled={zoom >= 150} onClick={() => setZoom(value => value + 25)}><Plus size={18}/></button>
-        <output aria-live="polite">{fa(zoom)}٪</output>
-        <button type="button" aria-label="کوچک‌نمایی" disabled={zoom <= 75} onClick={() => setZoom(value => value - 25)}><Minus size={18}/></button>
-      </div>
-    </div>
-    <div className="r09-scroll" tabIndex={0} role="region" aria-label="مسیر صعود، پیمایش افقی">
-      <div className="r09-extent" style={{ width: width * zoom / 100, height: height * zoom / 100 }}>
-        <div className="r09-canvas" style={{ width, height, transform: `scale(${zoom / 100})` }}>
-          <svg width={width} height={height} aria-hidden="true" className="r09-feeders">
-            {bracket.matches.flatMap(match => (match.feeders ?? []).map((feeder, side) => {
-              const from = feeder && positions.get(feeder.match_key);
-              const to = positions.get(match.key);
-              if (!from || !to) return null;
-              const x1 = from.x, x2 = to.x + cardWidth;
-              const y1 = from.y + cardHeight / 2, y2 = to.y + (side ? 79 : 48);
-              const middle = x2 + (x1 - x2) / 2;
-              return <path key={match.key + '-' + side} d={`M${x1} ${y1} H${middle} V${y2} H${x2}`}
-                data-outcome={feeder.outcome}/>;
-            }))}
-          </svg>
-          {columns.map(column => <section key={column[0].round} aria-label={[...new Set(column.map(match => label(match.stage)))].join(' و ')}>
-            <h3 style={{ left: positions.get(column[0].key)!.x, width: cardWidth }}>
-              {[...new Set(column.map(match => label(match.stage)))].join(' و ')}
-            </h3>
-            {column.map(match => <article key={match.key} data-match={match.key}
-              className="r09-match" style={{ left: positions.get(match.key)!.x, top: positions.get(match.key)!.y, width: cardWidth, height: cardHeight }}>
-              <header><span>{label(match.stage)}</span><bdi>{match.key}</bdi></header>
-              {[match.player_one, match.player_two].map((player, side) => {
-                const feeder = match.feeders?.[side];
-                const playerId = player?.plato_id;
-                const name = player?.display_name || playerId || (feeder
-                  ? `${feeder.outcome === 'loser' ? 'بازنده' : 'برنده'}ٔ ${feeder.match_key}`
-                  : 'در انتظار صعود');
-                const score = side ? match.score_two : match.score_one;
-                return <div key={side} className="r09-player" data-winner={Boolean(playerId && playerId === match.winner_plato_id) || undefined}>
-                  <bdi title={name}>{name}</bdi>
-                  {!feeder && playerId && byes.has(playerId) && <small aria-label="صعود مستقیم">BYE</small>}
-                  <strong>{score == null ? '—' : fa(score)}</strong>
-                </div>;
-              })}
-            </article>)}
-          </section>)}
-        </div>
-      </div>
-    </div>
-  </section>;
+    </div></div>
+  </div>;
 }
