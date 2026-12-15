@@ -51,6 +51,7 @@ export default function PublicKnockoutDiagram({bracket}:{bracket:PublicBracket})
     fit(); const observer=new ResizeObserver(fit); observer.observe(el); return ()=>observer.disconnect();
   },[layout.width]);
   return <div className="pkd" dir="rtl">
+    <div className="pkd-header"><strong>نمودار حذفی</strong><span>{bracket.entrant_count.toLocaleString("fa-IR")} بازیکن · {bracket.preliminary_count.toLocaleString("fa-IR")} بازی مقدماتی · {bracket.bye_count.toLocaleString("fa-IR")} صعود مستقیم</span></div>
     <div className="pkd-controls"><button type="button" onClick={()=>setScale(s=>Math.max(.5,Math.round((s-.1)*10)/10))} aria-label="کوچک‌نمایی">−</button><span>{Math.round(scale*100)}٪</span><button type="button" onClick={()=>setScale(s=>Math.min(1.5,Math.round((s+.1)*10)/10))} aria-label="بزرگ‌نمایی">+</button><button type="button" onClick={()=>setScale(Math.min(1,Math.max(.85,(ref.current?.clientWidth||layout.width)/layout.width)))}>اندازهٔ مناسب</button></div>
     <div className="pkd-scroll" ref={ref} dir="rtl"><div style={{width:layout.width*scale,height:(layout.height+32)*scale,position:'relative'}}>
       <div className="pkd-canvas" dir="ltr" style={{width:layout.width,height:layout.height+32,transform:`scale(${scale})`}}>
@@ -59,7 +60,7 @@ export default function PublicKnockoutDiagram({bracket}:{bracket:PublicBracket})
         {layout.cards.map(({match:m,x,y})=><article className="pkd-card" key={m.key} style={{left:x,top:y+32,width:W,height:H}} dir="rtl">
           <small>{m.stage==='third_place'?'رده‌بندی · ':''}{m.key}</small>
           {([m.player_one,m.player_two] as const).map((p,i)=><div className="pkd-player" key={i} data-winner={!!p?.plato_id && m.winner_plato_id===p.plato_id || undefined}>
-            <span className="pkd-name" title={p?.display_name||p?.plato_id||''}><bdi>{p?.display_name||p?.plato_id||'در انتظار صعود'}</bdi>{p?.display_name && p.plato_id && <em><bdi>{p.plato_id}</bdi></em>}</span>
+            <span className="pkd-name" title={p?.display_name||p?.plato_id||''}><bdi>{p?.display_name||p?.plato_id||(m.feeders?.[i] ? `${m.feeders[i]!.outcome === 'loser' ? 'بازنده' : 'برنده'}ٔ ${m.feeders[i]!.match_key}` : 'در انتظار صعود')}</bdi>{p?.display_name && p.plato_id && <em><bdi>{p.plato_id}</bdi></em>}</span>
             <strong>{(i===0?m.score_one:m.score_two)??'—'}</strong>
           </div>)}
         </article>)}
