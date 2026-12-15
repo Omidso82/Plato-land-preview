@@ -42,6 +42,7 @@ export default function TournamentAnnouncements(){
   function clearPreview(){setPreview(undefined);setConfirm(false);setPart(0)}
   return <main className="p06-page" dir="rtl"><h1>مرکز اطلاع‌رسانی مسابقات</h1>
     {error&&<p role="alert">{error}</p>}{status&&<p role="status">{status}</p>}
+    {id&&import.meta.env.VITE_P07_PREDICTIONS==="true"&&<a href={"/universal-prediction-admin?id="+encodeURIComponent(id)}>مدیریت پیش‌بینی و سوابق</a>}
     {ready&&(!events.length?<p>مسابقه‌ای برای انتشار وجود ندارد.</p>:<>
       <label>مسابقه<select aria-label="انتخاب مسابقه" value={id} disabled={busy} onChange={event=>{setId(event.target.value);clearPreview();}}>
         {events.map(event=><option key={event.id} value={event.id}>{event.title}</option>)}</select></label>

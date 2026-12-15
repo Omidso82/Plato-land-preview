@@ -1,4 +1,4 @@
-"""Run the P05 fixture against a disposable Unix-socket-only PostgreSQL 17 cluster."""
+"""Run the P06/P07 fixture against a disposable Unix-socket-only PostgreSQL 17 cluster."""
 import os
 import re
 import subprocess
@@ -13,6 +13,8 @@ if not socket.is_relative_to("/tmp"):
 dsn = f"host={socket} port=55432 user=postgres dbname="
 def sql(name):
     return re.sub(r'^\\set .*\n','',(root/name).read_text(),flags=re.M)
+p07 = os.environ.get("P07_FIXTURE") == "true"
+database = 'p07_fixture' if p07 else 'p06_fixture'
 with psycopg.connect(dsn+'postgres',autocommit=True) as db:
     if not db.execute("show server_version").fetchone()[0].startswith("17."):
         raise SystemExit("PostgreSQL 17 is required")
@@ -23,9 +25,9 @@ with psycopg.connect(dsn+'postgres',autocommit=True) as db:
       if not exists (select from pg_roles where rolname='authenticated') then create role authenticated; end if;
       if not exists (select from pg_roles where rolname='service_role') then create role service_role; end if;
     end $$;""")
-    db.execute('create database p06_fixture template template0 owner postgres')
+    db.execute(f"create database {database} template template0 owner postgres")
 try:
-    with psycopg.connect(dsn+'p06_fixture',autocommit=True) as db:
+    with psycopg.connect(dsn+database,autocommit=True) as db:
         setup=re.sub(r'^create role .*;\n','',sql('tests/p02-registration-bootstrap.sql'),flags=re.M)
         db.execute(setup)
         db.execute('alter table public.registrations add display_name text; alter table public.tournaments add created_at timestamptz default now(), add series_name text; create table auth.users(id uuid primary key); drop table public.tournament_knockout_draws;')
@@ -53,14 +55,25 @@ try:
             db.execute(f"grant select on public.{table} to anon")
             db.execute(f"create policy fixture_public on public.{table} for select to anon,authenticated using(true)")
         db.execute(sql('ops/universal-tournament/p06/20261216050000_publication_candidate.sql'))
+        if p07:
+            db.execute("alter table public.plato_land_league_series add column if not exists series_name text")
+            db.execute("create table public.user_roles(user_id uuid,role text); insert into public.user_roles values(fi(90),'owner')")
+            registry = sql('supabase/migrations/20261120104404_plato_land_temporary_player_registry_and_history.sql')
+            db.execute(registry.split('create or replace function public.plato_land_temp_capture_registration')[0])
+            db.execute(sql('tests/p07-registry-fixture.sql'))
+            suspension = sql('supabase/migrations/20261203155011_temporary_player_id_change.sql')
+            db.execute(re.search(r'^create or replace function public.plato_land_temp_player_suspension_history.*?^grant execute .*?;$', suspension, re.M | re.S).group())
+            db.execute(sql('ops/universal-tournament/p07/20261216060000_prediction_registry_candidate.sql'))
         print(db.execute('show server_version').fetchone()[0],flush=True)
-    if os.environ.get("P06_BROWSER_FIXTURE") == "true":
-        subprocess.run(["deno","run","--no-lock","--node-modules-dir=none","--allow-env","--allow-net",
-                        "--allow-read",f"--allow-write={socket}","tests/p06-browser-fixture.ts"],cwd=root,check=True)
+    if os.environ.get("P06_BROWSER_FIXTURE") == "true" or os.environ.get("P07_BROWSER_FIXTURE") == "true":
+        browser = subprocess.run(["deno","run","--no-lock","--node-modules-dir=none","--allow-env","--allow-net",
+                        "--allow-read",f"--allow-write={socket}",'tests/p07-browser-fixture.ts' if p07 else 'tests/p06-browser-fixture.ts'],cwd=root)
+        if browser.returncode not in (0,-15):
+            browser.check_returncode()
     else:
         subprocess.run(["deno", "test", "--no-lock", "--node-modules-dir=none", "--allow-env",
                     "--allow-net", f"--allow-read={socket}", f"--allow-write={socket}",
-                    "tests/p06-publication-postgres.test.ts"], cwd=root, check=True)
+                    'tests/p07-postgres.test.ts' if p07 else 'tests/p06-publication-postgres.test.ts'], cwd=root, check=True)
 finally:
     with psycopg.connect(dsn+'postgres',autocommit=True) as db:
-        db.execute('drop database p06_fixture with (force)')
+        db.execute(f"drop database {database} with (force)")

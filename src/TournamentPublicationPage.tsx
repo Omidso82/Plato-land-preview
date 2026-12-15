@@ -47,6 +47,7 @@ export default function TournamentPublicationPage(){
   return <><PublicSiteHeader current="tournaments"/><main className="p06-page" dir="rtl">
     {id&&<a href="/tournament-publication">فهرست مسابقات</a>}
     <h1>{detail?.title||'مسابقات منتشرشده'}</h1>
+    {detail&&import.meta.env.VITE_P07_PREDICTIONS==="true"&&<a href={"/universal-prediction?id="+encodeURIComponent(detail.id)}>پیش‌بینی مسابقه</a>}
     {error&&<p role="alert">{error}</p>}
     {!detail&&!listing&&!error&&<p role="status">در حال دریافت اطلاعات…</p>}
     {listing&&<>
