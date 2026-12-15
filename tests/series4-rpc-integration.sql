@@ -150,3 +150,49 @@ BEGIN
  IF (SELECT count(*) FROM public.plato_land_series4_knockout_scores)<>0 OR (SELECT count(*) FROM public.plato_land_series4_knockout_score_history)<>0 THEN RAISE EXCEPTION 'rollback left synthetic tournament scores'; END IF;
 END $r140_rollback$;
 SELECT 'R140 ephemeral PostgreSQL RPC, progression, authorization, edit, schedule, and rollback checks passed' AS result;
+
+-- Isolated score-range hotfix acceptance, including both orientations.
+BEGIN;
+\i supabase/migrations/20261211081944_series4_third_place_scoring.sql
+\i supabase/migrations/20261211105000_series4_knockout_revision_dependency_guard.sql
+ALTER TABLE public.plato_land_series4_knockout_scores
+ ADD CONSTRAINT plato_land_series4_knockout_scores_check CHECK (least(score_a,score_b) between 0 and 4 and greatest(score_a,score_b)=5);
+\i supabase/migrations/20261215180000_series4_knockout_score_range.sql
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+DO $range$
+DECLARE winner integer; loser integer; v integer:=0; next_v integer; a integer; b integer;
+BEGIN
+ FOR winner IN 5..7 LOOP
+  FOR loser IN 0..4 LOOP
+   FOR direction IN 1..2 LOOP
+    a:=CASE WHEN direction=1 THEN winner ELSE loser END;
+    b:=CASE WHEN direction=1 THEN loser ELSE winner END;
+    -- Keep winner fixed while testing versioned revisions.
+    IF direction=2 THEN CONTINUE; END IF;
+    next_v:=public.series4_owner_score_knockout_slots('R16-8',a,b,v);
+    IF next_v<>v+1 THEN RAISE EXCEPTION 'Version did not advance'; END IF;
+    v:=next_v;
+    -- Test the opposite direction on a separate match.
+    next_v:=public.series4_owner_score_knockout_slots('R16-7',b,a,v-1);
+    IF next_v<>v THEN RAISE EXCEPTION 'Reverse version did not advance'; END IF;
+   END LOOP;
+  END LOOP;
+ END LOOP;
+ FOR a,b IN SELECT x,y FROM (VALUES (-1,5),(5,-1),(0,0),(4,4),(5,5),(6,5),(7,5),(8,4),(4,8),(0,4),(7,7),(NULL::integer,5),(5,NULL::integer)) t(x,y) LOOP
+  BEGIN
+   PERFORM public.series4_owner_score_knockout_slots('R16-8',a,b,v);
+   RAISE EXCEPTION 'Invalid score unexpectedly accepted: %, %',a,b USING ERRCODE='XX000';
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+   IF SQLERRM NOT LIKE 'Knockout winner must score%' THEN RAISE; END IF;
+  END;
+ END LOOP;
+END $range$;
+RESET ROLE;
+DO $verify_range$
+BEGIN
+ IF (SELECT count(*) FROM public.plato_land_series4_knockout_score_history)<>30 THEN
+  RAISE EXCEPTION 'Expected 30 versioned synthetic scores';
+ END IF;
+END $verify_range$;
+ROLLBACK;
