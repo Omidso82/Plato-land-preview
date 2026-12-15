@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {supabase} from './supabase';
 type Source={id:string;number:number;name:string};
+type SourceOption=Source&{roster_available:boolean};
 type Player={id:string;plato_id:string};
 type Preview={status:string;plato_id?:string;targets?:Source[]};
 type Case={id:string;plato_id:string;reason:string;record_status:string;created_at:string;current_target_ids:string[];current_target_names?:string[];issued_target_names?:string[];events:{event_type:string;reason:string;occurred_at:string}[]};
@@ -10,16 +11,24 @@ async function rpc(operation:string,args:Record<string,unknown>={}):Promise<any>
  if(error)throw new Error(error.message);return data;
 }
 export default function CentralSuspensionManager(){
- const [sources,S]=useState<Source[]>([]),[source,SS]=useState(''),[players,P]=useState<Player[]>([]),[player,SP]=useState(''),[reason,R]=useState(''),[preview,V]=useState<Preview|null>(null),[cases,C]=useState<Case[]>([]),[busy,B]=useState(false),[msg,M]=useState(''),[lift,L]=useState(''),[liftReason,LR]=useState(''),[offset,O]=useState(0),[requestId,I]=useState('');
+ const [sources,S]=useState<SourceOption[]>([]),[source,SS]=useState(''),[players,P]=useState<Player[]>([]),[player,SP]=useState(''),[reason,R]=useState(''),[preview,V]=useState<Preview|null>(null),[cases,C]=useState<Case[]>([]),[busy,B]=useState(false),[msg,M]=useState(''),[lift,L]=useState(''),[liftReason,LR]=useState(''),[offset,O]=useState(0),[requestId,I]=useState('');
  const refresh=async(n=0)=>{C(await rpc('cases',{case_offset:n}));O(n)};
  const run=async(fn:()=>Promise<void>)=>{B(true);M('');try{await fn()}catch(e){M(e instanceof Error?e.message:String(e))}finally{B(false)}};
  useEffect(()=>{void run(async()=>{S(await rpc('sources'));await refresh()})},[]);
+ const selectedSource=sources.find(item=>item.id===source);
+ const selectSource=(id:string)=>{
+  SS(id);SP('');P([]);V(null);I('');M('');
+  if(sources.find(item=>item.id===id)?.roster_available){
+   void run(async()=>P(await rpc('players',{source_id:id})));
+  }
+ };
  const field:React.CSSProperties={width:'100%',boxSizing:'border-box',padding:12,background:'#151617',color:'#f6e8c5',border:'1px solid #705b31',borderRadius:9,fontSize:16,minHeight:44,fontFamily:'inherit'};
  const button:React.CSSProperties={...field,cursor:'pointer',background:'#302313'};
  return <section dir="rtl" style={{display:'grid',gap:12,padding:'clamp(12px, 2vw, 18px)',background:'#191a1c',border:'1px solid #705b31',borderRadius:12,color:'#f6e8c5'}}>
  <h2>مدیریت محرومیت بازیکنان</h2><p>انصراف غیرمجاز پس از شروع رسمی؛ محرومیت از دو سری رسمی بعدی.</p>
- <label>سری مبدأ<select style={field} disabled={busy} value={source} onChange={e=>{const id=e.target.value;SS(id);SP('');P([]);V(null);if(id)void run(async()=>P(await rpc('players',{source_id:id})))}}><option value="">انتخاب سری</option>{sources.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
- <label>بازیکن<select style={field} disabled={busy} value={player} onChange={e=>{SP(e.target.value);V(null)}}><option value="">انتخاب Plato ID</option>{players.map(p=><option key={p.id} value={p.id}>{p.plato_id}</option>)}</select></label>
+ <label>سری مبدأ<select style={field} disabled={busy} value={source} onChange={e=>selectSource(e.target.value)}><option value="">انتخاب سری</option>{sources.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+ {selectedSource?.roster_available===false&&<p role="status">هنوز فهرست ثبت‌نام معتبری برای این سری متصل نیست.</p>}
+ <label>بازیکن<select style={field} disabled={busy||!selectedSource?.roster_available} value={player} onChange={e=>{SP(e.target.value);V(null)}}><option value="">انتخاب Plato ID</option>{players.map(p=><option key={p.id} value={p.id}>{p.plato_id}</option>)}</select></label>
  <label>علت محرومیت<textarea style={field} disabled={busy} value={reason} onChange={e=>{R(e.target.value);V(null)}}/></label>
  <button style={button} disabled={busy||!source||!player||!reason.trim()} onClick={()=>void run(async()=>{V(await rpc('preview',{source_id:source,registration_id:player}));I(crypto.randomUUID())})}>بررسی و پیش‌نمایش محرومیت</button>
  {preview&&<div><p>{preview.status==='ready'?'بازیکن: '+preview.plato_id:'ثبت امکان‌پذیر نیست: '+preview.status}</p>{preview.targets?.map(t=><p key={t.id}>سری {t.number} — {t.name}</p>)}{preview.status==='ready'&&<button style={button} disabled={busy} onClick={()=>void run(async()=>{const result=await rpc('create',{source_id:source,registration_id:player,decision_reason:reason,confirmed:true,expected_targets:preview.targets?.map(t=>t.id),operation_id:requestId});if(result.status!=='active'){M('ثبت انجام نشد: '+result.status);V(null);return}V(null);R('');SP('');M('محرومیت ثبت شد');await refresh()})}>تأیید نهایی و ثبت محرومیت</button>}</div>}
