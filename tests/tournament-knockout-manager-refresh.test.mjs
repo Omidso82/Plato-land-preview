@@ -36,7 +36,7 @@ const players = Array.from({length:15},(_,i)=>({registration_id:'p'+i,display_na
 let locked=false, fail=false, history=[], calls=[];
 const copy=x=>JSON.parse(JSON.stringify(x));
 const snapshot=()=>({eligible_count:15,locked,can_reset_draw:locked,reset_history:copy(history),draw:locked?{entrant_count:15,main_round_size:8,preliminary_count:7,bye_count:1,bye_entrants:[players[0]],matches:Array.from({length:7},(_,i)=>({key:'P'+i,round:0,stage:'preliminary',slot_one:players[1+i*2],slot_two:players[2+i*2],score_one:null,score_two:null,winner_registration_id:null}))}:null});
-window.__knockoutFixture={setOpen:v=>{tournament.registration_open=v},setFail:v=>{fail=v},calls};
+window.__knockoutFixture={setOpen:v=>{tournament.registration_open=v},setStart:v=>{tournament.starts_at=v},setEnd:v=>{tournament.registration_ends_at=v},setFail:v=>{fail=v},calls};
 export const supabase={
  from(name){if(name!=='tournaments')throw Error('unexpected table');return {select(){return {in(){return {async order(){return fail?{data:null,error:{message:'fixture unavailable'}}:{data:[copy(tournament)],error:null}}}}}}}},
  async rpc(name,args){
@@ -118,8 +118,15 @@ export const supabase={
     await cdp('Page.navigate',{url:'http://127.0.0.1:4179/__knockout_ui_test__'},sessionId);
     await wait('Boolean('+button('پس از بسته‌شدن ثبت‌نام فعال می‌شود')+')');
     assert.equal(await evaluate('('+button('پس از بسته‌شدن ثبت‌نام فعال می‌شود')+').disabled'),true);
-    await evaluate('window.__knockoutFixture.setOpen(false)');
+    await evaluate("window.__knockoutFixture.setStart('2000-01-01T00:00:00Z')");
+    await click(refresh);
+    await wait('Boolean('+button('پس از بسته‌شدن ثبت‌نام فعال می‌شود')+' && !('+button(refresh)+').disabled)');
     assert.equal(await evaluate('('+button('پس از بسته‌شدن ثبت‌نام فعال می‌شود')+').disabled'),true);
+    await evaluate("window.__knockoutFixture.setStart(null); window.__knockoutFixture.setEnd('2000-01-01T00:00:00Z')");
+    await click(refresh);await wait('Boolean('+button(draw)+' && !('+button(draw)+').disabled)');
+    await evaluate("window.__knockoutFixture.setEnd('2999-01-01T00:00:00Z')");
+    await click(refresh);await wait('Boolean('+button('پس از بسته‌شدن ثبت‌نام فعال می‌شود')+' && !('+button(refresh)+').disabled)');
+    await evaluate('window.__knockoutFixture.setEnd(null); window.__knockoutFixture.setOpen(false)');
     await click(refresh);
     await wait('Boolean('+button(draw)+' && !('+button(draw)+').disabled)');
     await click(draw);await wait('Boolean('+button(reset)+')');
