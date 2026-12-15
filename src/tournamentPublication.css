@@ -12,3 +12,7 @@
 .p06-page label{display:block;margin-block:.55rem}
 .p06-page .p06-toolbar{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-block:.75rem}
 .p06-page pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#151515;padding:1rem;font:inherit;border:1px solid #625033}
+
+.p07-page form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+.p07-page form label { display: grid; gap: .35rem; min-width: 0; max-width: 100%; }
+.p07-page form input, .p06-page form textarea, .p06-page form select { max-width: 100%; }

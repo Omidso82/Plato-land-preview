@@ -26,7 +26,7 @@ async function previewKey(revision:number,template:TelegramTemplate,pages:string
   return Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 
-async function current(query:Query,id:string,lock=false) {
+export async function readActivePublication(query:Query,id:string,lock=false) {
   const row=(await query<{document:PublishedTournament;status:string;archived:boolean;public_bracket:boolean}>(`
     select p.document,t.status,coalesce(t.platform_settings->>'p05_archived'='true',false) and t.status='completed' archived,
       coalesce(t.platform_settings->>'publicBracket'='true',false) public_bracket
@@ -64,7 +64,7 @@ export function createPublicationServer(connect:()=>Promise<GroupPgConnection>,a
       const id=url.searchParams.get('id');
       if(id!==null&&!isUuid(id))throw missing();
       if(url.pathname==='/api/published-tournaments'&&request.method==='GET'){
-        if(id)return json(await transaction(undefined,query=>current(query,id)));
+        if(id)return json(await transaction(undefined,query=>readActivePublication(query,id)));
         return json(await transaction(undefined,async query=>(await query(`
           select t.id,p.document->>'title' title,t.status,
             coalesce(t.platform_settings->>'p05_archived'='true',false) and t.status='completed' archived,
@@ -86,7 +86,7 @@ export function createPublicationServer(connect:()=>Promise<GroupPgConnection>,a
       const template=url.searchParams.get('template') as TelegramTemplate;
       const preview=async(query:Query,lock=false)=>{
         if(!telegramTemplates.includes(template))throw new RequestError(400,'قالب اطلاعیه معتبر نیست.');
-        const doc=await current(query,id,lock);
+        const doc=await readActivePublication(query,id,lock);
         const pages=renderTournamentTelegram(doc,template);
         return {revision:doc.revision,pages,key:await previewKey(doc.revision,template,pages),deliveryEnabled:Boolean(sender)};
       };

@@ -10,7 +10,7 @@ export const all={roster:true,memberNames:true,groups:true,groupResults:true,kno
 export function fixturePool(){
   const host=Deno.env.get('P05_PG_SOCKET');
   if(!host?.startsWith('/tmp/'))throw Error('Temporary Unix socket required');
-  return new pg.Pool({host,port:55432,database:'p06_fixture',user:'postgres'});
+  return new pg.Pool({host,port:55432,database:Deno.env.get('P07_FIXTURE')==='true'?'p07_fixture':'p06_fixture',user:'postgres'});
 }
 export function fixtureAuth(request:Request){
   const token=request.headers.get('authorization')?.replace(/^Bearer /,'');
@@ -25,7 +25,7 @@ export function request(path:string,command?:object,token='fixture-owner'){
   return new Request('http://127.0.0.1'+path,{method:command?'POST':'GET',headers:token?{authorization:'Bearer '+token}:{},
     body:command?JSON.stringify(command):undefined});
 }
-export async function makeTournamentFixture(pool:ReturnType<typeof fixturePool>){
+export async function makeTournamentFixture(pool:ReturnType<typeof fixturePool>, beforeTeamResults?:(event:string,publish:(event:string)=>Promise<void>)=>Promise<void>){
   const {admin,publication}=services(pool);
   async function mutate(event:string|undefined,command:AdminCommand):Promise<AdaptiveSnapshot> {
     const response=await admin(request('/api/adaptive-tournament'+(event?'?id='+event:''),command));
@@ -34,7 +34,7 @@ export async function makeTournamentFixture(pool:ReturnType<typeof fixturePool>)
   }
   const score={min:0,max:4,winner_min:4,loser_max:3,allow_draw:false,winner_method:'score',no_show:'forfeit'} as const;
   const rules={schema_version:1,rules_revision:1,game_code:'backgammon',format:'groups_knockout',capacity_unit:'teams',
-    seeding:'random',team:{size:2,mode:'member_matrix',aggregation:'wins',member_score_max:3,roster_changes:'locked'},
+    seeding:'random',team:{size:2,mode:'member_matrix',aggregation:'wins',member_score_max:3,roster_changes:beforeTeamResults?'replace_member_before_lock':'locked'},
     knockout:{third_place:true,allow_bye:false,score,stage_scores:{}},
     group:{score,unresolved_tie:'hold',size:4,legs:1,qualifiers:2,points:{win:3,draw:0,loss:0},tie_breakers:['score_difference']},
   } as const;
@@ -55,10 +55,13 @@ export async function makeTournamentFixture(pool:ReturnType<typeof fixturePool>)
     }catch(error){await client.query('rollback');throw error;}finally{client.release();}
     await mutate(team,{kind:'review',registrationId:id(n+5000),approved:true});
   }
+  if(beforeTeamResults)await mutate(team,{kind:'replace-member',registrationId:id(5100),previousId:'secret-member-100',
+    nextId:'replacement-member-100',name:'عضو جایگزین',reason:'تغییر ترکیب مصنوعی'});
   await mutate(team,{kind:'close'});
   await mutate(team,{kind:'lock'});
   let state=await mutate(team,{kind:'groups'});
   const teams=state.teams!;
+  await beforeTeamResults?.(team,publish);
   function legs(a:typeof teams[number],b:typeof teams[number],firstWins:boolean){
     return a.members.flatMap(one=>b.members.map(two=>({first:one.platoId,second:two.platoId,scores:(firstWins?[2,0]:[0,2]) as [number,number]})));
   }
