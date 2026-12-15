@@ -1,3 +1,4 @@
+import { persianDisplayText } from './persianDisplayText';
 import { useEffect, useState, type ReactNode } from 'react';
 import { supabase } from './supabase';
 import PublicKnockoutDiagram from './PublicKnockoutDiagram';
@@ -82,14 +83,14 @@ export default function PublicTournamentExperience({ tournamentId, registration 
         : experience === null ? <p role="status">این مسابقه در دسترس نیست.</p>
         : <>
           <p className="r09-state" role="status">{statusLabel(experience)}</p>
-          <h1>{experience.title}</h1>
+          <h1>{persianDisplayText(experience.title)}</h1>
           {experience.game && <p>{experience.game}</p>}
-          {experience.description && <p>{experience.description}</p>}
+          {experience.description && <p>{persianDisplayText(experience.description)}</p>}
           {experience.registration_upcoming && experience.registration_starts_at && <p>شروع ثبت‌نام: {tehranDate.format(new Date(experience.registration_starts_at))}</p>}
           {experience.starts_at && <p>شروع مسابقه: {tehranDate.format(new Date(experience.starts_at))}</p>}
           <p>ظرفیت: {experience.capacity == null ? 'نامحدود' : experience.capacity.toLocaleString('fa-IR')}</p>
-          {experience.prize && <p>جایزه: {experience.prize}</p>}
-          {experience.rules && !experience.registration_available && <details><summary>قوانین مسابقه</summary><p>{experience.rules}</p></details>}
+          {experience.prize && <p>جایزه: {persianDisplayText(experience.prize)}</p>}
+          {experience.rules && !experience.registration_available && <details><summary>قوانین مسابقه</summary><p>{persianDisplayText(experience.rules)}</p></details>}
         </>}
     </article>
     {experience?.bracket ? <PublicKnockoutDiagram bracket={experience.bracket}/>

@@ -1,3 +1,4 @@
+import { persianDisplayText } from './persianDisplayText';
 import React, { useEffect, useRef, useState } from 'react';
 import './publicTournamentDirectory.css';
 import { supabase } from './supabase';
@@ -40,13 +41,13 @@ function TournamentCards({ entries, knockoutIds }: { entries: readonly PublicTou
             {entry.poster && <img src={entry.poster} alt="" loading="lazy" />}
             <div className="tournament-directory__text">
               <p className="tournament-directory__status">{status}</p>
-              <h3>{entry.title}</h3>
+              <h3>{persianDisplayText(entry.title)}</h3>
               <p className="tournament-directory__meta">{[entry.game, entry.format].filter(Boolean).join(' · ')}</p>
             </div>
           </div>
-          <a className="tournament-directory__action" href={entry.href} aria-label={action + '، ' + entry.title}>{action}</a>
+          <a className="tournament-directory__action" href={entry.href} aria-label={action + '، ' + persianDisplayText(entry.title)}>{action}</a>
         </div>
-        {entry.knockoutId && knockoutIds.has(entry.knockoutId) && <PublicTournamentKnockout tournamentId={entry.knockoutId} title={entry.title}/>}
+        {entry.knockoutId && knockoutIds.has(entry.knockoutId) && <PublicTournamentKnockout tournamentId={entry.knockoutId} title={persianDisplayText(entry.title)}/>}
       </li>;
     })}
   </ul>;
