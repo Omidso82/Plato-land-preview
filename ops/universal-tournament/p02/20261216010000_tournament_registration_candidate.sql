@@ -1,37 +1,55 @@
 -- Review candidate only. Kept outside supabase/migrations pending ledger reconciliation.
 begin;
 
+create function private.p02_rule_integer(value jsonb, minimum integer, maximum integer)
+returns boolean language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(value) = 'number' then
+    (value::numeric between minimum and maximum) and trunc(value::numeric) = value::numeric
+    else false end
+$$;
+
+create function private.p02_score_rule_valid(score jsonb)
+returns boolean language sql immutable set search_path = '' as $$
+  select case when private.p02_rule_integer(score->'min',0,999)
+    and private.p02_rule_integer(score->'max',0,999) then coalesce(
+      private.p02_rule_integer(score->'winner_min',(score->>'min')::numeric::int,(score->>'max')::numeric::int)
+      and private.p02_rule_integer(score->'loser_max',(score->>'min')::numeric::int,(score->>'max')::numeric::int)
+      and jsonb_typeof(score->'allow_draw') = 'boolean'
+      and score->>'winner_method' in ('score','tiebreak')
+      and score->>'no_show' in ('forfeit','double_no_show','manual_review'), false)
+    else false end
+$$;
+
 create function private.p02_rules_valid(r jsonb)
 returns boolean language sql immutable strict set search_path = '' as $$
   select coalesce(
     jsonb_typeof(r) = 'object'
     and r->'schema_version' = '1'::jsonb
-    and jsonb_typeof(r->'rules_revision') = 'number'
-    and r->>'rules_revision' ~ '^[1-9][0-9]{0,9}$'
-    and (r->>'rules_revision')::numeric <= 2147483647
+    and private.p02_rule_integer(r->'rules_revision',1,2147483647)
     and jsonb_typeof(r->'game_code') = 'string'
     and r->>'game_code' ~ '^[a-z][a-z0-9_]{0,31}$'
     and r->>'capacity_unit' in ('players','teams')
     and r->>'seeding' in ('random','ranked')
     and jsonb_typeof(r#>'{knockout,third_place}') = 'boolean'
     and jsonb_typeof(r#>'{knockout,allow_bye}') = 'boolean'
+    and private.p02_score_rule_valid(r#>'{knockout,score}')
+    and case when jsonb_typeof(r#>'{knockout,stage_scores}') = 'object' then not exists (
+      select 1 from jsonb_each(r#>'{knockout,stage_scores}') as stage
+      where stage.key not in ('preliminary','round','final','third_place')
+         or not private.p02_score_rule_valid(stage.value)
+    ) else false end
     and case r->>'format'
       when 'knockout_only' then not r ? 'group'
       when 'groups_knockout' then
-        jsonb_typeof(r->'group') = 'object'
-        and case when jsonb_typeof(r#>'{group,size}') = 'number'
-          and jsonb_typeof(r#>'{group,qualifiers}') = 'number'
-          and r#>>'{group,size}' ~ '^[0-9]{1,2}$'
-          and r#>>'{group,qualifiers}' ~ '^[0-9]{1,2}$'
-        then (r#>>'{group,size}')::int between 2 and 64
-          and (r#>>'{group,qualifiers}')::int between 1 and (r#>>'{group,size}')::int - 1
-        else false end
+        private.p02_score_rule_valid(r#>'{group,score}')
+        and r#>>'{group,unresolved_tie}' in ('hold','playoff','owner_review')
+        and case when private.p02_rule_integer(r#>'{group,size}',2,64)
+          then private.p02_rule_integer(r#>'{group,qualifiers}',1,(r#>>'{group,size}')::numeric::int - 1)
+          else false end
         and r#>'{group,legs}' in ('1'::jsonb,'2'::jsonb)
-        and not exists (
-          select 1 from unnest(array['win','draw','loss']) as key
-          where jsonb_typeof(r->'group'->'points'->key) is distinct from 'number'
-             or r->'group'->'points'->>key !~ '^(0|[1-9][0-9]?|100)$'
-        )
+        and private.p02_rule_integer(r#>'{group,points,win}',0,100)
+        and private.p02_rule_integer(r#>'{group,points,draw}',0,100)
+        and private.p02_rule_integer(r#>'{group,points,loss}',0,100)
         and case when jsonb_typeof(r#>'{group,tie_breakers}') = 'array' then (
           select count(*) = count(distinct value)
             and coalesce(bool_and(value in ('"score_difference"'::jsonb,'"score_for"'::jsonb,'"head_to_head"'::jsonb)),true)
@@ -75,13 +93,20 @@ begin
 end;
 $$;
 
+create function private.p02_is_eligible(p_series uuid, p_plato_id text)
+returns boolean language sql stable set search_path = '' as $$
+  select private.plato_land_check_suspension(p_series,p_plato_id)->>'status'
+    is not distinct from 'eligible'
+$$;
+
 create function private.p02_check_eligible(p_series uuid, p_plato_id text)
 returns void language plpgsql set search_path = '' as $$
 begin
   perform 1 from public.plato_land_league_series where id = p_series
-    and league_code = 'official_backgammon' and series_number >= 3 and lifecycle_status = 'planned'
+    and league_code = 'official_backgammon' and series_number >= 3
+    and lifecycle_status in ('planned','started')
   for share;
-  if not found or private.plato_land_check_suspension(p_series,p_plato_id)->>'status' is distinct from 'eligible' then
+  if not found or not private.p02_is_eligible(p_series,p_plato_id) then
     raise exception 'Registration eligibility check failed' using errcode = '42501';
   end if;
 end;
@@ -134,6 +159,7 @@ declare
   config private.p02_registration_config%rowtype;
   target uuid := case when tg_op = 'DELETE' then old.tournament_id else new.tournament_id end;
   first_reserve uuid;
+  first_eligible uuid;
 begin
   if tg_op = 'UPDATE' and new.tournament_id is distinct from old.tournament_id
      and exists (select 1 from private.p02_registration_config where tournament_id = old.tournament_id) then
@@ -153,6 +179,8 @@ begin
      or exists (select 1 from public.tournament_knockout_draws where tournament_id = target) then
     raise exception 'Registration roster is closed' using errcode = '55000';
   end if;
+  perform 1 from public.plato_land_league_series where id = config.series_id and lifecycle_status = 'planned' for share;
+  if not found then raise exception 'Official series registration is closed' using errcode = '55000'; end if;
   if tg_op = 'DELETE' then
     raise exception 'Use registration review to preserve roster history' using errcode = '55000';
   elsif tg_op = 'INSERT' then
@@ -183,11 +211,28 @@ begin
   if old.is_reserve and not new.is_reserve then
     select id into first_reserve from public.registrations where tournament_id = target
       and is_reserve and status = 'pending' order by reserve_position nulls last, created_at, id limit 1;
-    if first_reserve is distinct from old.id or new.reserve_position is not null
+    if new.reserve_position is not null
        or new.status <> 'pending'
        or (t.capacity is not null and (select coalesce(sum(slot_count),0) from public.registrations
          where tournament_id = target and status in ('pending','approved','registered') and not is_reserve) >= t.capacity) then
       raise exception 'Reserve order or capacity blocked promotion' using errcode = '55000';
+    end if;
+    select r.id into first_eligible from public.registrations r where r.tournament_id = target
+      and r.is_reserve and r.status = 'pending'
+      and private.p02_is_eligible(config.series_id,r.plato_id)
+      and not exists (select 1 from public.registration_members m where m.registration_id = r.id
+        and not private.p02_is_eligible(config.series_id,m.plato_id))
+      order by r.reserve_position nulls last,r.created_at,r.id limit 1;
+    if first_eligible is distinct from old.id then
+      if first_reserve is distinct from old.id then
+        raise exception 'Reserve order blocked promotion' using errcode = '55000';
+      end if;
+      -- The legacy review RPC attempts the head after rejecting a main entry.
+      -- Retain skipped rows and positions. The nested update reuses this guard.
+      if first_eligible is not null then
+        update public.registrations set is_reserve=false,reserve_position=null where id=first_eligible;
+      end if;
+      return null;
     end if;
   end if;
   if new.status = 'approved' or (old.is_reserve and not new.is_reserve) then
@@ -288,7 +333,7 @@ begin
 end;
 $$;
 
-revoke all on function private.p02_rules_valid(jsonb), private.p02_check_eligible(uuid,text),
+revoke all on function private.p02_rule_integer(jsonb,integer,integer), private.p02_score_rule_valid(jsonb), private.p02_rules_valid(jsonb), private.p02_is_eligible(uuid,text), private.p02_check_eligible(uuid,text),
  private.p02_validate_members(uuid,uuid), private.p02_registration_guard(),
  private.p02_registration_member_guard(), private.p02_registration_check_at_commit(), private.p02_tournament_guard()
  from public, anon, authenticated, service_role;

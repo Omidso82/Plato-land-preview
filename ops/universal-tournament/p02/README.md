@@ -25,6 +25,16 @@ check; no stored caller by name was found in the inspected public/private
 function bodies. Series 4 registration and waitlist promotion call the central
 check directly. Existing paths are left in place for non-opted-in events.
 
+## Versioned scoring policy
+
+The default knockout score rule can be overridden for preliminary, ordinary
+rounds, finals and third-place matches. A rule describes the score range,
+winner minimum, loser maximum, draw allowance, winner decision method, and
+no-show handling. Group rules also declare what to do when a tiebreak leaves a
+qualification place unresolved. The TypeScript and SQL validators share
+acceptance fixtures, including numeric JSON and stage overrides. These fields
+describe future policy. P02 does not change match scoring.
+
 ## Candidate behavior and limits
 
 - An owner explicitly pairs an empty draft backgammon tournament with one
@@ -36,10 +46,11 @@ check directly. Existing paths are left in place for non-opted-in events.
   and a one-way owner roster lock. Capacity is one slot per entrant or team,
   consistent with the existing RPC. New roster checks apply only to opted-in
   events.
-- An ineligible head of the reserve queue fails any automatic promotion
-  atomically. Reject that reserve through the existing review path before
-  retrying the main-roster rejection. A contended review or registration can
-  return SQLSTATE 55P03; retry it after the other transaction completes.
+- For automatic promotion, an ineligible head retains its place. The first
+  eligible reserve is promoted, or the slot stays open if none qualifies.
+  Official start stops roster changes. The owner can still certify the roster.
+  A contended review or registration can return SQLSTATE 55P03. Retry after
+  the other transaction completes.
 - No changes to legacy case records, identity normalization, group scoring or
   the tournament engine. Using a generic tournament as a source to *issue* a
   central suspension is outside P02; the official link here is used for

@@ -1,4 +1,6 @@
 """Start an isolated PostgreSQL 17 cluster and exercise the P02 review candidate."""
+from copy import deepcopy
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -6,12 +8,13 @@ import sys
 import tempfile
 
 import psycopg
+from psycopg.types.json import Jsonb
 
 ROOT = Path(__file__).resolve().parents[1]
 CANDIDATE = "ops/universal-tournament/p02/20261216010000_tournament_registration_candidate.sql"
 SETTINGS = '{"progression":"knockout_only","capacity_unit":"players","reserve_enabled":true}'
 RULES = ('{"schema_version":1,"rules_revision":1,"game_code":"backgammon","format":"knockout_only",'
-         '"capacity_unit":"players","seeding":"random","knockout":{"third_place":true,"allow_bye":true}}')
+         '"capacity_unit":"players","seeding":"random","knockout":{"third_place":true,"allow_bye":true,"score":{"min":0,"max":7,"winner_min":5,"loser_max":4,"allow_draw":false,"winner_method":"score","no_show":"manual_review"},"stage_scores":{}}}')
 
 
 def sql(path):
@@ -55,6 +58,21 @@ def check_concurrency(dsn, database):
     """).fetchone() == (1, 1)
 
 
+def check_rule_parity(db):
+    fixtures = json.loads((ROOT / "tests/p02-rules-cases.json").read_text())
+    def valid(rules):
+        return db.execute("select private.p02_rules_valid(%s)", (Jsonb(rules),)).fetchone()[0]
+
+    assert valid(fixtures["base"])
+    for case in fixtures["cases"]:
+        candidate = deepcopy(fixtures["base"])
+        parent = candidate
+        for key in case["path"][:-1]:
+            parent = parent[key]
+        parent[case["path"][-1]] = case["value"]
+        assert valid(candidate) == case["valid"], case
+
+
 def main():
     binaries = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix="p02-pg-") as directory:
@@ -87,6 +105,7 @@ def main():
                 assert review is not None
                 db.execute(review.group())
                 db.execute(sql(CANDIDATE))
+                check_rule_parity(db)
                 db.execute(sql("tests/p02-registration-integration.sql"))
                 check_concurrency(dsn, db)
                 print(f"PASS PostgreSQL {version}: integration and two-session capacity")
