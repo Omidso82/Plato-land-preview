@@ -31,7 +31,8 @@ function winningScore(match: Match, tournament?: Tournament) { return isMench(to
 function closed(tournament: Tournament | undefined) {
   if (!tournament) return false;
   const now = Date.now();
-  return !tournament.registration_open || (!!tournament.registration_ends_at && Date.parse(tournament.registration_ends_at) <= now) || (!!tournament.starts_at && Date.parse(tournament.starts_at) <= now);
+  // Match the create-draw RPC: the start time alone does not close registration.
+  return !tournament.registration_open || (!!tournament.registration_ends_at && Date.parse(tournament.registration_ends_at) <= now);
 }
 function stageLabel(stage: string) { return stageNames[stage] || `مرحلهٔ ${stage.slice(1)} نفره`; }
 
