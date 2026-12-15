@@ -70,8 +70,8 @@ export default function TournamentKnockoutManager() {
     return knockoutRankings(plan);
   }, [matches, snapshot]);
 
-  const loadTournaments = useCallback(async () => {
-    if (!supabase) { setError('اتصال پایگاه داده برقرار نیست.'); setLoading(false); return; }
+  const loadTournaments = useCallback(async (): Promise<Tournament[] | null> => {
+    if (!supabase) { setTournaments([]); setSelectedId(''); setSnapshot(null); setError('اتصال پایگاه داده برقرار نیست.'); setLoading(false); return null; }
     setLoading(true); setError('');
     try {
       const { data, error: queryError } = await supabase.from('tournaments')
@@ -82,15 +82,19 @@ export default function TournamentKnockoutManager() {
       setTournaments(rows);
       if (!selectedId && rows.length) setSelectedId(rows[0].id);
       if (selectedId && !rows.some(item => item.id === selectedId)) setSelectedId(rows[0]?.id || '');
-    } catch (reason: any) { setError(reason?.message || 'دریافت مسابقات ناموفق بود.'); }
-    finally { setLoading(false); }
+      return rows;
+    } catch (reason: any) {
+      setTournaments([]); setSelectedId(''); setSnapshot(null);
+      setError(reason?.message || 'دریافت مسابقات ناموفق بود.');
+      return null;
+    } finally { setLoading(false); }
   }, [selectedId]);
 
-  const loadSnapshot = useCallback(async () => {
-    if (!supabase || !selectedId) { setSnapshot(null); return; }
+  const loadSnapshot = useCallback(async (tournamentId = selectedId) => {
+    if (!supabase || !tournamentId) { setSnapshot(null); return; }
     setBusy('load'); setError('');
     try {
-      const { data, error: queryError } = await supabase.rpc('tournament_knockout_admin_snapshot', { p_tournament_id: selectedId });
+      const { data, error: queryError } = await supabase.rpc('tournament_knockout_admin_snapshot', { p_tournament_id: tournamentId });
       if (queryError) throw queryError;
       const next = data as Snapshot;
       setSnapshot(next);
@@ -102,6 +106,16 @@ export default function TournamentKnockoutManager() {
     } catch (reason: any) { setSnapshot(null); setError(reason?.message || 'دریافت قرعهٔ حذفی ناموفق بود.'); }
     finally { setBusy(''); }
   }, [selectedId]);
+
+  async function refreshManagerState() {
+    setBusy('load');
+    const rows = await loadTournaments();
+    if (!rows) { setBusy(''); return; }
+    const tournamentId = rows.some(item => item.id === selectedId) ? selectedId : (rows[0]?.id || '');
+    if (tournamentId !== selectedId) setSelectedId(tournamentId);
+    if (!tournamentId) { setSnapshot(null); setBusy(''); return; }
+    await loadSnapshot(tournamentId);
+  }
 
   useEffect(() => { void loadTournaments(); }, [loadTournaments]);
   useEffect(() => { void loadSnapshot(); }, [loadSnapshot]);
@@ -163,7 +177,7 @@ export default function TournamentKnockoutManager() {
 
   return <section className="panel tournament-knockout-manager" dir="rtl" aria-labelledby="general-knockout-title">
     <div className="admin-toolbar"><div><span className="section-kicker">سیستم عمومی مرحلهٔ حذفی</span><h2 id="general-knockout-title">قرعه، نتایج و صعود</h2><p>فقط بازیکنان انفرادی تأییدشده وارد قرعه می‌شوند؛ پس از قفل‌شدن، فقط مالک می‌تواند پیش از شروع رسمی و بدون نتیجه آن را با تأیید صریح پاک کند. برندگان به‌صورت خودکار صعود می‌کنند.</p>{isMench(selected)&&<p>قانون منچ: بازی‌های عادی ۲ امتیازی، فینال و رده‌بندی ۴ امتیازی.</p>}</div><Trophy size={23}/></div>
-    {loading ? <p role="status">در حال دریافت فهرست مسابقات…</p> : tournaments.length === 0 ? <p className="empty-state">مسابقهٔ منتشرشده‌ای برای مدیریت حذفی پیدا نشد.</p> : <div className="admin-toolbar operations-toolbar"><label>انتخاب مسابقه<select value={selectedId} onChange={event => setSelectedId(event.target.value)}>{tournaments.map(tournament => <option key={tournament.id} value={tournament.id}>{tournament.title}</option>)}</select></label><button className="outline-button" type="button" onClick={() => void loadSnapshot()} disabled={busy !== ''}><RefreshCw size={15}/> به‌روزرسانی</button></div>}
+    {loading ? <p role="status">در حال دریافت فهرست مسابقات…</p> : tournaments.length === 0 ? <p className="empty-state">مسابقهٔ منتشرشده‌ای برای مدیریت حذفی پیدا نشد.</p> : <div className="admin-toolbar operations-toolbar"><label>انتخاب مسابقه<select value={selectedId} onChange={event => setSelectedId(event.target.value)}>{tournaments.map(tournament => <option key={tournament.id} value={tournament.id}>{tournament.title}</option>)}</select></label><button className="outline-button" type="button" onClick={() => void refreshManagerState()} disabled={busy !== ''}><RefreshCw size={15}/> به‌روزرسانی</button></div>}
     {error && <p className="auth-inline-error" role="alert">{error}</p>}{notice && <p role="status" className="info-note">{notice}</p>}
     {snapshot && !snapshot.locked && <div className="knockout-draw-start"><p><ShieldCheck size={16}/> {snapshot.eligible_count} بازیکن انفرادی تأییدشده در قرعهٔ احتمالی شرکت می‌کنند.</p><button className="gold-button" type="button" onClick={() => void createDraw()} disabled={!closed(selected) || busy !== '' || snapshot.eligible_count < 2}><Shuffle size={16}/>{closed(selected) ? 'ساخت و قفل قرعهٔ تصادفی' : 'پس از بسته‌شدن ثبت‌نام فعال می‌شود'}</button></div>}
     {snapshot?.reset_history && snapshot.reset_history.length > 0 && <details className="knockout-match-history">
