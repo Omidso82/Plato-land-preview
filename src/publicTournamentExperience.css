@@ -1,0 +1,24 @@
+.r09-page { max-width: 1080px; margin: auto; padding: 16px; color: #f5e8cb; }
+.r09-page > article, .r09-bracket { background: #171615; border: 1px solid #6b5229; border-radius: 14px; padding: 14px; }
+.r09-page h1, .r09-bracket h2 { color: #f1d596; margin: 4px 0; }
+.r09-page .r09-state { color: #f1d596; font-weight: 700; }
+.r09-bracket { margin-top: 16px; min-width: 0; }
+.r09-bracket-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.r09-bracket-header p { color: #dec9a0; margin: 4px 0 10px; }
+.r09-zoom { display: flex; align-items: center; gap: 9px; }
+.r09-zoom button { display: grid; place-items: center; min-width: 44px; min-height: 44px; color: #f1d596; background: #242019; border: 1px solid #8a6e3c; border-radius: 8px; }
+.r09-zoom button:disabled { opacity: .48; }
+.r09-scroll { overflow: auto; max-height: 70vh; border: 1px solid #5b492d; border-radius: 9px; background: #101011; }
+.r09-extent { position: relative; }
+.r09-canvas { position: absolute; top: 0; right: 0; transform-origin: top right; }
+.r09-feeders { position: absolute; inset: 0; pointer-events: none; }
+.r09-feeders path { fill: none; stroke: #bd9852; stroke-width: 1.5; }
+.r09-feeders path[data-outcome="loser"] { stroke-dasharray: 4 3; }
+.r09-canvas h3 { position: absolute; top: 9px; margin: 0; text-align: center; font-size: 15px; color: #e8c987; }
+.r09-match { position: absolute; box-sizing: border-box; border: 1px solid #8a6e3c; background: #1d1b18; border-radius: 8px; overflow: hidden; }
+.r09-match header, .r09-player { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-inline: 8px; }
+.r09-match header { height: 30px; color: #dec28b; font-size: 11px; }
+.r09-player { height: 33px; border-top: 1px solid #53432a; font-size: 13px; }
+.r09-player[data-winner] { background: #362d1b; color: #ffdfa0; }
+.r09-player bdi { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; flex: 1; }
+.r09-player small { color: #dec28b; font-size: 10px; }
