@@ -22,8 +22,8 @@ Deno.test('all five stages generate independent schedules and result reports',()
 Deno.test('reports use saved slots and transfer semifinal winners and losers',()=>{
  const round16=buildSeries4KnockoutReport(bracket,[],undefined,'R16').text;
  assertStringIncludes(round16,'نفر اول گروه A');assertStringIncludes(round16,'نفر دوم گروه F');
- assertStringIncludes(buildSeries4KnockoutReport(qualifiedBracket,scores,undefined,'R2',true).text,'R2-1 · A1 — H1 · 5–2');
- assertStringIncludes(buildSeries4KnockoutReport(qualifiedBracket,scores,undefined,'THIRD',true).text,'THIRD-1 · D1 — E1 · 2–5');
+ assertStringIncludes(buildSeries4KnockoutReport(qualifiedBracket,scores,undefined,'R2',true).text,'R2-1 · \u2068A1 (\u20665\u2069)\u2069 — \u2068H1 (\u20662\u2069)\u2069');
+ assertStringIncludes(buildSeries4KnockoutReport(qualifiedBracket,scores,undefined,'THIRD',true).text,'THIRD-1 · \u2068D1 (\u20662\u2069)\u2069 — \u2068E1 (\u20665\u2069)\u2069');
 });
 Deno.test('empty result and missing bracket fail closed without sending',()=>{
  assert(buildSeries4KnockoutReport(undefined,[],undefined).emptyReason==='bracket_missing');
