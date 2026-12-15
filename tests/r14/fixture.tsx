@@ -9,4 +9,4 @@ for(let i=2*(n-size);i<n;i++)slots.push({player:player(i)});
 let round=1;
 while(size>=2){let prev=slots;slots=[];let stage=size===2?'final':'R'+size;
 for(let i=0;i<prev.length;i+=2){let a=prev[i],b=prev[i+1],key=stage+'-'+i;matches.push({key,stage,round,feeders:[a.key?{match_key:a.key,outcome:'winner'}:null,b.key?{match_key:b.key,outcome:'winner'}:null],player_one:a.player||null,player_two:b.player||null,score_one:null,score_two:null});slots.push({key});}size/=2;round++;}
-createRoot(document.getElementById('root')!).render(<div style={{maxWidth:'100%',padding:8,boxSizing:'border-box'}}><Diagram bracket={{matches,entrant_count:n,main_round_size:2**Math.floor(Math.log2(n)),preliminary_count:n-2**Math.floor(Math.log2(n)),bye_count:2**Math.floor(Math.log2(n))-(n-2**Math.floor(Math.log2(n)))}}/></div>);
+createRoot(document.getElementById('root')!).render(<div style={{maxWidth:'100%',padding:8,boxSizing:'border-box'}}><Diagram bracket={{matches,bye_entrants:[],entrant_count:n,main_round_size:2**Math.floor(Math.log2(n)),preliminary_count:n-2**Math.floor(Math.log2(n)),bye_count:2**Math.floor(Math.log2(n))-(n-2**Math.floor(Math.log2(n)))}}/></div>);
