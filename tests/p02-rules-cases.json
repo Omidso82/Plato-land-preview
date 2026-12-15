@@ -1,0 +1,43 @@
+{
+  "base": {
+    "schema_version": 1,
+    "rules_revision": 1,
+    "game_code": "backgammon",
+    "format": "groups_knockout",
+    "capacity_unit": "players",
+    "seeding": "ranked",
+    "knockout": {
+      "third_place": true,
+      "allow_bye": true,
+      "score": {"min": 0, "max": 7, "winner_min": 5, "loser_max": 4, "allow_draw": false, "winner_method": "score", "no_show": "manual_review"},
+      "stage_scores": {
+        "final": {"min": 0, "max": 4, "winner_min": 4, "loser_max": 3, "allow_draw": true, "winner_method": "tiebreak", "no_show": "forfeit"}
+      }
+    },
+    "group": {
+      "size": 4,
+      "legs": 1,
+      "qualifiers": 2,
+      "points": {"win": 3, "draw": 1, "loss": 0},
+      "tie_breakers": ["head_to_head"],
+      "unresolved_tie": "hold",
+      "score": {"min": 0, "max": 7, "winner_min": 5, "loser_max": 4, "allow_draw": false, "winner_method": "score", "no_show": "double_no_show"}
+    }
+  },
+  "cases": [
+    {"path": ["rules_revision"], "value": 2.0, "valid": true},
+    {"path": ["rules_revision"], "value": 2.5, "valid": false},
+    {"path": ["group", "size"], "value": "4", "valid": false},
+    {"path": ["group", "qualifiers"], "value": 4, "valid": false},
+    {"path": ["group", "points", "draw"], "value": null, "valid": false},
+    {"path": ["group", "tie_breakers"], "value": ["head_to_head", "head_to_head"], "valid": false},
+    {"path": ["group", "unresolved_tie"], "value": "playoff", "valid": true},
+    {"path": ["group", "unresolved_tie"], "value": null, "valid": false},
+    {"path": ["group", "score", "no_show"], "value": "unsupported", "valid": false},
+    {"path": ["knockout", "score", "loser_max"], "value": 8, "valid": false},
+    {"path": ["knockout", "score", "winner_min"], "value": 5.5, "valid": false},
+    {"path": ["knockout", "stage_scores", "final", "winner_method"], "value": "unknown", "valid": false},
+    {"path": ["knockout", "stage_scores", "final"], "value": null, "valid": false},
+    {"path": ["knockout", "stage_scores"], "value": [], "valid": false}
+  ]
+}
