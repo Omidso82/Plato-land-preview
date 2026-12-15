@@ -144,6 +144,7 @@ jobs:
       - run: npm run build
       - run: npm run test:auth-redirect
       - run: npm run test:auth-profile
+      - run: node --test tests/tournament-knockout-manager-refresh.test.mjs
 
       - uses: denoland/setup-deno@v2
       - run: deno test tests/exact-score.test.ts

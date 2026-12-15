@@ -5,6 +5,7 @@ DO $$
 DECLARE
   owner_id uuid := '91000000-0000-4000-8000-000000000002';
   v14 uuid := '91000000-0000-4000-8000-000000000005';
+  v15 uuid := '91000000-0000-4000-8000-000000000013';
   v16 uuid := '91000000-0000-4000-8000-000000000006';
   v_reset uuid := '91000000-0000-4000-8000-000000000007';
   v_hidden uuid := '91000000-0000-4000-8000-000000000008';
@@ -32,6 +33,7 @@ BEGIN
   INSERT INTO public.tournaments(id,title,status,registration_open,series_name,game_type,platform_settings,registration_starts_at,registration_ends_at,starts_at)
   VALUES
     (v14,'Synthetic Mench 14','published',false,'QA','منچ','{"publicBracket":true}'::jsonb,NULL,NULL,NULL),
+    (v15,'Synthetic Mench 15','published',false,'QA','منچ','{"publicBracket":true}'::jsonb,NULL,NULL,NULL),
     (v16,'Synthetic Mench 16','published',false,'QA','منچ','{"publicBracket":true}'::jsonb,NULL,NULL,NULL),
     (v_reset,'Synthetic draw reset','published',false,'QA','منچ','{"publicBracket":true}'::jsonb,pg_catalog.now()-interval '2 days',pg_catalog.now()-interval '1 hour',pg_catalog.now()+interval '1 day'),
     (v_hidden,'Synthetic hidden draw','published',false,'QA','منچ','{"publicBracket":false}'::jsonb,null,null,pg_catalog.now()+interval '1 day'),
@@ -40,12 +42,12 @@ BEGIN
     (v_started,'Synthetic reset blocked after start','published',false,'QA','منچ','{"publicBracket":true}'::jsonb,null,null,pg_catalog.now()-interval '1 minute');
   INSERT INTO public.registrations(tournament_id,status,is_reserve,registration_type,display_name,plato_id,player_id)
   SELECT roster.tournament_id,'approved',false,'individual','Synthetic Player '||series.n,'MenchQA'||right(roster.tournament_id::text,1)||'P'||series.n,gen_random_uuid()
-  FROM (VALUES (v14,14),(v16,16),(v_reset,2),(v_hidden,2),(v_post_result,2),(v_official_result,2),(v_started,2)) roster(tournament_id,entrant_count)
+  FROM (VALUES (v14,14),(v15,15),(v16,16),(v_reset,15),(v_hidden,2),(v_post_result,2),(v_official_result,2),(v_started,2)) roster(tournament_id,entrant_count)
   CROSS JOIN LATERAL generate_series(1,roster.entrant_count) AS series(n);
   INSERT INTO auth.users(id) VALUES(manager_id);
   INSERT INTO public.user_roles(user_id,role) VALUES(manager_id,'results_manager');
 
-  FOR tournament_id, expected_count IN SELECT v14,14 UNION ALL SELECT v16,16 LOOP
+  FOR tournament_id, expected_count IN SELECT v14,14 UNION ALL SELECT v15,15 UNION ALL SELECT v16,16 LOOP
     PERFORM public.tournament_knockout_create_draw(tournament_id);
     snapshot := public.tournament_knockout_admin_snapshot(tournament_id);
     draw := snapshot->'draw';
@@ -56,6 +58,9 @@ BEGIN
     IF jsonb_array_length(draw->'matches')<>expected_count THEN RAISE EXCEPTION 'expected % total matches including third-place match; got %',expected_count,jsonb_array_length(draw->'matches'); END IF;
     IF expected_count=14 AND ((draw->>'preliminary_count')::integer<>6 OR (draw->>'bye_count')::integer<>2 OR (draw->>'main_round_size')::integer<>8) THEN
       RAISE EXCEPTION '14-player bracket must have 6 preliminary games, 2 byes and an 8-player main round';
+    END IF;
+    IF expected_count=15 AND ((draw->>'preliminary_count')::integer<>7 OR (draw->>'bye_count')::integer<>1 OR (draw->>'main_round_size')::integer<>8) THEN
+      RAISE EXCEPTION '15-player bracket must have 7 preliminary games, 1 bye and an 8-player main round';
     END IF;
     IF expected_count=16 AND ((draw->>'preliminary_count')::integer<>0 OR (draw->>'bye_count')::integer<>0 OR (draw->>'main_round_size')::integer<>16) THEN
       RAISE EXCEPTION '16-player bracket must start directly at 16 with no byes';
@@ -137,6 +142,9 @@ BEGIN
   PERFORM public.tournament_knockout_create_draw(v_reset);
   snapshot := public.tournament_knockout_admin_snapshot(v_reset);
   IF snapshot->>'locked' IS DISTINCT FROM 'true' OR snapshot->>'can_reset_draw' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'owner should see a locked pre-start draw eligible for reset'; END IF;
+  IF snapshot->>'eligible_count' IS DISTINCT FROM '15' OR (snapshot->'draw'->>'entrant_count')::integer<>15 OR jsonb_array_length(snapshot->'draw'->'matches')<>15 THEN
+    RAISE EXCEPTION '15-player draw lifecycle fixture did not contain exactly 15 eligible players and matches';
+  END IF;
   public_bracket := public.tournament_knockout_public_bracket(v_reset);
   IF public_bracket IS NULL OR NOT (public.tournament_knockout_public_index() ? v_reset::text) THEN RAISE EXCEPTION 'draw should be visible publicly before reset'; END IF;
   IF public_bracket->'matches'->0->'player_one'->>'plato_id' IS NULL THEN RAISE EXCEPTION 'the synthetic public draw should display a player Plato ID'; END IF;
@@ -166,7 +174,7 @@ BEGIN
   SELECT coalesce(jsonb_agg(jsonb_build_object('id',r.id,'display_name',r.display_name,'plato_id',r.plato_id,'player_id',r.player_id,'status',r.status,'is_reserve',r.is_reserve,'registration_type',r.registration_type) ORDER BY r.id),'[]'::jsonb) INTO roster_after FROM public.registrations r WHERE r.tournament_id=v_reset;
   IF snapshot->>'locked' IS DISTINCT FROM 'false' OR snapshot->'draw' IS DISTINCT FROM 'null'::jsonb THEN RAISE EXCEPTION 'reset draw remained in manager snapshot'; END IF;
   IF snapshot->>'can_reset_draw' IS DISTINCT FROM 'false' OR jsonb_array_length(snapshot->'reset_history')<>1 THEN RAISE EXCEPTION 'owner audit history did not persist after reset'; END IF;
-  IF roster_after IS DISTINCT FROM roster_before OR jsonb_array_length(roster_after)<>2 THEN RAISE EXCEPTION 'reset changed existing registration or player identity rows'; END IF;
+  IF roster_after IS DISTINCT FROM roster_before OR jsonb_array_length(roster_after)<>15 THEN RAISE EXCEPTION 'reset changed existing registration or player identity rows'; END IF;
   IF NOT (SELECT registration_open AND registration_starts_at IS NULL AND registration_ends_at IS NULL FROM public.tournaments WHERE id=v_reset) THEN
     RAISE EXCEPTION 'reset did not reopen registration and clear its schedule gates';
   END IF;
