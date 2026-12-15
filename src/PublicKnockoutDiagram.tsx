@@ -61,6 +61,7 @@ export default function PublicKnockoutDiagram({bracket}:{bracket:PublicBracket})
           <small>{m.stage==='third_place'?'رده‌بندی · ':''}{m.key}</small>
           {([m.player_one,m.player_two] as const).map((p,i)=><div className="pkd-player" key={i} data-winner={!!p?.plato_id && m.winner_plato_id===p.plato_id || undefined}>
             <span className="pkd-name" title={p?.display_name||p?.plato_id||''}><bdi>{p?.display_name||p?.plato_id||(m.feeders?.[i] ? `${m.feeders[i]!.outcome === 'loser' ? 'بازنده' : 'برنده'}ٔ ${m.feeders[i]!.match_key}` : 'در انتظار صعود')}</bdi>{p?.display_name && p.plato_id && <em><bdi>{p.plato_id}</bdi></em>}</span>
+            {!m.feeders?.[i] && p?.plato_id && bracket.bye_entrants.some(b=>b.plato_id===p.plato_id) && <small className="pkd-bye">صعود مستقیم</small>}
             <strong>{(i===0?m.score_one:m.score_two)??'—'}</strong>
           </div>)}
         </article>)}
