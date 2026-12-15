@@ -1,0 +1,53 @@
+# P02 database review candidate
+
+The SQL here is outside `supabase/migrations` and is not part of a deployment
+workflow. Promotion to a migration requires explicit selection of a unique
+version after the production ledger is reconciled. Do not replay either
+historical migration or repair the ledger based on timestamps alone.
+
+## Read-only reconciliation
+
+At the inspected production snapshot, the five stored function bodies from the
+two `20261215030000` files matched the repository text:
+`tournament_public_experience`, `plato_land_target_token`,
+`plato_land_suspension_admin`, `plato_land_check_suspension` and
+`plato_land_temp_player_suspension_history`. Both suspension target columns and
+the named target constraint existed. The migration history returned no version
+in the requested range. Production also has explicit `service_role` execute
+privileges on the public experience and player suspension-history functions.
+This establishes the presence of the inspected effects, but the ledger and
+effective ACL baseline still need review before promotion.
+
+The current general path calls the existing reserve trigger and uses the legacy
+`player_bans` checks. That trigger and `private.is_banned` do not call the
+central suspension function. The private registration gate calls the central
+check; no stored caller by name was found in the inspected public/private
+function bodies. Series 4 registration and waitlist promotion call the central
+check directly. Existing paths are left in place for non-opted-in events.
+
+## Candidate behavior and limits
+
+- An owner explicitly pairs an empty draft backgammon tournament with one
+  planned official series without a dedicated registration source. The private
+  configuration pins the validated rules revision and rejects a second mapping.
+- The existing registration and allocation paths remain authoritative. New
+  guards cover the captain, all members, deferred roster integrity, duplicate
+  identity, scoped review, FIFO promotion, rechecking eligibility at promotion,
+  and a one-way owner roster lock. Capacity is one slot per entrant or team,
+  consistent with the existing RPC. New roster checks apply only to opted-in
+  events.
+- An ineligible head of the reserve queue fails any automatic promotion
+  atomically. Reject that reserve through the existing review path before
+  retrying the main-roster rejection. A contended review or registration can
+  return SQLSTATE 55P03; retry it after the other transaction completes.
+- No changes to legacy case records, identity normalization, group scoring or
+  the tournament engine. Using a generic tournament as a source to *issue* a
+  central suspension is outside P02; the official link here is used for
+  eligibility checks. No opt-in UI or automatic activation is included.
+
+With PostgreSQL 17 binaries and Python with psycopg available, run
+`python tests/p02-registration-db.py /path/to/pg17/bin`. The test creates a
+temporary Unix-socket-only cluster, loads a synthetic schema and the existing
+reserve function, and removes the cluster when finished. Authorization and
+central suspension dependencies are fixture doubles, so this is not a
+full-schema integration or a production-compatibility certification.
