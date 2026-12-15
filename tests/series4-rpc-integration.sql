@@ -187,9 +187,12 @@ BEGIN
    IF SQLERRM NOT LIKE 'Knockout winner must score%' THEN RAISE; END IF;
   END;
  END LOOP;
+END $range$;
+RESET ROLE;
+DO $verify_range$
+BEGIN
  IF (SELECT count(*) FROM public.plato_land_series4_knockout_score_history)<>30 THEN
   RAISE EXCEPTION 'Expected 30 versioned synthetic scores';
  END IF;
-END $range$;
-RESET ROLE;
+END $verify_range$;
 ROLLBACK;
