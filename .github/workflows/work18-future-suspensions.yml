@@ -1,0 +1,33 @@
+name: Work 18 future suspensions isolated
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/20261215030000_future_series_suspensions.sql'
+      - 'tests/future-series-suspension.sql'
+      - 'src/CentralSuspensionManager.tsx'
+      - '.github/workflows/work18-future-suspensions.yml'
+  push:
+    branches:
+      - 'work18/r03-future-suspensions'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated_fixture_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/future-series-suspension.sql
+        env:
+          PGPASSWORD: isolated_fixture_only
