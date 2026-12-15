@@ -1,0 +1,282 @@
+import { aggregateTeamMatch } from '../../../src/teamMatch.ts';
+import { resolveKnockoutSlot } from '../../../src/tournamentKnockout.ts';
+import type { AdminCommand, AdminEvent, AdminPermission, AdminRosterRow, AdaptiveSnapshot } from '../../../src/adaptiveTournamentContract.ts';
+import { readTournamentRules } from '../../../src/tournamentRules.ts';
+import { readPostgresGroupStage, postgresTournamentGroupStore, type GroupPgConnection } from '../../../src/postgresTournamentGroupStore.ts';
+import { postgresTournamentKnockout, readVersionedKnockoutDraw } from '../../../src/postgresTournamentKnockout.ts';
+import { applyOwnerTieDecision, confirmGroupResults, prepareGroupPlayoff, prepareGroupSchedule, saveGroupResult } from '../../../src/tournamentGroupOperations.ts';
+
+type User = { id: string };
+type Session = { auth: { getUser(): Promise<{ data: { user: User | null }; error: unknown }> } };
+type Query = GroupPgConnection['query'];
+type EventRow = AdminEvent & { registration_open: boolean; roster_locked_at: string | null; rules: unknown; series_id: string; public_bracket: boolean };
+const sections: AdminPermission[] = ['registrations','groups','schedule','results'];
+const uuid = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
+class AdminError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+const forbidden = () => new AdminError(403, 'برای این عملیات در این مسابقه مجوز ندارید.');
+const conflict = (message: string) => new AdminError(409, message);
+
+export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, authenticate: (request: Request) => Session) {
+  async function transaction<T>(actor: User, run: (query: Query, owner: boolean) => Promise<T>): Promise<T> {
+    const db = await connect();
+    try {
+      await db.query('begin');
+      await db.query("select set_config('request.jwt.claim.sub',$1,true)", [actor.id]);
+      const owner = (await db.query<{ owner: boolean }>("select private.has_role(array['owner']) as owner")).rows[0].owner;
+      const result = await run((sql, values) => db.query(sql, values), owner);
+      await db.query('commit');
+      return result;
+    } catch (error) {
+      await db.query('rollback');
+      throw error;
+    } finally { db.release(); }
+  }
+
+  async function access(query: Query, id: string, lock = false) {
+    const event = (await query<EventRow>(`select t.id,t.title,t.status,t.registration_open,
+      c.rules,c.series_id,c.roster_locked_at,t.platform_settings->>'publicBracket' = 'true' as public_bracket
+      from private.p02_registration_config c join public.tournaments t on t.id=c.tournament_id
+      where t.id=$1 ${lock ? 'for update of t' : ''}`, [id])).rows[0];
+    const permissions = (await query<{ permission: AdminPermission }>(`select permission from unnest($2::text[]) permission
+      where private.can_manage_tournament_section($1,permission)`, [id,sections])).rows.map(row=>row.permission);
+    if (!event || !permissions.length) throw forbidden();
+    return { event, permissions };
+  }
+
+  function requirePermission(permissions: AdminPermission[], permission: AdminPermission) {
+    if (!permissions.includes(permission)) throw forbidden();
+  }
+
+  async function snapshot(query: Query, owner: boolean, id: string): Promise<AdaptiveSnapshot> {
+    const { event, permissions } = await access(query,id);
+    const rules = readTournamentRules(event.rules);
+    if (!rules) throw conflict('نسخهٔ قوانین این مسابقه معتبر نیست.');
+    const { id: eventId, title, status } = event;
+    const pendingMain = permissions.includes('registrations') ? Boolean((await query(
+      "select 1 from public.registrations where tournament_id=$1 and status='pending' and not is_reserve limit 1",[id])).rows.length) : undefined;
+    const roster = permissions.includes('registrations') ? (await query<AdminRosterRow>(`select r.id,r.player_id,r.display_name,r.plato_id,
+      r.status,r.is_reserve,r.reserve_position, private.p02_is_eligible($2,r.plato_id) and not exists (
+        select 1 from public.registration_members m where m.registration_id=r.id
+          and not private.p02_is_eligible($2,m.plato_id)) as eligible
+      from public.registrations r where r.tournament_id=$1
+      order by r.is_reserve,r.reserve_position nulls last,r.created_at,r.id`, [id,event.series_id])).rows : undefined;
+    const seedCandidates = event.roster_locked_at && rules.seeding==='ranked' && permissions.includes(rules.format==='groups_knockout'?'groups':'results')
+      ? (await query<NonNullable<AdaptiveSnapshot['seedCandidates']>[number]>(`select player_id,display_name,plato_id
+        from public.registrations where tournament_id=$1 and status in ('approved','registered') and not is_reserve
+        order by created_at,id`,[id])).rows : undefined;
+    const stageAccess = permissions.some(permission=>permission!=='registrations');
+    const group = stageAccess ? await readPostgresGroupStage(query,id,rules) : undefined;
+    const draw = stageAccess ? (await query<{ draw: unknown; revision:number }>(
+      'select draw,revision from public.tournament_knockout_draws where tournament_id=$1',[id])).rows[0] : undefined;
+    const plan = draw && readVersionedKnockoutDraw(draw.draw);
+    const teams = rules.team ? (await query<NonNullable<AdaptiveSnapshot['teams']>[number]>(`select
+      r.id as "registrationId",r.player_id as "playerId",coalesce(to_jsonb(r)->>'team_name',r.display_name) as name,
+      coalesce((select jsonb_agg(jsonb_build_object('platoId',m.plato_id,'name',coalesce(to_jsonb(m)->>'display_name',m.plato_id),
+        'captain',m.is_captain) order by m.is_captain desc,m.plato_id) from public.registration_members m where m.registration_id=r.id),'[]') as members
+      from public.registrations r where r.tournament_id=$1 and (r.status in ('approved','registered') or $2)`,
+      [id,permissions.includes('registrations')])).rows : undefined;
+    return { teams, event:{id:eventId,title,status}, rules, owner, permissions, roster,
+      pendingMain, seedCandidates, registrationOpen:event.registration_open, rosterLocked:Boolean(event.roster_locked_at),
+      publicBracket:Boolean(event.public_bracket), group, knockout:plan && draw ? {plan,revision:draw.revision} : undefined };
+  }
+
+  async function define(query: Query, actor: User, command: Extract<AdminCommand,{ kind:'define' }>) {
+    const rules = readTournamentRules(command.rules);
+    const title = typeof command.title === 'string' ? command.title.trim() : '';
+    if (!title || title.length > 120 || rules?.game_code !== 'backgammon' || (rules.capacity_unit === 'teams' && !rules.team) ||
+        !uuid(command.seriesId) || !Number.isInteger(command.capacity) || command.capacity < 2 || command.capacity > 128) {
+      throw new AdminError(400,'عنوان، سری رسمی، ظرفیت یا قوانین معتبر نیست.');
+    }
+    const settings = { progression:rules.format, capacity_unit:rules.capacity_unit, reserve_enabled:true,
+      participation:rules.team?'team':'individual', teamSize:rules.team?.size, teamEntry:'preformed', require_profile_screenshot:false, publicBracket:false };
+    const id = crypto.randomUUID();
+    await query(`insert into public.tournaments(id,title,game_type,status,registration_open,capacity,platform_settings,created_by)
+      values($1,$2,'تخته‌نرد','draft',false,$3,$4,$5)`, [id,title,command.capacity,JSON.stringify(settings),actor.id]);
+    await query('select public.p02_activate_registration($1,$2,$3)',[id,command.seriesId,JSON.stringify(rules)]);
+    return id;
+  }
+
+  async function applyLifecycle(query: Query, owner: boolean, id: string, command: AdminCommand) {
+    const { event, permissions } = await access(query,id,true);
+    if (command.kind === 'review') {
+      requirePermission(permissions,'registrations');
+      if (!uuid(command.registrationId) || typeof command.approved !== 'boolean') throw new AdminError(400,'درخواست ثبت‌نام معتبر نیست.');
+      const belongs = await query('select 1 from public.registrations where id=$1 and tournament_id=$2',[command.registrationId,id]);
+      if (!belongs.rows.length) throw forbidden();
+      await query('select public.review_tournament_registration($1,$2)',[command.registrationId,command.approved]);
+      return;
+    }
+    if (command.kind === 'schedule') {
+      requirePermission(permissions,'schedule');
+      if (!uuid(command.matchId) || typeof command.scheduledAt !== 'string' || !Number.isFinite(Date.parse(command.scheduledAt))) {
+        throw new AdminError(400,'زمان یا شناسهٔ بازی معتبر نیست.');
+      }
+      const updated = await query(`update public.matches set scheduled_at=$3 where tournament_id=$1
+        and id=$2 and p03_group_id is not null and status='scheduled'`,[id,command.matchId,command.scheduledAt]);
+      if (updated.rowCount !== 1) throw conflict('زمان فقط برای بازی گروهیِ بدون نتیجه قابل تغییر است.');
+      return;
+    }
+    if (!owner) throw forbidden();
+    switch(command.kind) {
+      case 'replace-member':
+        if (!uuid(command.registrationId)) throw new AdminError(400,'شناسهٔ تیم معتبر نیست.');
+        await query('select private.p05_replace_member($1,$2,$3,$4,$5,$6)',
+          [id,command.registrationId,command.previousId,command.nextId,command.name,command.reason]);
+        return;
+      case 'publish':
+        if (event.status !== 'draft') throw conflict('فقط پیش‌نویس آمادهٔ ثبت‌نام می‌شود.');
+        await query("update public.tournaments set status='published',registration_open=true where id=$1",[id]);
+        return;
+      case 'close':
+        if (!event.registration_open || event.status!=='published') throw conflict('ثبت‌نام باز نیست.');
+        await query('update public.tournaments set registration_open=false where id=$1',[id]);
+        return;
+      case 'lock':
+        if (event.registration_open) throw conflict('ابتدا ثبت‌نام را ببندید.');
+        await query('select public.p02_lock_registration_roster($1)',[id]);
+        return;
+      case 'visibility': {
+        if (typeof command.visible !== 'boolean' || !['published','ongoing','completed'].includes(event.status)) throw conflict('وضعیت نمایش معتبر نیست.');
+        if (command.visible && !(await query('select 1 from public.tournament_knockout_draws where tournament_id=$1',[id])).rows.length) {
+          throw conflict('ابتدا قرعهٔ حذفی را ثبت کنید.');
+        }
+        await query("update public.tournaments set platform_settings=jsonb_set(platform_settings,'{publicBracket}',to_jsonb($2::boolean)) where id=$1",[id,command.visible]);
+        return;
+      }
+      case 'finish': {
+        const row = (await query<{draw:unknown}>('select draw from public.tournament_knockout_draws where tournament_id=$1',[id])).rows[0];
+        const plan = row && readVersionedKnockoutDraw(row.draw);
+        if (!['published','ongoing'].includes(event.status) || !plan?.matches.length ||
+            plan.matches.some(match=>!match.winnerRegistrationId)) throw conflict('همهٔ نتایج حذفی و فینال باید تعیین شوند.');
+        await query("update public.tournaments set status='completed',registration_open=false,completed_at=clock_timestamp() where id=$1",[id]);
+        return;
+      }
+      case 'archive':
+        if (event.status!=='completed') throw conflict('ابتدا پایان مسابقه را ثبت کنید.');
+        await query("update public.tournaments set platform_settings=jsonb_set(platform_settings,'{p05_archived}','true') where id=$1",[id]);
+        return;
+      default: throw new AdminError(400,'عملیات نامعتبر است.');
+    }
+  }
+
+  return async (request: Request) => {
+    try {
+      const session = authenticate(request);
+      const { data:{user}, error } = await session.auth.getUser();
+      if (error || !user || !uuid(user.id)) throw new AdminError(401,'ابتدا وارد حساب کاربری شوید.');
+      const id = new URL(request.url).searchParams.get('id');
+      if (id !== null && !uuid(id)) throw new AdminError(400,'شناسهٔ مسابقه معتبر نیست.');
+      if (request.method === 'GET') {
+        return Response.json(await transaction(user, async (query,owner)=>{
+          if (id) return snapshot(query,owner,id);
+          const events = (await query<AdminEvent>(`select t.id,t.title,t.status from public.tournaments t
+            join private.p02_registration_config c on c.tournament_id=t.id
+            where coalesce(t.platform_settings->>'p05_archived','false')<>'true'
+              and exists(select from unnest($1::text[]) p where private.can_manage_tournament_section(t.id,p))
+            order by t.title`,[sections])).rows;
+          const series = owner ? (await query<{id:string;series_number:number}>(`select id,series_number
+            from public.plato_land_league_series s where league_code='official_backgammon'
+              and lifecycle_status='planned' and registration_source_table is null and series_number>=3
+              and not exists(select 1 from private.p02_registration_config c where c.series_id=s.id)
+            order by series_number`)).rows : [];
+          return {events, owner, series};
+        }));
+      }
+      if (request.method !== 'POST') throw new AdminError(405,'روش درخواست پشتیبانی نمی‌شود.');
+      const command = await request.json() as AdminCommand;
+      if (!command || typeof command.kind !== 'string') throw new AdminError(400,'عملیات معتبر نیست.');
+      if (command.kind==='define') return Response.json({id:await transaction(user,(query,owner)=>{
+        if (!owner) throw forbidden();
+        return define(query,user,command);
+      })}, { status:201 });
+      if (!id) throw new AdminError(400,'مسابقه را انتخاب کنید.');
+      const groupStore = postgresTournamentGroupStore(connect,user.id);
+      const knockout = postgresTournamentKnockout(connect,session);
+      switch(command.kind) {
+        case 'groups': {
+          const input = await transaction(user,async(query)=>{
+            const {event,permissions}=await access(query,id);
+            requirePermission(permissions,'groups');
+            const entrants=(await query<{playerId:string;publicId:string;displayName?:string}>(`select player_id as "playerId",
+              plato_id as "publicId",coalesce(nullif(to_jsonb(r)->>'team_name',''),display_name) as "displayName" from public.registrations r
+              where tournament_id=$1 and status in ('approved','registered') and not is_reserve
+              order by created_at,id`,[id])).rows;
+            if (readTournamentRules(event.rules)?.seeding === 'ranked') {
+              const seeds=command.orderedPlayerIds;
+              if (!Array.isArray(seeds) || seeds.length!==entrants.length || new Set(seeds).size!==entrants.length ||
+                  seeds.some(seed=>!entrants.some(entrant=>entrant.playerId===seed))) {
+                throw new AdminError(400,'ترتیب سیدها باید همهٔ اعضای فهرست تأییدشده را یک‌بار شامل شود.');
+              }
+              entrants.sort((a,b)=>seeds.indexOf(a.playerId)-seeds.indexOf(b.playerId));
+            }
+            return {rules:event.rules,entrants,optedIn:true,rosterLocked:Boolean(event.roster_locked_at),
+              tournamentStatus:event.status,hasOfficialKnockout:false,existingMatches:[]};
+          });
+          await prepareGroupSchedule(groupStore,id,()=>Promise.resolve(input));
+          break;
+        }
+        case 'team-result': {
+          const state=await transaction(user,(query,owner)=>snapshot(query,owner,id));
+          requirePermission(state.permissions,'results');
+          if (state.rules.team?.mode!=='member_matrix') throw conflict('قانون نتیجهٔ ترکیبی برای این مسابقه فعال نیست.');
+          const match=state.group?.matches.find(row=>row.id===command.matchId);
+          const bracket=state.knockout?.plan;
+          const knockoutMatch=bracket?.matches.find(row=>row.id===command.matchId);
+          const teamPair=command.phase==='group'
+            ? [state.teams?.find(team=>team.playerId===match?.player_one_id),state.teams?.find(team=>team.playerId===match?.player_two_id)]
+            : knockoutMatch&&bracket ? [knockoutMatch.slotOne,knockoutMatch.slotTwo].map(slot=>
+                state.teams?.find(team=>team.registrationId===resolveKnockoutSlot(slot,bracket.matches)?.registrationId)) : [];
+          const [a,b]=teamPair;
+          if (!a||!b) throw conflict('ابتدا هر دو تیم بازی باید مشخص شوند.');
+          const scores=aggregateTeamMatch(state.rules.team,a.members.map(member=>member.platoId),b.members.map(member=>member.platoId),command.legs);
+          if (command.phase==='group') {
+            await saveGroupResult(groupStore,{...command,tournamentId:id,actorId:user.id,
+              result:{kind:'score',scores,teamLegs:command.legs}});
+          } else if (command.phase==='knockout') {
+            await knockout.saveResult({...command,tournamentId:id,decision:{kind:'score',scores,tiebreak:command.tiebreak,teamLegs:command.legs}});
+          } else throw new AdminError(400,'مرحله معتبر نیست.');
+          break;
+        }
+        case 'knockout-schedule': await knockout.scheduleMatch({...command,tournamentId:id}); break;
+        case 'group-result':
+          if (command.result.kind==='score') await transaction(user,async(query)=>{
+            const {event}=await access(query,id);
+            if (readTournamentRules(event.rules)?.team?.mode==='member_matrix') throw conflict('نتایج اعضای دو تیم را ثبت کنید.');
+          });
+          await saveGroupResult(groupStore,{...command,tournamentId:id,actorId:user.id}); break;
+        case 'confirm-groups': await confirmGroupResults(groupStore,id,command.expectedRevision); break;
+        case 'playoff': await prepareGroupPlayoff(groupStore,id,command.groupId,command.participants,command.expectedRevision); break;
+        case 'tie': await applyOwnerTieDecision(groupStore,id,{...command,actorId:user.id}); break;
+        case 'draw': {
+          const rules=await transaction(user,async(query)=>{
+            const {event,permissions}=await access(query,id);
+            requirePermission(permissions,'results');
+            return readTournamentRules(event.rules);
+          });
+          if (rules?.format==='knockout_only' && rules.seeding==='ranked' && !command.orderedPlayerIds?.length) {
+            throw conflict('ترتیب سیدها را پیش از قرعه مشخص کنید.');
+          }
+          await knockout.createDraw(id,command.orderedPlayerIds);
+          break;
+        }
+        case 'knockout-result':
+          if (command.decision.kind==='score') await transaction(user,async(query)=>{
+            const {event}=await access(query,id);
+            if (readTournamentRules(event.rules)?.team?.mode==='member_matrix') throw conflict('نتایج اعضای دو تیم را ثبت کنید.');
+          });
+          await knockout.saveResult({...command,tournamentId:id}); break;
+        default: await transaction(user,(query,owner)=>applyLifecycle(query,owner,id,command));
+      }
+      return Response.json(await transaction(user,(query,owner)=>snapshot(query,owner,id)));
+    } catch (error) {
+      if (error instanceof AdminError) return Response.json({error:error.message},{status:error.status});
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
+      const message = error instanceof Error ? error.message : '';
+      if (code==='42501' || /permission required|Owner permission/.test(message)) return Response.json({error:'نشست یا مجوز لازم برای این عملیات معتبر نیست.'},{status:403});
+      if (error instanceof SyntaxError) return Response.json({error:'محتوای درخواست معتبر نیست.'},{status:400});
+      return Response.json({error:'عملیات با وضعیت فعلی مسابقه، قوانین یا نسخهٔ نتیجه سازگار نیست. اطلاعات را تازه کنید.'},{status:409});
+    }
+  };
+}

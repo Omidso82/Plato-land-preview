@@ -9,6 +9,7 @@ type StoredMatch = {
   key: string; round: number; stage: string; slot_one: StoredSlot; slot_two: StoredSlot;
   score_one: number | null; score_two: number | null; winner_registration_id: string | null;
   p04_decision?: KnockoutDecision;
+  scheduled_at?: string;
 };
 type Draw = {
   entrant_count: number; main_round_size: number; preliminary_count: number; bye_count: number;
@@ -35,7 +36,7 @@ function storeDraw(plan: KnockoutPlan, revision: number, rulesRevision: number, 
     matches: plan.matches.map(match => ({
       key: match.id, round: match.round, stage: match.stage,
       slot_one: storeSlot(match.slotOne), slot_two: storeSlot(match.slotTwo), score_one: match.scoreOne, score_two: match.scoreTwo,
-      winner_registration_id: match.winnerRegistrationId, p04_decision: match.recordedDecision,
+      winner_registration_id: match.winnerRegistrationId, p04_decision: match.recordedDecision, scheduled_at: match.scheduledAt,
     })),
   };
 }
@@ -47,15 +48,20 @@ function readDraw(draw: Draw): KnockoutPlan {
     matches: draw.matches.map(match => ({
       id: match.key, round: match.round, stage: match.stage, slotOne: readSlot(match.slot_one), slotTwo: readSlot(match.slot_two),
       scoreOne: match.score_one, scoreTwo: match.score_two, winnerRegistrationId: match.winner_registration_id,
-      recordedDecision: match.p04_decision,
+      recordedDecision: match.p04_decision, scheduledAt: match.scheduled_at,
     })),
   };
 }
 
+export function readVersionedKnockoutDraw(value: unknown): KnockoutPlan | undefined {
+  const draw = value as Draw | undefined;
+  return draw?.p04_revision && Array.isArray(draw.matches) ? readDraw(draw) : undefined;
+}
+
 async function readRoster(query: GroupPgConnection['query'], tournamentId: string) {
   return (await query<StoredEntrant & { player_id: string }>(`
-    select id as registration_id,player_id,plato_id,coalesce(nullif(btrim(display_name),''),plato_id) display_name
-    from public.registrations where tournament_id=$1 and status in ('approved','registered') and not is_reserve
+    select id as registration_id,player_id,plato_id,coalesce(nullif(btrim(to_jsonb(r)->>'team_name'),''),nullif(btrim(display_name),''),plato_id) display_name
+    from public.registrations r where tournament_id=$1 and status in ('approved','registered') and not is_reserve
     order by id`, [tournamentId])).rows;
 }
 
@@ -85,7 +91,7 @@ type Context = {
 
 /** Server-only. Bind a Supabase client carrying the request's authenticated session. */
 export function postgresTournamentKnockout(connect: () => Promise<GroupPgConnection>, session: ServerSession) {
-  async function transact<T>(tournamentId: string, operation: (context: Context) => Promise<T>): Promise<T> {
+  async function transact<T>(tournamentId: string, operation: (context: Context) => Promise<T>, permission: 'results'|'schedule' = 'results'): Promise<T> {
     const { data: { user }, error } = await session.auth.getUser();
     if (error || !user?.id) throw new Error('Authenticated server session required');
     const connection = await connect();
@@ -97,8 +103,8 @@ export function postgresTournamentKnockout(connect: () => Promise<GroupPgConnect
         select c.rules,t.status,t.registration_open
         from public.tournaments t join private.p02_registration_config c on c.tournament_id=t.id
         where t.id=$1 and c.roster_locked_at is not null and t.status in ('published','ongoing')
-          and private.can_manage_tournament_section(t.id,'results')
-        for update of t`, [tournamentId])).rows[0];
+          and private.can_manage_tournament_section(t.id,$2)
+        for update of t`, [tournamentId,permission])).rows[0];
       const rules = readTournamentRules(event?.rules);
       if (!rules) throw new Error('Opted-in locked roster and scoped results permission required');
       const result = await operation({ query, actor: user.id, rules, status: event.status, registrationOpen: event.registration_open });
@@ -113,7 +119,7 @@ export function postgresTournamentKnockout(connect: () => Promise<GroupPgConnect
   }
 
   return {
-    createDraw(tournamentId: string) {
+    createDraw(tournamentId: string, orderedPlayerIds?: readonly string[]) {
       return transact(tournamentId, async ({ query, actor, rules, status, registrationOpen }) => {
         if (registrationOpen || (rules.format === 'knockout_only' && status !== 'published')) {
           throw new Error('Official knockout drawing window is closed');
@@ -122,14 +128,40 @@ export function postgresTournamentKnockout(connect: () => Promise<GroupPgConnect
           throw new Error('Official knockout draw already exists');
         }
         const group = rules.format === 'groups_knockout' ? await readOfficialGroupSlots(query, tournamentId, rules) : undefined;
-        const entrants = group ? group.entrants : (await readRoster(query, tournamentId)).map(readEntrant);
-        const plan = planKnockout(entrants, undefined, rules.knockout.third_place);
+        let entrants = group?.entrants;
+        if (!entrants) {
+          const roster = await readRoster(query, tournamentId);
+          if (rules.seeding==='ranked' && orderedPlayerIds !== undefined) {
+            if (!Array.isArray(orderedPlayerIds) || orderedPlayerIds.length!==roster.length ||
+                new Set(orderedPlayerIds).size!==roster.length ||
+                orderedPlayerIds.some(player=>!roster.some(row=>row.player_id===player))) throw new Error('Invalid seeded roster');
+            roster.sort((a,b)=>orderedPlayerIds.indexOf(a.player_id)-orderedPlayerIds.indexOf(b.player_id));
+          }
+          entrants=roster.map(readEntrant);
+        }
+        const plan = planKnockout(entrants, undefined, rules.knockout.third_place,
+          rules.seeding==='ranked' && (Boolean(group)||Boolean(orderedPlayerIds)));
         if (!rules.knockout.allow_bye && plan.byeCount) throw new Error('The rules disallow BYE for this roster size');
         const draw = storeDraw(plan, 1, rules.rules_revision, group?.revision, group?.entrants.map(entrant => entrant.registrationId));
         await query('insert into public.tournament_knockout_draws(tournament_id,draw,locked_by) values ($1,$2,$3)',
           [tournamentId, JSON.stringify(draw), actor]);
         return { plan, revision: 1 };
       });
+    },
+    scheduleMatch(command: { tournamentId:string; matchId:string; revision:number; scheduledAt:string }) {
+      return transact(command.tournamentId,async({query})=>{
+        if (!Number.isFinite(Date.parse(command.scheduledAt))) throw new Error('Invalid knockout schedule');
+        const row=(await query<{draw:Draw;revision:number}>(
+          'select draw,revision from public.tournament_knockout_draws where tournament_id=$1 for update',[command.tournamentId])).rows[0];
+        if (!row || row.draw.p04_revision!==row.revision || row.revision!==command.revision) throw new Error('Stale knockout schedule');
+        const match=row.draw.matches.find(item=>item.key===command.matchId);
+        if (!match || match.p04_decision) throw new Error('Knockout match schedule locked');
+        const revision=row.revision+1;
+        const draw={...row.draw,p04_revision:revision,matches:row.draw.matches.map(item=>item===match
+          ? {...item,scheduled_at:new Date(command.scheduledAt).toISOString()}:item)};
+        await query('update public.tournament_knockout_draws set draw=$2,revision=$3,updated_at=clock_timestamp() where tournament_id=$1',
+          [command.tournamentId,JSON.stringify(draw),revision]);
+      },'schedule');
     },
     saveResult(command: { tournamentId: string; matchId: string; expectedRevision: number; decision: KnockoutDecision; reason?: string }) {
       return transact(command.tournamentId, async ({ query, actor, rules }) => {

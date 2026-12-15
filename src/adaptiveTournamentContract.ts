@@ -1,0 +1,44 @@
+import type { TeamLeg } from './teamMatch';
+import type { TournamentRulesV1 } from './tournamentRules';
+import type { GroupResultInput, GroupStage } from './tournamentGroupStage';
+import type { KnockoutDecision, KnockoutPlan } from './tournamentKnockout';
+
+export type AdminPermission = 'registrations' | 'groups' | 'schedule' | 'results';
+export type AdminEvent = { id: string; title: string; status: string };
+export type AdminRosterRow = {
+  id: string; player_id: string; display_name: string; plato_id: string; status: string;
+  is_reserve: boolean; reserve_position: number | null; eligible: boolean;
+};
+export type AdaptiveSnapshot = {
+  event: AdminEvent;
+  rules: TournamentRulesV1;
+  owner: boolean;
+  permissions: AdminPermission[];
+  registrationOpen: boolean;
+  rosterLocked: boolean;
+  pendingMain?: boolean;
+  publicBracket: boolean;
+  roster?: AdminRosterRow[];
+  teams?: { registrationId:string; playerId:string; name:string; members:{platoId:string;name:string;captain:boolean}[] }[];
+  seedCandidates?: { player_id: string; display_name: string; plato_id: string }[];
+  group?: GroupStage;
+  knockout?: { plan: KnockoutPlan; revision: number };
+};
+type MatchCommand = { matchId: string; expectedRevision: number; reason?: string };
+export type AdminCommand =
+  | { kind: 'define'; title: string; capacity: number; seriesId: string; rules: TournamentRulesV1 }
+  | { kind: 'publish' | 'close' | 'lock' | 'finish' | 'archive' }
+  | { kind: 'visibility'; visible: boolean }
+  | { kind: 'review'; registrationId: string; approved: boolean }
+  | { kind:'replace-member'; registrationId:string; previousId:string; nextId:string; name:string; reason:string }
+  | ({ kind:'team-result'; phase:'group'|'knockout'; legs:TeamLeg[]; expectedStageRevision?:number;
+       tiebreak?:readonly [number,number] } & MatchCommand)
+  | {kind:'draw'; orderedPlayerIds?:string[]}
+  | { kind: 'groups'; orderedPlayerIds?: string[] }
+  | {kind:'knockout-schedule'; matchId:string; scheduledAt:string; revision:number}
+  | { kind: 'schedule'; matchId: string; scheduledAt: string }
+  | { kind: 'confirm-groups'; expectedRevision: number }
+  | { kind: 'playoff'; groupId: string; participants: readonly [string,string]; expectedRevision: number }
+  | { kind: 'tie'; groupId: string; order: string[]; expectedRevision: number; reason: string; evidenceRef: string }
+  | ({ kind: 'group-result'; result: GroupResultInput; expectedStageRevision?: number } & MatchCommand)
+  | ({ kind: 'knockout-result'; decision: KnockoutDecision } & MatchCommand);

@@ -1,0 +1,332 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { supabase } from './supabase';
+import { readGroupStage } from './tournamentGroupStage';
+import { knockoutRankings, resolveKnockoutSlot } from './tournamentKnockout';
+import type { TeamLeg } from './teamMatch';
+import { readTournamentRules } from './tournamentRules';
+import type { AdaptiveSnapshot, AdminCommand, AdminEvent } from './adaptiveTournamentContract';
+import './adaptiveTournamentAdmin.css';
+
+const score = { min:0, max:7, winner_min:5, loser_max:4, allow_draw:false,
+  winner_method:'score', no_show:'forfeit', forfeit_score:[5,0] };
+const draftRules = {
+  schema_version:1,rules_revision:1,game_code:'backgammon',format:'groups_knockout',capacity_unit:'players',
+  seeding:'random',knockout:{third_place:true,allow_bye:true,score,stage_scores:{}},
+  group:{score,unresolved_tie:'owner_review',size:4,legs:1,qualifiers:2,points:{win:3,draw:0,loss:0},
+    tie_breakers:['score_difference','score_for','head_to_head']},
+};
+const statuses: Record<string,string> = {draft:'پیش‌نویس',published:'منتشرشده',ongoing:'در جریان',completed:'پایان‌یافته'};
+const stages: Record<string,string> = {preliminary:'مقدماتی',final:'فینال',third_place:'رده‌بندی'};
+type Listing = {events:AdminEvent[]; owner:boolean; series:{id:string;series_number:number}[]};
+type Submit = (command:AdminCommand)=>Promise<void>;
+async function sessionToken() {
+  const result = await supabase?.auth.getSession();
+  return result?.data.session?.access_token ?? '';
+}
+
+function Action({ label, reason, busy, onClick }: { label:string;reason?:string;busy:boolean;onClick:()=>void }) {
+  return <div className="p05-action"><button type="button" className="outline-button" disabled={busy||Boolean(reason)} onClick={onClick}>{label}</button>
+    {reason && <small>{reason}</small>}</div>;
+}
+
+function ResultForm({ submit, busy, action, matchId, revision, stageRevision, scores, winner, disabled, scoreTiebreak, noShow, group, matrix }: {
+  submit:Submit;busy:boolean;action:'group-result'|'knockout-result';matchId:string;revision:number;
+  stageRevision?:number;scores:[number|null,number|null];winner?:string|null;disabled?:boolean;scoreTiebreak?:boolean;
+  noShow:string;group?:boolean; matrix?:boolean;
+}) {
+  function send(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data=new FormData(event.currentTarget);
+    const reason=String(data.get('reason')??'');
+    const base={matchId,expectedRevision:action==='knockout-result'?stageRevision:revision,reason};
+    const kind=String(data.get('mode'));
+    if (kind==='forfeit-one'||kind==='forfeit-two') {
+      const decision={kind:'forfeit' as const,winner:(kind==='forfeit-one'?0:1) as 0|1};
+      void submit(action==='group-result'?{kind:action,...base,result:decision,expectedStageRevision:stageRevision}:{kind:action,...base,decision});
+      return;
+    }
+    if (kind==='double_no_show'||kind==='review_pending') {
+      const decision={kind};
+      if (action==='group-result') void submit({kind:action,...base,result:decision as {kind:'double_no_show'}|{kind:'review_pending'},expectedStageRevision:stageRevision});
+      else void submit({kind:action,...base,decision:decision as {kind:'double_no_show'}|{kind:'review_pending'}});
+      return;
+    }
+    if (data.get('one')===''||data.get('two')==='') return;
+    const pair:[number,number]=[Number(data.get('one')),Number(data.get('two'))];
+    if (action==='group-result') {
+      const side=data.get('group-tie');
+      void submit({kind:action,...base,expectedStageRevision:stageRevision,
+        result:{kind:'score',scores:pair,...(side==='0'||side==='1'?{tiebreakWinner:Number(side) as 0|1}:{})}});
+    } else {
+      const a=data.get('tie-one'),b=data.get('tie-two');
+      void submit({kind:action,...base,decision:{kind:'score',scores:pair,
+        ...(scoreTiebreak && a!==''&&b!==''?{tiebreak:[Number(a),Number(b)] as const}:{})}});
+    }
+  }
+  return <form className="p05-result" onSubmit={send} key={revision}>
+    <fieldset disabled={busy||disabled}><legend>{revision?'اصلاح نتیجه':'ثبت نتیجه'}</legend>
+      <label>نوع نتیجه<select name="mode" defaultValue={matrix?(noShow==='double_no_show'?'double_no_show':noShow==='manual_review'?'review_pending':'forfeit-one'):'score'}><option value="score" disabled={matrix}>امتیاز</option>
+        {(noShow==='forfeit'||noShow==='manual_review')&&<><option value="forfeit-one">عدم حضور بازیکن دوم</option><option value="forfeit-two">عدم حضور بازیکن اول</option></>}
+        {(noShow==='double_no_show'||(group&&noShow==='manual_review'))&&<option value="double_no_show">عدم حضور دوطرفه</option>}
+        {noShow==='manual_review'&&<option value="review_pending">ارجاع عدم حضور به بررسی</option>}</select></label>
+      {!matrix&&<div className="p05-fields"><label>امتیاز اول<input type="number" min="0" name="one" defaultValue={scores[0]??''}/></label>
+        <label>امتیاز دوم<input type="number" min="0" name="two" defaultValue={scores[1]??''}/></label></div>}
+      {!matrix&&scoreTiebreak&&(group?<label>برندهٔ تساوی‌شکن<select name="group-tie"><option value="">تعیین نشده</option><option value="0">بازیکن اول</option><option value="1">بازیکن دوم</option></select></label>
+        :<div className="p05-fields"><label>تساوی‌شکن اول<input type="number" min="0" name="tie-one"/></label><label>تساوی‌شکن دوم<input type="number" min="0" name="tie-two"/></label></div>)}
+      <label>دلیل اصلاح یا ارجاع<input name="reason" maxLength={300} required={revision>0}/></label>
+      <button className="gold-button" type="submit">{revision?'ذخیره اصلاح':'ذخیره نتیجه'}</button>
+    </fieldset>
+    {disabled&&<small>هر دو جایگاه بازی باید تعیین شده باشند و مسابقه باز باشد.</small>}
+    {winner&&<small>برنده ثبت شده است.</small>}
+  </form>;
+}
+
+function TeamResultForm({ teams, phase, matchId, revision, stageRevision, busy, submit, memberForfeit, allowTiebreak }: {
+  teams: NonNullable<AdaptiveSnapshot['teams']>; phase:'group'|'knockout'; matchId:string;
+  revision:number; stageRevision?:number;busy:boolean;submit:Submit;memberForfeit?:boolean;allowTiebreak?:boolean;
+}) {
+  const [one,two]=teams;
+  if(!one||!two)return <p>برای ثبت نتیجهٔ ترکیبی، هر دو تیم باید مشخص باشند.</p>;
+  const pairs=one.members.flatMap(a=>two.members.map(b=>[a,b] as const));
+  return <form className="p05-form" onSubmit={event=>{
+    event.preventDefault();
+    const data=new FormData(event.currentTarget);
+    const legs:TeamLeg[]=[];
+    for (const [[a,b],index] of pairs.map((pair,index)=>[pair,index] as const)) {
+      const forfeit=data.get('forfeit'+index);
+      const identities={first:a.platoId,second:b.platoId};
+      if(forfeit==='0'||forfeit==='1')legs.push({...identities,forfeitWinner:Number(forfeit) as 0|1});
+      else {
+        const one=data.get('a'+index),two=data.get('b'+index);
+        if(one===''||two==='') return;
+        legs.push({...identities,scores:[Number(one),Number(two)] as const});
+      }
+    }
+    const a=data.get('tieA'),b=data.get('tieB');
+    void submit({kind:'team-result',phase,matchId,expectedRevision:revision,expectedStageRevision:stageRevision,legs,
+      reason:String(data.get('reason')??''),
+      ...(allowTiebreak&&phase==='knockout'&&a!==''&&b!==''?{tiebreak:[Number(a),Number(b)] as const}:{})});
+  }}>
+    <h4>نتیجهٔ ترکیبی اعضای تیم</h4>
+    {pairs.map(([a,b],index)=><div className="p05-fields" key={a.platoId+'-'+b.platoId}>
+      <label>{a.name}<input aria-label={a.name+' مقابل '+b.name} name={'a'+index} type="number" min={0} required={!memberForfeit}/></label>
+      <label>{b.name}<input aria-label={b.name+' مقابل '+a.name} name={'b'+index} type="number" min={0} required={!memberForfeit}/></label>{memberForfeit&&<label>عدم حضور<select name={'forfeit'+index}><option value="">بازی انجام شد</option>
+        <option value="0">بازیکن دوم حاضر نشد</option><option value="1">بازیکن اول حاضر نشد</option></select></label>}
+    </div>)}
+    {phase==='knockout'&&allowTiebreak&&<div className="p05-fields"><label>تساوی‌شکن اول<input type="number" name="tieA" min={0}/></label>
+      <label>تساوی‌شکن دوم<input type="number" name="tieB" min={0}/></label></div>}
+    <label>دلیل اصلاح<input name="reason" maxLength={300}/></label>
+    <button className="gold-button" disabled={busy}>ذخیره نتیجهٔ ترکیبی</button>
+  </form>;
+}
+
+export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToken?:()=>Promise<string>}) {
+  const [listing,setListing]=useState<Listing>(),[id,setId]=useState(''),[data,setData]=useState<AdaptiveSnapshot>();
+  const [view,setView]=useState('overview'),[error,setError]=useState(''),[busy,setBusy]=useState(false),[version,reload]=useState(0);
+  const [notice,setNotice]=useState(''),[seedOrder,setSeedOrder]=useState<string[]>([]),[format,setFormat]=useState('groups_knockout');
+  const [teamMode,setTeamMode]=useState(false);
+  const [rulesText,setRulesText]=useState(JSON.stringify(draftRules,null,2));
+  async function fetchAdmin<T>(eventId:string, command?:AdminCommand, signal?:AbortSignal):Promise<T> {
+    const token=await getToken();
+    const response=await fetch('/api/adaptive-tournament'+(eventId?'?id='+encodeURIComponent(eventId):''),{
+      method:command?'POST':'GET',headers:{Authorization:'Bearer '+token,...(command?{'Content-Type':'application/json'}:{})},
+      body:command?JSON.stringify(command):undefined,signal,
+    });
+    const output=await response.json();
+    if(!response.ok) throw new Error(output.error||'درخواست انجام نشد.');
+    return output as T;
+  }
+  useEffect(()=>{
+    const abort=new AbortController();
+    void fetchAdmin<Listing>('',undefined,abort.signal).then(result=>{
+      if(!abort.signal.aborted){setListing(result);setId(old=>old||result.events[0]?.id||'');}
+    }).catch(e=>{if(!abort.signal.aborted)setError(e.message)});
+    return ()=>abort.abort();
+  },[version,getToken]);
+  useEffect(()=>{
+    const abort=new AbortController();
+    setData(undefined);setSeedOrder([]);
+    if(id)void fetchAdmin<AdaptiveSnapshot>(id,undefined,abort.signal).then(result=>{
+      if(!abort.signal.aborted){setData(result);setSeedOrder(result.seedCandidates?.map(row=>row.player_id)??[]);}
+    }).catch(e=>{if(!abort.signal.aborted)setError(e.message)});
+    return ()=>abort.abort();
+  },[id,version,getToken]);
+
+  const submit:Submit = async command=>{
+    if(busy)return;
+    setBusy(true);setError('');setNotice('');
+    try {
+      if(command.kind==='define'){
+        const result=await fetchAdmin<{id:string}>('',command);setId(result.id);setView('overview');reload(old=>old+1);
+      }else{
+        const result=await fetchAdmin<AdaptiveSnapshot>(id,command);
+        if(result.event.id===id)setData(result);
+        if(command.kind==='archive'){setId('');reload(old=>old+1);}
+      }
+      setNotice('عملیات ثبت شد.');
+    }catch(e){setError(e instanceof Error?e.message:'درخواست انجام نشد.')}
+    finally{setBusy(false)}
+  };
+  function define(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields=new FormData(event.currentTarget);
+    try {
+      const rules=readTournamentRules(JSON.parse(rulesText));
+      if(!rules||rules.format!==format)throw new Error('قوانین با قالب انتخاب‌شده سازگار نیستند.');
+      void submit({kind:'define',rules,title:String(fields.get('title')),seriesId:String(fields.get('series')),capacity:Number(fields.get('capacity'))});
+    }catch(e){setError(e instanceof SyntaxError?'متن تنظیمات JSON معتبر نیست.':String((e as Error).message))}
+  }
+  const allowed=(permission:string)=>data?.permissions.includes(permission as AdaptiveSnapshot['permissions'][number]);
+  const closed=data?.event.status==='completed';
+  const grouped=data?.rules.format==='groups_knockout';
+  const resultAccess=Boolean(allowed('results'));
+  const groups=data?.group?readGroupStage(data.group):[];
+  const pendingGroup=groups.some(group=>!group.complete||group.unresolvedTie);
+  const sections=[['overview','وضعیت'],...(allowed('registrations')?[['roster','ثبت‌نام و ذخیره']]:[]),
+    ...(grouped&&(allowed('groups')||allowed('results')||allowed('schedule'))?[['groups','مرحلهٔ گروهی']]:[]),
+    ...(resultAccess||allowed('schedule')?[['knockout','حذفی، فینال و رده‌بندی']]:[])];
+  const visibleView=sections.some(([key])=>key===view)?view:'overview';
+  const act=(label:string,command:AdminCommand,reason?:string)=><Action label={label} reason={reason} busy={busy} onClick={()=>void submit(command)}/>;
+  const setDraftPreset=(nextFormat:string, teams:boolean)=>{
+    const {group,...rest}=draftRules;
+    const base=nextFormat==='groups_knockout'?draftRules:{...rest,format:nextFormat};
+    setRulesText(JSON.stringify(teams?{...base,capacity_unit:'teams',
+      team:{size:2,mode:'shared',roster_changes:'locked'}}:base,null,2));
+  };
+  const name=(playerId:string)=>data?.group?.groups.flatMap(group=>group.entrants).find(player=>player.playerId===playerId)?.displayName
+    ||data?.group?.groups.flatMap(group=>group.entrants).find(player=>player.playerId===playerId)?.publicId||'جایگاه تعیین‌نشده';
+
+  const seedControls=data?.seedCandidates?.length>0&&<fieldset><legend>ترتیب سیدها</legend><ol>{seedOrder.map((player,index)=><li key={player}>
+            {data.seedCandidates.find(row=>row.player_id===player)?.display_name||data.seedCandidates.find(row=>row.player_id===player)?.plato_id}
+            <button type="button" className="outline-button" disabled={!index||busy} onClick={()=>setSeedOrder(old=>{
+              const next=[...old];[next[index-1],next[index]]=[next[index],next[index-1]];return next;
+            })}>بالا</button></li>)}</ol></fieldset>;
+  return <main className="p05-admin" dir="rtl">
+    <header><h1>مدیریت تطبیقی مسابقات</h1><p>ثبت‌نام، مراحل مسابقه و نتایج رسمی</p></header>
+    {error&&<p role="alert" className="p05-error">{error}</p>}{notice&&<p role="status">{notice}</p>}
+    {listing&&<div className="p05-toolbar">
+      <label>انتخاب مسابقه<select value={id} disabled={busy} onChange={event=>{setId(event.target.value);setView('overview');setError('');}}>
+        <option value="">انتخاب کنید</option>{listing.events.map(event=><option key={event.id} value={event.id}>{event.title}</option>)}
+      </select></label>
+      <button type="button" className="outline-button" disabled={busy} onClick={()=>reload(old=>old+1)}>تازه‌سازی</button>
+    </div>}
+    {listing?.owner&&<details className="p05-card"><summary>تعریف مسابقه و قوانین</summary>
+      <form className="p05-form" onSubmit={define}>
+        <label>عنوان<input name="title" required maxLength={120}/></label>
+        <label>سری رسمی<select name="series" required><option value="">انتخاب کنید</option>{listing.series.map(series=><option key={series.id} value={series.id}>سری {series.series_number.toLocaleString('fa-IR')}</option>)}</select></label>
+        <div className="p05-fields"><label>قالب<select value={format} onChange={event=>{
+          const next=event.target.value;setFormat(next);
+          setDraftPreset(next,teamMode);
+        }}><option value="groups_knockout">گروهی و حذفی</option><option value="knockout_only">حذفی مستقیم</option></select></label>
+        <label>شرکت‌کننده<select value={teamMode?'teams':'players'} onChange={event=>{
+          const teams=event.target.value==='teams';setTeamMode(teams);setDraftPreset(format,teams);
+        }}><option value="players">بازیکن</option><option value="teams">تیم</option></select></label>
+        <label>ظرفیت {teamMode?'تیم':'بازیکن'}<input type="number" name="capacity" defaultValue={32} min={2} max={128} required/></label></div>
+        <label>قوانین نسخه‌دار (JSON)<textarea dir="ltr" rows={8} value={rulesText} onChange={event=>setRulesText(event.target.value)} required/></label>
+        <button className="gold-button" disabled={busy||!listing.series.length}>ساخت پیش‌نویس</button>
+        {!listing.series.length&&<small>سری رسمیِ قابل اتصال وجود ندارد.</small>}
+      </form>
+    </details>}
+    {listing&&!id&&!listing.events.length&&<p>مسابقه‌ای برای مدیریت در دسترس نیست.</p>}
+    {id&&!data&&!error&&<p role="status">در حال دریافت اطلاعات مسابقه…</p>}
+    {data&&<section className="p05-card">
+      <h2>{data.event.title}</h2><p>{statuses[data.event.status]??data.event.status} · {grouped?'گروهی و حذفی':'حذفی مستقیم'} · نسخهٔ قوانین {data.rules.rules_revision.toLocaleString('fa-IR')}</p>
+      <nav aria-label="بخش‌های مدیریت" className="p05-tabs">{sections.map(([key,label])=><button type="button" key={key} className="outline-button" aria-pressed={visibleView===key} onClick={()=>setView(key)}>{label}</button>)}</nav>
+      {visibleView==='overview'&&<div className="p05-actions">
+        {data.rules.team&&<p>تیمی · {data.rules.team.size} عضو در هر تیم · {data.rules.team.mode==='member_matrix'?'نتیجهٔ ترکیبی اعضا':'بازی مشترک تیم‌ها'}</p>}
+        <p>ثبت‌نام {data.registrationOpen?'باز است':'بسته است'}. فهرست {data.rosterLocked?'تأیید شده است':'هنوز تأیید نشده است'}.</p>
+        {data.owner&&<>
+          {data.event.status==='draft'&&act('آغاز ثبت‌نام',{kind:'publish'})}
+          {data.registrationOpen&&act('بستن ثبت‌نام',{kind:'close'})}
+          {!data.rosterLocked&&!closed&&act('تأیید و قفل فهرست',{kind:'lock'},data.event.status==='draft'?'ابتدا ثبت‌نام را آغاز کنید.':data.registrationOpen?'ابتدا ثبت‌نام را ببندید.':data.pendingMain?'درخواست‌های اصلی را بررسی کنید.':undefined)}
+          {data.knockout&&act(data.publicBracket?'پنهان‌کردن براکت':'نمایش عمومی براکت',{kind:'visibility',visible:!data.publicBracket})}
+          {!closed&&act('ثبت پایان مسابقه',{kind:'finish'},!data.knockout?.plan.matches.every(match=>match.winnerRegistrationId)?'نتایج همهٔ بازی‌های حذفی را تکمیل کنید.':undefined)}
+          {closed&&act('بایگانی مسابقه',{kind:'archive'})}
+        </>}
+      </div>}
+      {visibleView==='roster'&&<div className="p05-list">{!data.roster?.length&&<p>درخواستی ثبت نشده است.</p>}{data.roster?.map(row=><article key={row.id}>
+        <h3>{data.teams?.find(team=>team.registrationId===row.id)?.name||row.display_name||row.plato_id}</h3>
+        {data.teams?.find(team=>team.registrationId===row.id)?.members.map(member=><div key={member.platoId}>
+          <span>{member.name} <bdi>{member.platoId}</bdi> {member.captain?'· کاپیتان':''}</span>
+          {data.owner&&!member.captain&&!data.rosterLocked&&data.rules.team?.roster_changes==='replace_member_before_lock'&&
+            <details><summary>جایگزینی عضو</summary><form className="p05-form" onSubmit={event=>{
+              event.preventDefault();const fields=new FormData(event.currentTarget);
+              void submit({kind:'replace-member',registrationId:row.id,previousId:member.platoId,
+                nextId:String(fields.get('nextId')),name:String(fields.get('name')),reason:String(fields.get('reason'))});
+            }}><label>شناسهٔ عضو جدید<input name="nextId" required/></label><label>نام عضو جدید<input name="name" required/></label>
+              <label>دلیل جایگزینی<input name="reason" required/></label><button className="outline-button" disabled={busy}>ثبت جایگزینی</button></form></details>}
+        </div>)}
+        <p>{row.is_reserve?'ذخیرهٔ '+row.reserve_position:'فهرست اصلی'} · {row.eligible?'واجد شرایط':'فاقد صلاحیت طبق محرومیت مرکزی'} · {({pending:'در انتظار',approved:'تأیید',rejected:'رد شده',registered:'ثبت‌شده'})[row.status]||row.status}</p>
+        {row.status==='pending'&&!data.rosterLocked&&<div className="p05-actions">
+          {act('تأیید درخواست',{kind:'review',registrationId:row.id,approved:true},row.is_reserve?'ابتدا متقاضی باید از صف ارتقا یابد.':!row.eligible?'متقاضی واجد شرایط نیست.':undefined)}
+          {act('رد درخواست',{kind:'review',registrationId:row.id,approved:false})}
+        </div>}
+      </article>)}</div>}
+      {visibleView==='groups'&&<>
+        {!data.group&&allowed('groups')&&<>
+          {seedControls}
+          {act('قرعه و برنامهٔ گروهی',{kind:'groups',orderedPlayerIds:seedOrder},!data.rosterLocked?'ابتدا فهرست را تأیید کنید.':undefined)}
+        </>}
+        {groups.map(group=><article key={group.groupId} className="p05-group"><h3>گروه <bdi>{group.groupId}</bdi></h3>
+          <table><thead><tr><th>رتبه</th><th>بازیکن</th><th>امتیاز</th><th>تفاضل</th></tr></thead><tbody>
+            {group.standings.map(row=><tr key={row.entrant.playerId}><td>{row.rank}</td><td>{row.entrant.displayName||row.entrant.publicId}</td><td>{row.points}</td><td>{row.scoreFor-row.scoreAgainst}</td></tr>)}</tbody></table>
+          <p>صعودکنندگان رسمی {group.officialQualifiers.map(row=>row.displayName||row.publicId).join('، ')||'هنوز تأیید نشده‌اند'}</p>
+          {!data.group.finalized&&group.guaranteed.length>0&&<p>صعود قطعی {group.guaranteed.map(row=>row.displayName||row.publicId).join('، ')}</p>}
+          {group.unresolvedTie&&<p>تساوی در جایگاه صعود نیاز به تعیین تکلیف دارد.</p>}
+          {group.unresolvedTie&&!closed&&group.unresolvedSets.map(tied=><div key={tied.join(',')}>
+            {group.unresolvedTie==='playoff'&&allowed('groups')&&tied.length===2&&
+              act('برنامهٔ بازی اضافه',{kind:'playoff',groupId:group.groupId,participants:[tied[0],tied[1]],expectedRevision:data.group.revision},
+                data.group.matches.some(match=>match.playoff&&tied.includes(match.player_one_id)&&tied.includes(match.player_two_id))?'بازی اضافه از قبل ثبت شده است.':undefined)}
+            {group.unresolvedTie==='owner_review'&&data.owner&&<form className="p05-form" onSubmit={event=>{
+              event.preventDefault();const fields=new FormData(event.currentTarget);
+              void submit({kind:'tie',groupId:group.groupId,order:tied.map((_,index)=>String(fields.get('position'+index))),
+                expectedRevision:data.group.revision,reason:String(fields.get('reason')),evidenceRef:String(fields.get('evidence'))});
+            }}>{tied.map((_,index)=><label key={index}>جایگاه {index+1}<select name={'position'+index} defaultValue={tied[index]}>{tied.map(player=><option value={player} key={player}>{name(player)}</option>)}</select></label>)}
+              <label>دلیل تصمیم<input name="reason" required/></label><label>مرجع مستند<input name="evidence" required/></label>
+              <button className="gold-button" disabled={busy}>ثبت تصمیم مالک</button></form>}
+          </div>)}
+          <div className="p05-list">{data.group.matches.filter(match=>match.groupId===group.groupId).map(match=><details key={match.id}>
+            <summary>{match.playoff?'بازی اضافه':'دور '+match.round} · {name(match.player_one_id)} و {name(match.player_two_id)} · {match.player_one_score??'–'} : {match.player_two_score??'–'}</summary>
+            {match.scheduled_at&&<p>{new Date(match.scheduled_at).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})}</p>}
+            {allowed('schedule')&&match.status==='scheduled'&&!closed&&<form className="p05-form" onSubmit={event=>{
+              event.preventDefault();const time=new FormData(event.currentTarget).get('time');void submit({kind:'schedule',matchId:match.id,scheduledAt:String(time)+':00+03:30'});
+            }}><label>زمان بازی به وقت تهران<input type="datetime-local" name="time" required/></label><button className="outline-button" disabled={busy}>ذخیره زمان</button></form>}
+            {resultAccess&&!closed&&data.rules.team?.mode==='member_matrix'&&<TeamResultForm phase="group" matchId={match.id}
+              teams={[match.player_one_id,match.player_two_id].map(player=>data.teams?.find(team=>team.playerId===player))}
+              revision={match.revision} stageRevision={data.group.revision} busy={busy} submit={submit} memberForfeit={Boolean(data.rules.team.member_forfeit_score)}/>}
+            {resultAccess&&!closed&&<ResultForm matrix={data.rules.team?.mode==='member_matrix'} submit={submit} busy={busy} action="group-result" matchId={match.id} group
+              revision={match.revision} stageRevision={data.group.revision} scores={[match.player_one_score,match.player_two_score]}
+              scoreTiebreak={data.rules.group.score.winner_method==='tiebreak'} noShow={data.rules.group.score.no_show}/>}
+          </details>)}</div>
+        </article>)}
+        {data.group&&!data.group.finalized&&resultAccess&&act('تأیید نتایج گروهی',{kind:'confirm-groups',expectedRevision:data.group.revision},
+          pendingGroup?'ابتدا نتایج ناقص و تساوی‌های حل‌نشده را بررسی کنید.':undefined)}
+      </>}
+      {visibleView==='knockout'&&<>
+        {!data.knockout&&!grouped&&seedControls}
+        {!data.knockout&&resultAccess&&act('قرعهٔ رسمی حذفی',{kind:'draw',orderedPlayerIds:!grouped?seedOrder:undefined},!data.rosterLocked?'ابتدا فهرست را تأیید کنید.':grouped&&!data.group?.finalized?'ابتدا صعودکنندگان گروه‌ها را تأیید کنید.':undefined)}
+        {data.knockout&&<>
+          {data.knockout.plan.byeCount>0&&<p>صعود مستقیم · {data.knockout.plan.byeEntrants.map(player=>player.displayName).join('، ')}</p>}
+          {data.knockout.plan.matches.map(match=>{
+            const {plan,revision}=data.knockout;
+            const a=resolveKnockoutSlot(match.slotOne,plan.matches),b=resolveKnockoutSlot(match.slotTwo,plan.matches);
+            const key=match.stage==='preliminary'||match.stage==='final'||match.stage==='third_place'?match.stage:'round';
+            const rule=data.rules.knockout.stage_scores[key]??data.rules.knockout.score;
+            return <details key={match.id}><summary>{stages[match.stage]||'مرحله '+match.stage.slice(1)+' نفره'} · {a?.displayName??'در انتظار صعود'} و {b?.displayName??'در انتظار صعود'} · {match.scoreOne??'–'} : {match.scoreTwo??'–'}</summary>
+              {match.scheduledAt&&<p>{new Date(match.scheduledAt).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})}</p>}
+              {allowed('schedule')&&!closed&&!match.recordedDecision&&<form className="p05-form" onSubmit={event=>{
+                event.preventDefault();const time=new FormData(event.currentTarget).get('time');void submit({kind:'knockout-schedule',matchId:match.id,scheduledAt:String(time)+':00+03:30',revision});
+              }}><label>زمان بازی به وقت تهران<input type="datetime-local" name="time" required/></label><button className="outline-button" disabled={busy}>ذخیره زمان</button></form>}
+              {!closed&&resultAccess&&data.rules.team?.mode==='member_matrix'&&<TeamResultForm phase="knockout" matchId={match.id}
+              teams={[a,b].map(player=>data.teams?.find(team=>team.registrationId===player?.registrationId))}
+              revision={revision} busy={busy} submit={submit} memberForfeit={Boolean(data.rules.team.member_forfeit_score)} allowTiebreak={rule.winner_method==='tiebreak'}/>}
+              {!closed&&resultAccess&&<ResultForm matrix={data.rules.team?.mode==='member_matrix'} submit={submit} busy={busy} action="knockout-result" matchId={match.id} revision={match.recordedDecision?revision:0}
+                stageRevision={revision} disabled={!a||!b} winner={match.winnerRegistrationId} scores={[match.scoreOne,match.scoreTwo]}
+                scoreTiebreak={rule.winner_method==='tiebreak'} noShow={rule.no_show}/>}</details>;
+          })}
+          <ol>{knockoutRankings(data.knockout.plan).map(row=><li key={row.placement}>رتبه {row.placement} · {row.entrants.map(entrant=>entrant.displayName).join('، ')}</li>)}</ol>
+        </>}
+      </>}
+    </section>}
+  </main>;
+}

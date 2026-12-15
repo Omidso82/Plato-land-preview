@@ -11,6 +11,15 @@ export type ScoreRule = {
   no_show: 'forfeit' | 'double_no_show' | 'manual_review';
 };
 
+export type TeamRules = {
+  size: number;
+  mode: 'shared' | 'member_matrix';
+  aggregation?: 'total_score' | 'wins';
+  member_score_max?: number;
+  member_forfeit_score?: readonly [number,number];
+  roster_changes: 'locked' | 'replace_member_before_lock';
+};
+
 export type TournamentRulesV1 = {
   schema_version: 1;
   rules_revision: number;
@@ -18,6 +27,7 @@ export type TournamentRulesV1 = {
   format: 'knockout_only' | 'groups_knockout';
   capacity_unit: 'players' | 'teams';
   seeding: 'random' | 'ranked';
+  team?: TeamRules;
   knockout: {
     third_place: boolean;
     allow_bye: boolean;
@@ -69,6 +79,16 @@ export function readTournamentRules(value: unknown): TournamentRulesV1 | undefin
       || !overrides || typeof overrides !== 'object' || Array.isArray(overrides)
       || Object.entries(overrides).some(([stage, score]) =>
         !['preliminary', 'round', 'final', 'third_place'].includes(stage) || !validScore(score))) return undefined;
+  const team=rules.team;
+  if (team !== undefined && (rules.capacity_unit !== 'teams' || !team || !integer(team.size,2,12)
+      || !['shared','member_matrix'].includes(team.mode) || !['locked','replace_member_before_lock'].includes(team.roster_changes)
+      || (team.mode==='member_matrix' && (!['total_score','wins'].includes(team.aggregation ?? '')
+        || !integer(team.member_score_max,1,99)
+        || (team.member_forfeit_score !== undefined && (!Array.isArray(team.member_forfeit_score)
+          || team.member_forfeit_score.length!==2
+          || !integer(team.member_forfeit_score[0],1,team.member_score_max ?? 0)
+          || !integer(team.member_forfeit_score[1],0,team.member_forfeit_score[0]-1)))))
+      || (team.mode==='shared' && (team.aggregation!==undefined || team.member_score_max!==undefined || team.member_forfeit_score!==undefined)))) return undefined;
   if (rules.format === 'knockout_only') return rules.group === undefined ? rules : undefined;
   const group = rules.group;
   if (rules.format !== 'groups_knockout' || !group || !validScore(group.score)
