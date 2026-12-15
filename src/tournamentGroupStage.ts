@@ -1,3 +1,4 @@
+import type { TeamLeg } from './teamMatch.ts';
 import { calculateSeries4GroupStandings, fixedSeries4TopTwo, type Series4GroupScoreRow } from './series4GroupScoring.ts';
 import { readTournamentRules, type TournamentRulesV1 } from './tournamentRules.ts';
 import type { TournamentReadModel } from './tournamentReadModel.ts';
@@ -20,9 +21,10 @@ export type GroupFixture = {
   outcome?: 'score' | 'tiebreak' | 'forfeit' | 'double_no_show' | 'review_pending';
   revision: number;
   playoff?: boolean;
+  teamLegs?: readonly TeamLeg[];
 };
 export type GroupResultInput =
-  | { kind: 'score'; scores: readonly [number, number]; tiebreakWinner?: Side }
+  | { kind: 'score'; scores: readonly [number, number]; tiebreakWinner?: Side; teamLegs?: readonly TeamLeg[] }
   | { kind: 'forfeit'; winner: Side }
   | { kind: 'double_no_show' }
   | { kind: 'review_pending' };
@@ -185,10 +187,11 @@ export function recordGroupResult(stage: GroupStage, command: {
   }
   if (match.playoff && outcome !== 'review_pending' && winner === undefined) throw new Error('Playoff requires a decided winner');
   const winner_id = winner === undefined ? null : winner === 0 ? match.player_one_id : match.player_two_id;
+  const teamLegs = result.kind === 'score' ? result.teamLegs : undefined;
   if (match.outcome === outcome && match.player_one_score === scores[0] && match.player_two_score === scores[1]
-      && match.winner_id === winner_id) throw new Error('Duplicate result');
+      && match.winner_id === winner_id && JSON.stringify(match.teamLegs ?? null) === JSON.stringify(teamLegs ?? null)) throw new Error('Duplicate result');
   const updated: GroupFixture = {
-    ...match, player_one_score: scores[0], player_two_score: scores[1], winner_id, outcome,
+    ...match, player_one_score: scores[0], player_two_score: scores[1], winner_id, outcome, teamLegs,
     revision: match.revision + 1, status: outcome === 'review_pending' ? 'scheduled' : 'completed',
   };
   return {

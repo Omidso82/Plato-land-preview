@@ -22,6 +22,7 @@ import PublicRequestStatus from './PublicRequestStatus';
 const root=createRoot(document.getElementById('root')!);
 const Series2SlidesManager=React.lazy(()=>import('./Series2SlidesManager'));
 const Series4PublicDashboard=React.lazy(()=>import('./Series4PublicDashboard'));
+const AdaptiveTournamentAdmin=React.lazy(()=>import('./AdaptiveTournamentAdmin'));
 const path=window.location.pathname.replace(/\/+$/,'')||'/';
 const retiredPaths=new Set([
   '/series2-results-manager',
@@ -54,6 +55,10 @@ function RoutedPage(){
   return()=>{window.removeEventListener('popstate',update);document.removeEventListener('click',click)};
  },[]);
  const path=currentPath();
+ if(import.meta.env.VITE_P05_ADAPTIVE_ADMIN==='true'&&path==='/adaptive-tournament-admin'){
+  return <React.Suspense fallback={<p role="status">در حال بارگذاری پنل…</p>}><AdaptiveTournamentAdmin/></React.Suspense>;
+ }
+
  const query=new URLSearchParams(window.location.search);
  const page=query.get('page');
  const tournamentId=query.get('tournament');

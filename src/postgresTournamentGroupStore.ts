@@ -22,8 +22,8 @@ export async function readPostgresGroupStage(query: GroupPgConnection['query'], 
   if (!meta.rows[0]) return undefined;
   const matches = await query<GroupFixture>(`select id,tournament_id,player_one_id,player_two_id,
     player_one_score,player_two_score,winner_id,status,scheduled_at,p03_group_id as "groupId",
-    p03_round as round,p03_revision as revision,p03_playoff as playoff,p03_outcome as outcome
-    from public.matches where tournament_id=$1 and p03_group_id is not null order by p03_round,id`, [tournamentId]);
+    p03_round as round,p03_revision as revision,p03_playoff as playoff,p03_outcome as outcome,to_jsonb(m)->'p05_team_legs' as "teamLegs"
+    from public.matches m where tournament_id=$1 and p03_group_id is not null order by p03_round,id`, [tournamentId]);
   const decisions = await query<{decision: NonNullable<GroupStage['tieDecisions']>[number]}>(
     "select change->'decision' as decision from private.p03_group_audit where tournament_id=$1 and change ? 'decision' order by stage_revision",
     [tournamentId]);
@@ -91,6 +91,9 @@ export function postgresTournamentGroupStore(connect: () => Promise<GroupPgConne
             [tournamentId,match.id,match.player_one_score,match.player_two_score,match.winner_id,
               match.status,match.outcome,match.revision,actorId,previousRevision]);
             if (result.rowCount !== 1) throw new Error('Stale match revision');
+            if (rules.team?.mode === 'member_matrix') await query(
+              'update public.matches set p05_team_legs=$3 where tournament_id=$1 and id=$2',
+              [tournamentId,match.id,match.teamLegs?JSON.stringify(match.teamLegs):null]);
           },
           async appendResultChange(change) {
             if (change.actorId !== actorId || change.tournamentId !== tournamentId) throw new Error('Invalid audit actor');
