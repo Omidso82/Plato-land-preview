@@ -58,12 +58,12 @@ export const supabase={
   const plugin = {
     name:'isolated-knockout-ui', enforce:'pre',
     resolveId(source, importer) {
-      if(source==='virtual:knockout-entry') return '\\0knockout-entry';
-      if(source==='./supabase' && importer?.endsWith('/src/TournamentKnockoutManager.tsx')) return '\\0knockout-fixture';
+      if(source==='virtual:knockout-entry') return '\0knockout-entry';
+      if(source==='./supabase' && importer?.endsWith('/src/TournamentKnockoutManager.tsx')) return '\0knockout-fixture';
     },
     load(id) {
-      if(id==='\\0knockout-fixture') return fixture;
-      if(id==='\\0knockout-entry') return `import React from 'react'; import {createRoot} from 'react-dom/client'; import Manager from '/src/TournamentKnockoutManager.tsx'; window.confirm=()=>true; createRoot(document.getElementById('root')).render(React.createElement(Manager));`;
+      if(id==='\0knockout-fixture') return fixture;
+      if(id==='\0knockout-entry') return `import React from 'react'; import {createRoot} from 'react-dom/client'; import Manager from '/src/TournamentKnockoutManager.tsx'; window.confirm=()=>true; createRoot(document.getElementById('root')).render(React.createElement(Manager));`;
     },
     configureServer(server) {
       server.middlewares.use((req,res,next)=>{
@@ -86,7 +86,7 @@ export const supabase={
     chrome.stdio[4].setEncoding('utf8');
     chrome.stdio[4].on('data',chunk=>{
       buf+=chunk;let end;
-      while((end=buf.indexOf('\\0'))>=0){
+      while((end=buf.indexOf('\0'))>=0){
         const raw=buf.slice(0,end);buf=buf.slice(end+1);if(!raw)continue;
         const msg=JSON.parse(raw), p=pending.get(msg.id);
         if(p){pending.delete(msg.id);msg.error?p.reject(Error(msg.error.message)):p.resolve(msg.result);}
@@ -95,7 +95,7 @@ export const supabase={
     function cdp(method,params={},sessionId) {
       const id=++seq;return new Promise((resolve,reject)=>{
         pending.set(id,{resolve,reject});
-        chrome.stdio[3].write(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})})+'\\0');
+        chrome.stdio[3].write(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})})+'\0');
         setTimeout(()=>{if(pending.delete(id))reject(Error('CDP timeout: '+method))},15000).unref();
       });
     }
