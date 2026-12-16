@@ -60,7 +60,7 @@ BEGIN
 
   insert into public.registrations(tournament_id,status,is_reserve,registration_type,display_name,plato_id,player_id)
   select v_target,'approved',false,'individual','R19 Test Player '||n,'R19TEST'||n,
-    '91000000-0000-4000-8000-'||lpad(n::text,12,'0')::uuid
+    ('91000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid
   from generate_series(1,24) n;
   insert into public.registrations(tournament_id,status,is_reserve,registration_type,display_name,plato_id,player_id)
   select v_other,'approved',false,'individual','Other Test Player '||n,'OTHERTEST'||n,
