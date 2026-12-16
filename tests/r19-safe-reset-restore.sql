@@ -18,6 +18,7 @@ DECLARE
   v_tournament_before jsonb;
   v_response jsonb;
 BEGIN
+  perform pg_catalog.set_config('request.jwt.claim.sub',v_owner::text,true);
   select pg_catalog.to_jsonb(d) into v_draw_before from public.tournament_knockout_draws d where d.tournament_id=v_target;
   select coalesce(pg_catalog.jsonb_agg(pg_catalog.to_jsonb(h) order by h.created_at,h.id),'[]'::jsonb)
     into v_history_before from public.tournament_knockout_result_history h where h.tournament_id=v_target;
