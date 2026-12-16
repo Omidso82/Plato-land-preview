@@ -36,8 +36,13 @@ try {
  const s3=new URL('/series3/',base); await navigate(s3.href); let s3State=await waitForLoaded();
  report.screenshots.push(await screenshot('series3-iphone-390x844'));
  report.series3={title:s3State?.title,visibleText:s3State?.text?.slice(0,1500)};
- const home=new URL('/#temporary-competition-entry',base); await navigate(home.href); await delay(700);
- const manch=await evaluate(`(()=>{const card=[...document.querySelectorAll('#temporary-active .tournament-directory__card')].find(x=>x.querySelector('a[href]')?.getAttribute('href')?.includes('tournament=d0c00d7d-c544-42d7-9bc6-a49163f3d430'));return card?{text:card.innerText,href:card.querySelector('a[href]').getAttribute('href'),status:card.querySelector('.tournament-directory__status')?.innerText}:null})()`);
+ const home=new URL('/#temporary-competition-entry',base); await navigate(home.href);
+ let manch=null;
+ const manchDeadline=Date.now()+15000;
+ while(!manch&&Date.now()<manchDeadline){
+  manch=await evaluate(`(()=>{const card=[...document.querySelectorAll('#temporary-active .tournament-directory__card')].find(x=>x.querySelector('a[href]')?.getAttribute('href')?.includes('tournament=d0c00d7d-c544-42d7-9bc6-a49163f3d430'));return card?{text:card.innerText,href:card.querySelector('a[href]').getAttribute('href'),status:card.querySelector('.tournament-directory__status')?.innerText}:null})()`);
+  if(!manch)await delay(200);
+ }
  report.manchPublishedCard=manch;
  const seriesOneBackgammon=await evaluate(`(()=>{
   const normalize=value=>value.normalize('NFKC').toLowerCase().replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\\u200c_-]/g,' ');
