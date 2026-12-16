@@ -39,7 +39,17 @@ try {
  const home=new URL('/#temporary-competition-entry',base); await navigate(home.href); await delay(700);
  const manch=await evaluate(`(()=>{const card=[...document.querySelectorAll('#temporary-active .tournament-directory__card')].find(x=>x.querySelector('a[href]')?.getAttribute('href')?.includes('tournament=d0c00d7d-c544-42d7-9bc6-a49163f3d430'));return card?{text:card.innerText,href:card.querySelector('a[href]').getAttribute('href'),status:card.querySelector('.tournament-directory__status')?.innerText}:null})()`);
  report.manchPublishedCard=manch;
- report.checks.push({name:'Series One backgammon is excluded from the active public tournament list',pass:!manch,detail:manch?{unexpectedVisibleCard:manch,expected:'The application excludes Series One backgammon from the active list.'}:{expected:'The application excludes Series One backgammon from the active list.',observed:'No matching card was rendered.'}});
+ const seriesOneBackgammon=await evaluate(`(()=>{
+  const normalize=value=>value.normalize('NFKC').toLowerCase().replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\\u200c_-]/g,' ');
+  const seriesOne=/(?:سری\\s+(?:اول|[۱1])|series\\s+(?:one|1)\\b)/;
+  const backgammon=/(?:تخته\\s*نرد|backgammon)/;
+  return [...document.querySelectorAll('#temporary-active .tournament-directory__card')].filter(card=>{
+    const title=normalize(card.querySelector('h3')?.textContent||'');
+    const game=normalize(card.querySelector('.tournament-directory__meta')?.textContent||'');
+    return seriesOne.test(title)&&backgammon.test(game+' '+title);
+  }).map(card=>card.querySelector('h3')?.innerText);
+ })()`);
+ report.checks.push({name:'Series One backgammon is excluded from the active public tournament list',pass:seriesOneBackgammon.length===0,detail:{unexpectedCards:seriesOneBackgammon}});
  if(manch){
   await navigate(new URL(manch.href,base).href); await delay(700);
   const manchDetails=await evaluate(`(()=>({text:document.body?.innerText||'',url:location.href,registerAction:[...document.querySelectorAll('a,button')].some(x=>/رفتن به صفحهٔ ثبت‌نام|ثبت‌نام در این مسابقه/.test(x.innerText||''))}))()`);
