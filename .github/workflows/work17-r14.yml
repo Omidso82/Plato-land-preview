@@ -27,3 +27,5 @@ jobs:
           name: r14-visual-screenshots
           path: r14-screenshots/
           retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
