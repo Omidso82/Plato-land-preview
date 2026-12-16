@@ -29,7 +29,7 @@ try {
     assert.deepEqual(direct,expected);
     assert(direct.every(player=>roster.includes(player)));
     assert.equal(await page.locator('.pkd-card').count(),n);
-    assert.equal(await page.locator('.pkd-lines path').count(),n);
+    assert.equal(await page.locator('.pkd-lines path:not(.pkd-champion-line)').count(),n);
     assert.equal(await page.locator('.pkd-player strong').getByText('0',{exact:true}).count()>0,true);
     const metrics=await page.locator('.pkd-scroll').evaluate(el=>({
       rtl:getComputedStyle(el).direction==='rtl',
@@ -72,5 +72,50 @@ try {
     }
     await page.close();
     console.log('PASS',n,width,'BYE',expected.length);
+  }
+  for(const width of [390,1440]){
+    const page=await browser.newPage({viewport:{width,height:844},isMobile:width<600,hasTouch:width<600,reducedMotion:'reduce'});
+    await page.goto(origin+'/tests/r14/index.html?n=24&polish');
+    await page.locator('.pkd-champion').waitFor();
+    await page.evaluate(()=>document.fonts.ready);
+    const geometry=await page.locator('.pkd-player[data-player]').evaluateAll(rows=>rows.map(row=>{
+      const name=row.querySelector('.pkd-name'), text=name.firstElementChild, id=name.querySelector('em');
+      const score=row.querySelector('strong'), bye=row.querySelector('.pkd-bye');
+      const a=name.getBoundingClientRect(), b=score.getBoundingClientRect();
+      return {text:text.textContent,bidi:getComputedStyle(text).direction,
+        right:getComputedStyle(text).textAlign==='right'&&getComputedStyle(id).textAlign==='right',
+        stacked:id.getBoundingClientRect().top>=text.getBoundingClientRect().bottom-.5,
+        spaced:a.left>b.right&&(!bye||(a.left>=bye.getBoundingClientRect().right&&bye.getBoundingClientRect().left>=b.right))};
+    }));
+    assert(geometry.every(row=>row.right&&row.stacked&&row.spaced));
+    assert(geometry.some(row=>row.text.startsWith('بازیکن')&&row.bidi==='rtl'));
+    assert(geometry.some(row=>row.text.startsWith('Synthetic')&&row.bidi==='ltr'));
+    assert(geometry.some(row=>row.text.startsWith('Mixed')&&row.bidi==='ltr'));
+    const card=page.getByRole('article',{name:'قهرمان مسابقات'});
+    const final=page.locator('.pkd-card[data-stage="final"]');
+    const edges=await card.evaluate(el=>{
+      const a=el.getBoundingClientRect(), b=document.querySelector('.pkd-card[data-stage="final"]').getBoundingClientRect();
+      return a.right<b.left&&Math.abs(a.top-b.top)<1;
+    });
+    assert(edges);
+    assert.equal(await page.locator('.pkd-champion-line').count(),1);
+    assert.match(await card.textContent(),/در انتظار تعیین قهرمان/);
+    const capture=async state=>{
+      await page.getByRole('combobox',{name:'رفتن به مرحله'}).selectOption('champion');
+      await card.scrollIntoViewIfNeeded();
+      await page.screenshot({path:evidence+'/r17-'+width+'-'+state+'.png'});
+    };
+    await capture('pending');
+    const ids=await final.locator('.pkd-player').evaluateAll(rows=>rows.map(row=>row.dataset.player));
+    for(const winner of [1,2]){
+      await page.getByRole('button',{name:'Fixture final '+winner}).click();
+      assert.equal(await card.locator('.pkd-champion-id').textContent(),ids[winner-1]);
+      assert.match(await card.textContent(),/مقام اول/);
+      await capture(winner===1?'winner':'corrected');
+    }
+    await page.getByRole('button',{name:'Fixture final 3'}).click();
+    assert.match(await card.textContent(),/در انتظار تعیین قهرمان/);
+    await page.close();
+    console.log('PASS R17',width,'alignment, pending, champion, correction and unknown winner');
   }
 } finally { await browser?.close(); server.kill(); }

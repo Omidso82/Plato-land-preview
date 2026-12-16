@@ -19,3 +19,36 @@
 .pkd-bye { color: #e8c673; font-size: 10px; line-height: 1.2; flex: 0 0 3.2em; }
 .pkd-player strong { flex: none; color: #e8c673; }
 .pkd-player[data-winner=true] { color: #e8c673; }
+
+.pkd-player {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 33px 21px;
+  grid-template-areas: "name bye score";
+  direction: rtl;
+  text-align: right;
+}
+.pkd-name { grid-area: name; text-align: right; }
+.pkd-name > bdi { text-align: right; line-height: 12.5px; }
+.pkd-name em { text-align: right; line-height: 11px; }
+.pkd-bye { grid-area: bye; text-align: center; }
+.pkd-player strong { grid-area: score; text-align: left; direction: ltr; }
+.pkd-lines .pkd-champion-line { stroke: #e8c673; stroke-width: 2; }
+.pkd-champion {
+  position: absolute;
+  box-sizing: border-box;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  border: 1px solid #e8c673;
+  border-radius: 8px;
+  background: #171819;
+  padding: 5px 8px;
+  text-align: center;
+  font-size: 13px;
+}
+.pkd-trophy { font-size: 20px; line-height: 1.15; }
+.pkd-champion-name { max-width: 100%; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.15; }
+.pkd-champion-id { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #b9b3a5; font-size: 11px; }
+.pkd-champion small { color: #e8c673; }
+.pkd-champion-title { display: flex; align-items: center; gap: 4px; color: #e8c673; }

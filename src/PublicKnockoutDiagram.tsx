@@ -30,9 +30,10 @@ export function layoutBracket(matches: PublicMatch[]) {
     const finalY = (final && ys.get(final.key)) || ROW/2;
     ys.set(m.key,finalY+(index+1)*ROW);
   }
-  const width = Math.max(1,stages.length)*(W+GAP)-GAP;
+  const finalColumn = final ? W+GAP : 0;
+  const width = Math.max(1,stages.length)*(W+GAP)-GAP+finalColumn;
   const height = Math.max(ROW,row*ROW,...Array.from(ys.values(),y=>y+ROW/2));
-  const cards = matches.map(m=>({match:m,x:(stages.length-1-Math.max(0,stages.indexOf(m.stage==='third_place'?'final':m.stage)))*(W+GAP),y:(ys.get(m.key)||ROW/2)-H/2}));
+  const cards = matches.map(m=>({match:m,x:(stages.length-1-Math.max(0,stages.indexOf(m.stage==='third_place'?'final':m.stage)))*(W+GAP)+finalColumn,y:(ys.get(m.key)||ROW/2)-H/2}));
   const positions = new Map(cards.map(c=>[c.match.key,c]));
   const edges = cards.flatMap(c=>(c.match.feeders||[]).flatMap((f,i)=>{
     const from = f && positions.get(f.match_key);
@@ -40,12 +41,17 @@ export function layoutBracket(matches: PublicMatch[]) {
     const x1=from.x, y1=from.y+H/2, x2=c.x+W, y2=c.y+(i===0?H*.35:H*.75), mid=(x1+x2)/2;
     return [{key:from.match.key+'-'+c.match.key+'-'+i,path:`M ${x1} ${y1} H ${mid} V ${y2} H ${x2}`}];
   }));
-  return {cards,edges,width,height,stages};
+  const finalCard = final && positions.get(final.key);
+  return {cards,edges,width,height,stages:finalCard?[...stages,'champion']:stages,finalCard};
 }
-const labels:Record<string,string> = {preliminary:'مقدماتی',R32:'مرحلهٔ ۳۲ نفره',R16:'یک‌هشتم نهایی',R8:'یک‌چهارم نهایی',R4:'نیمه‌نهایی',final:'فینال',third_place:'رده‌بندی'};
+const labels:Record<string,string> = {preliminary:'مقدماتی',R32:'مرحلهٔ ۳۲ نفره',R16:'یک‌هشتم نهایی',R8:'یک‌چهارم نهایی',R4:'نیمه‌نهایی',final:'فینال',third_place:'رده‌بندی',champion:'قهرمان مسابقات'};
 export default function PublicKnockoutDiagram({bracket}:{bracket:PublicBracket}) {
   const matches=bracket.matches;
   const layout=useMemo(()=>layoutBracket(matches),[matches]);
+  const final=layout.finalCard?.match;
+  const champion=final?.winner_plato_id && final.score_one!=null && final.score_two!=null
+    ? [final.player_one,final.player_two].find(player=>player?.plato_id===final.winner_plato_id)
+    : undefined;
   const ref=useRef<HTMLDivElement>(null);
   const [scale,setScale]=useState(1);
   const fit=()=>Math.min(1,Math.max(.9,(ref.current?.clientWidth||layout.width)/layout.width));
@@ -78,8 +84,17 @@ export default function PublicKnockoutDiagram({bracket}:{bracket:PublicBracket})
     </div>
     <div className="pkd-scroll" ref={ref} dir="rtl" tabIndex={0} role="region" aria-label="مراحل نمودار حذفی"><div className="pkd-extent" style={{width:layout.width*scale,height:(layout.height+HEADING)*scale}}>
       <div className="pkd-canvas" dir="ltr" style={{width:layout.width,height:layout.height+HEADING,transform:`scale(${scale})`}}>
-        {layout.stages.map((s,i)=><div className="pkd-heading" key={s} data-stage={s} style={{left:(layout.stages.length-1-i)*(W+GAP),width:W}}>{labels[s]||s}</div>)}
-        <svg className="pkd-lines" width={layout.width} height={layout.height} style={{top:HEADING}} aria-hidden="true">{layout.edges.map(e=><path key={e.key} d={e.path}/>)}</svg>
+        {layout.stages.map((s,i)=>s!=='champion'&&<div className="pkd-heading" key={s} data-stage={s} style={{left:(layout.stages.length-1-i)*(W+GAP),width:W}}>{labels[s]||s}</div>)}
+        <svg className="pkd-lines" width={layout.width} height={layout.height} style={{top:HEADING}} aria-hidden="true">{layout.edges.map(e=><path key={e.key} d={e.path}/>)}
+          {layout.finalCard&&<path className="pkd-champion-line" d={`M ${layout.finalCard.x} ${layout.finalCard.y+H/2} H ${W}`}/>}
+        </svg>
+        {layout.finalCard&&<article className="pkd-champion" data-stage="champion" aria-label="قهرمان مسابقات" aria-live="polite" dir="rtl"
+          style={{left:0,top:layout.finalCard.y+HEADING,width:W,height:H}}>
+          <strong className="pkd-champion-title"><span className="pkd-trophy" aria-hidden="true">🏆</span> قهرمان مسابقات</strong>
+          {champion ? <><bdi className="pkd-champion-name" title={champion.display_name||champion.plato_id}>{champion.display_name||champion.plato_id}</bdi>
+            {champion.display_name&&<bdi className="pkd-champion-id">{champion.plato_id}</bdi>}
+            <small>مقام اول</small></> : <span>در انتظار تعیین قهرمان</span>}
+        </article>}
         {layout.cards.map(({match:m,x,y})=><article className="pkd-card" key={m.key} data-match={m.key} data-stage={m.stage} style={{left:x,top:y+HEADING,width:W,height:H}} dir="rtl">
           <small className="pkd-match-name">{m.stage==='third_place'?'رده‌بندی · ':''}{m.key}</small>
           {([m.player_one,m.player_two] as const).map((p,i)=><div className="pkd-player" key={i} data-player={p?.plato_id} data-winner={!!p?.plato_id && m.winner_plato_id===p.plato_id || undefined}>
