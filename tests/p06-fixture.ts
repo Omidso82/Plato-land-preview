@@ -42,7 +42,8 @@ export async function makeTournamentFixture(pool:ReturnType<typeof fixturePool>,
   if(create.status!==201)throw Error(await create.text());
   const team=(await create.json()).id as string;
   await mutate(team,{kind:'publish'});
-  for(let n=100;n<116;n++){
+  const acceptance = Deno.env.get('P08_ACCEPTANCE')==='true';
+  async function register(n:number, teammate='secret-member-'+n){
     const client=await pool.connect();
     try{
       await client.query('begin');
@@ -50,10 +51,35 @@ export async function makeTournamentFixture(pool:ReturnType<typeof fixturePool>,
       await client.query(`insert into public.registrations(id,tournament_id,player_id,plato_id,display_name,team_name,registration_type)
         values($1,$2,$3,$4,$5,$6,'team')`,[id(n+5000),team,id(n),'secret-cap-'+n,'کاپیتان '+n,'تیم '+n]);
       await client.query(`insert into public.registration_members(registration_id,tournament_id,plato_id,is_captain,display_name)
-        values($1,$2,$3,true,$4),($1,$2,$5,false,$6)`,[id(n+5000),team,'secret-cap-'+n,'کاپیتان '+n,'secret-member-'+n,'عضو '+n]);
+        values($1,$2,$3,true,$4),($1,$2,$5,false,$6)`,[id(n+5000),team,'secret-cap-'+n,'کاپیتان '+n,teammate,'عضو '+n]);
       await client.query('commit');
     }catch(error){await client.query('rollback');throw error;}finally{client.release();}
-    await mutate(team,{kind:'review',registrationId:id(n+5000),approved:true});
+  }
+  if(acceptance){
+    await pool.query('insert into private.fixture_suspensions values($1,$2)',[id(12),'synthetic-suspended']);
+    let eligibilityRejected=false;
+    try{await register(117,'synthetic-suspended');}catch(error){
+      if((error as {code?:string}).code!=='42501')throw error;
+      eligibilityRejected=true;
+    }
+    if(!eligibilityRejected)throw Error('Suspended team member was accepted');
+  }
+  for(let n=100;n<116;n++){
+    await register(n);
+    if(!acceptance||n!==115)await mutate(team,{kind:'review',registrationId:id(n+5000),approved:true});
+  }
+  if(acceptance){
+    await register(116);
+    await register(118);
+    await pool.query('insert into private.fixture_suspensions values($1,$2)',[id(12),'secret-member-116']);
+    const before=(await pool.query('select is_reserve from public.registrations where id=$1',[id(5116)])).rows[0];
+    if(!before.is_reserve)throw Error('Overflow did not enter reserve queue');
+    await mutate(team,{kind:'review',registrationId:id(5115),approved:false});
+    const after=(await pool.query('select is_reserve from public.registrations where id=$1',[id(5118)])).rows[0];
+    if(after.is_reserve)throw Error('Eligible reserve was not promoted');
+    const skipped=(await pool.query('select status,is_reserve,reserve_position from public.registrations where id=$1',[id(5116)])).rows[0];
+    if(!skipped.is_reserve||skipped.status!=='pending'||!skipped.reserve_position)throw Error('Ineligible reserve history was lost');
+    await mutate(team,{kind:'review',registrationId:id(5118),approved:true});
   }
   if(beforeTeamResults)await mutate(team,{kind:'replace-member',registrationId:id(5100),previousId:'secret-member-100',
     nextId:'replacement-member-100',name:'عضو جایگزین',reason:'تغییر ترکیب مصنوعی'});

@@ -1,7 +1,9 @@
 import {assert,assertEquals} from 'jsr:@std/assert@1';
 import {createPredictionServer} from '../ops/universal-tournament/p07/predictionServer.ts';
 import {fixtureAuth,fixturePool,id,makeTournamentFixture,request,services} from './p06-fixture.ts';
+import type {AdaptiveSnapshot} from '../src/adaptiveTournamentContract.ts';
 import type {GroupPgConnection} from '../src/postgresTournamentGroupStore.ts';
+import {renderTournamentTelegram} from '../src/publishedTournamentTelegram.ts';
 import type {PublishedTournament} from '../src/publishedTournament.ts';
 
 export const publicPath='/api/universal-prediction';
@@ -43,6 +45,12 @@ Deno.test('P07 predictions and locked team registry, with independent tournament
     });
     await publish(team);await publish(individual);
     const teamDoc=await published(team);
+    const packet=await (await publication(request('/api/tournament-announcements?id='+team+'&template=results'))).json();
+    assertEquals(packet.pages,renderTournamentTelegram(teamDoc,'results'));
+    assertEquals(packet.deliveryEnabled,false);
+    assertEquals(teamDoc.archived,true);
+    assertEquals(teamDoc.podium?.map(row=>row.placement),[1,2,3,4]);
+    assert(!JSON.stringify(teamDoc).includes('secret-'));
     const championAlias=teamDoc.podium?.find(rank=>rank.placement===1)?.entrants[0].publicId;
     assert(championAlias);
     assertEquals((await call(adminPath,team,{kind:'preview',question:champion})).answer,championAlias);
@@ -77,9 +85,9 @@ Deno.test('P07 predictions and locked team registry, with independent tournament
     assertEquals((await call(adminPath,individual,{kind:'preview',question:custom})).correct,0);
 
     const soloDraw=await pool.query('select revision from public.tournament_knockout_draws where tournament_id=$1',[individual]);
-    const record=async(expectedRevision:number,scores:number[],reason?:string)=>{
+    const record=async(expectedRevision:number,scores:number[],reason?:string,matchId=pending.matchId)=>{
       const response=await admin(request('/api/adaptive-tournament?id='+individual,{kind:'knockout-result',
-        matchId:pending.matchId,expectedRevision,decision:{kind:'score',scores},reason}));
+        matchId,expectedRevision,decision:{kind:'score',scores},reason}));
       assertEquals(response.status,200,await response.text());
     };
     await record(soloDraw.rows[0].revision,[5,0]);
@@ -96,6 +104,24 @@ Deno.test('P07 predictions and locked team registry, with independent tournament
     assertEquals(corrected.answer,[6,4]);assertEquals(corrected.correct,0);
     await call(adminPath,individual,{kind:'record',question:exact,key:corrected.key});
     assertEquals((await pool.query('select count(*)::int n from private.p07_evaluation where question_id=$1',[exact])).rows[0].n,2);
+
+    if(Deno.env.get('P08_ACCEPTANCE')==='true'){
+      const path='/api/adaptive-tournament?id='+individual;
+      const snapshot:AdaptiveSnapshot=await (await admin(request(path))).json();
+      let revision=snapshot.knockout!.revision;
+      for(const match of snapshot.knockout!.plan.matches){
+        if(!match.winnerRegistrationId)await record(revision++,[5,0],undefined,match.id);
+      }
+      for(const kind of ['finish','archive']){
+        const response=await admin(request(path,{kind}));
+        assertEquals(response.status,200,await response.text());
+      }
+      await publish(individual);
+      assertEquals((await published(individual)).podium?.map(row=>row.placement),[1,2,3,4]);
+      assertEquals((await published(individual)).archived,true);
+      await call(adminPath,individual,{kind:'registry'});
+      assertEquals((await pool.query('select count(*)::int n from private.p07_registry_roster where tournament_id=$1',[individual])).rows[0].n,24);
+    }
 
     await pool.query("insert into public.plato_land_temp_players(id,plato_id) values($1,'Legacy Synthetic'),($2,'secret-member-100')",[id(900),id(901)]);
     await pool.query("insert into public.plato_land_temp_player_entries(player_id,event_key,source_table) values($1,'series2','fixture')",[id(900)]);

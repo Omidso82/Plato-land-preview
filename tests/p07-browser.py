@@ -17,6 +17,13 @@ with sync_playwright() as playwright:
                    "expires_at": int(time.time())+3600, "user": {"id": "browser-fixture"}}
         page.add_init_script(f"localStorage.setItem('sb-127-auth-token', JSON.stringify({json.dumps(session)}))")
         route = "/universal-prediction" + ("-admin" if token == "fixture-owner" else "")
+        if os.environ.get("P08_ACCEPTANCE") == "true":
+            endpoint = origin+"/api/universal-prediction-admin?id="+event
+            assert context.request.get(endpoint).status == 401
+            assert context.request.get(endpoint, headers={
+                "Authorization": "Bearer 00000000-0000-0000-0000-000000000090",
+                "X-User-Id": "00000000-0000-0000-0000-000000000090",
+            }).status == 401
         page.goto(origin+route+"?id="+event)
         expect(page.get_by_role("heading", name="پیش‌بینی مصنوعی")).to_be_visible()
         assert page.locator("main").evaluate("(el) => getComputedStyle(el).direction") == "rtl"
