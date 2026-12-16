@@ -8,7 +8,7 @@ import '../../src/vazirmatn-local.css';
 const count=Number(new URLSearchParams(location.search).get('n')||24);
 const entrants=Array.from({length:count},(_,index)=>({
   registrationId:'REG-'+(index+1),
-  displayName:index%2?'بازیکن نمونه '+(index+1):'Synthetic Player '+(index+1),
+  displayName:['بازیکن نمونه با نام طولانی','Synthetic Player with a long full name','Mixed بازیکن نمونه'][index%3]+' '+(index+1),
   platoId:'TEST'+(index+1),
 }));
 const plan=planKnockout(entrants,()=>.75,true);
@@ -33,4 +33,17 @@ const bracket:PublicBracket={
 const root=document.getElementById('root')!;
 root.dataset.roster=entrants.map(entrant=>entrant.platoId).join(',');
 root.dataset.byes=plan.byeEntrants.map(entrant=>entrant.platoId).join(',');
-createRoot(root).render(<main style={{maxWidth:'100%',padding:8,boxSizing:'border-box'}}><Diagram bracket={bracket}/></main>);
+function Fixture(){
+  const [winner,setWinner]=React.useState(0);
+  const polish=new URLSearchParams(location.search).has('polish');
+  return <main style={{maxWidth:'100%',padding:8,boxSizing:'border-box'}}>
+    {polish&&<div>{[1,2,3].map(option=><button key={option} type="button" onClick={()=>setWinner(option)}>Fixture final {option}</button>)}</div>}
+    <Diagram bracket={winner?{...bracket,matches:matches.map(match=>{
+      if(match.stage!=='final')return match;
+      const player=winner===1?match.player_one:match.player_two;
+      return {...match,winner_plato_id:winner===3?'OUTSIDE-FINAL':player?.plato_id??null,
+        score_one:winner===1?5:0,score_two:winner===1?0:5};
+    })}:bracket}/>
+  </main>;
+}
+createRoot(root).render(<Fixture/>);
