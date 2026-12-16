@@ -50,16 +50,31 @@ try {
   }).map(card=>card.querySelector('h3')?.innerText);
  })()`);
  report.checks.push({name:'Series One backgammon is excluded from the active public tournament list',pass:seriesOneBackgammon.length===0,detail:{unexpectedCards:seriesOneBackgammon}});
+ report.checks.push({name:'published Mench has a distinct active directory card',pass:!!manch});
  if(manch){
   await navigate(new URL(manch.href,base).href);
   const detailDeadline=Date.now()+15000;
   while(Date.now()<detailDeadline){
-   if(await evaluate("document.body.innerText.includes('شروع ثبت‌نام')||document.body.innerText.includes('دریافت وضعیت مسابقه ناموفق بود')"))break;
+   if(await evaluate("document.body.innerText.includes('شروع مسابقه')||document.body.innerText.includes('دریافت وضعیت مسابقه ناموفق بود')"))break;
    await delay(250);
   }
+  await evaluate(`(()=>{const rules=[...document.querySelectorAll('details')].find(x=>x.querySelector('summary')?.innerText==='قوانین مسابقه');if(rules)rules.open=true;})()`);
   const manchDetails=await evaluate(`(()=>({text:document.body?.innerText||'',url:location.href,registerAction:[...document.querySelectorAll('a,button')].some(x=>/رفتن به صفحهٔ ثبت‌نام|ثبت‌نام در این مسابقه/.test(x.innerText||''))}))()`);
+  const detailEvent=[...events].reverse().find(event=>event.method==='Network.responseReceived'&&requestUrls.get(event.params.requestId)?.path==='/rest/v1/rpc/tournament_public_experience'&&event.params.response.status===200);
+  let experience=null;
+  if(detailEvent){
+   const response=await cdp('Network.getResponseBody',{requestId:detailEvent.params.requestId},sessionId);
+   experience=JSON.parse(response.base64Encoded?Buffer.from(response.body,'base64').toString('utf8'):response.body);
+  }
+  const tehran=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{timeZone:'Asia/Tehran',dateStyle:'medium',timeStyle:'short'});
+  const displayedTime=(label,date)=>!!date&&manchDetails.text.includes(label+tehran.format(new Date(date)));
+  const registrationMatches=experience?.registration_upcoming
+   ? displayedTime('شروع ثبت‌نام: ',experience.registration_starts_at)
+   : !manchDetails.text.includes('شروع ثبت‌نام: ');
   report.manchDetails=manchDetails;
-  report.checks.push({name:'published Manch detail has Tehran schedule and preserved rules with registration still unavailable',pass:manchDetails.text.includes('شروع ثبت‌نام')&&(manchDetails.text.includes('۱۸:۰۰')||manchDetails.text.includes('18:00'))&&manchDetails.text.includes('ستاره خاموش')&&!manchDetails.registerAction,detail:manchDetails.text.slice(0,1200)});
+  report.checks.push({name:'published Manch detail has Tehran schedule and preserved rules with registration unavailable',
+   pass:experience?.registration_available===false&&displayedTime('شروع مسابقه: ',experience.starts_at)&&registrationMatches&&manchDetails.text.includes('ستاره خاموش')&&!manchDetails.registerAction,
+   detail:{upcoming:experience?.registration_upcoming,available:experience?.registration_available,text:manchDetails.text.slice(0,1200)}});
   await navigate(home.href); await delay(700);
   await evaluate(`(()=>document.querySelector('#temporary-tab-upcoming')?.click())()`); await delay(800);
   const staleFootball=await evaluate(`(()=>[...document.querySelectorAll('#temporary-upcoming .tournament-directory__card')].map(x=>x.innerText))()`);
