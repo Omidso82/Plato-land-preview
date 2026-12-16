@@ -105,7 +105,7 @@ try {
   const bracketCounts=await evaluate(`(()=>[...document.querySelectorAll('.series4-section-list > section')].map(s=>({stage:s.querySelector('.series4-round-heading')?.innerText.split('\\n')[0],count:s.querySelectorAll('.series4-knockout-list article').length})).filter(x=>x.count))()`);
   report.bracketCounts=bracketCounts;report.checks.push({name:'public bracket renders the five required stages and 16 matches',pass:JSON.stringify(bracketCounts.map(x=>x.count))===JSON.stringify([8,4,2,1,1]),detail:bracketCounts});report.checks.push({name:'public bracket displays all five stages',pass:['یک‌هشتم نهایی','یک‌چهارم نهایی','نیمه‌نهایی','رده‌بندی','فینال'].every(x=>bracketText.includes(x))});
   const bracketSlots=await evaluate("(()=>{const section=[...document.querySelectorAll('.series4-section-list > section')].find(s=>s.querySelector('h2')?.innerText.includes('یک‌هشتم نهایی'));return [...(section?.querySelectorAll('.series4-knockout-list article')||[])].map(article=>[...article.querySelectorAll('.series4-side bdi')].map(slot=>slot.innerText.trim()))})()");
-  const feederReferences=await evaluate("(()=>[...document.querySelectorAll('.series4-knockout-list small')].map(x=>x.innerText.trim()).filter(Boolean))()");
+  const feederReferences=await evaluate("(()=>[...document.querySelectorAll('.series4-knockout-list .series4-side bdi')].map(x=>x.innerText.trim()).filter(Boolean))()");
   const requiredFeederIds=[...Array.from({length:8},(_,i)=>'R16-'+(i+1)),...Array.from({length:4},(_,i)=>'R8-'+(i+1)),'R4-1','R4-2'];
   const feederIdsVisible=requiredFeederIds.every(id=>feederReferences.some(text=>text.includes(id)));
   const bracketFlat=bracketSlots.flat();
