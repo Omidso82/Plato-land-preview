@@ -8,21 +8,14 @@ jobs:
   general-knockout-postgres-e2e:
     if: contains(github.head_ref, 'general-knockout') || contains(github.ref_name, 'general-knockout') || startsWith(github.head_ref, 'work17/')
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_PASSWORD: knockout-test-only
-          POSTGRES_DB: plato_knockout_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d plato_knockout_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
+    env:
+      PGPORT: 55432
     steps:
       - uses: actions/checkout@v4
+      - name: Start isolated PostgreSQL 17 without Docker Hub
+        env:
+          PGPASSWORD: knockout-test-only
+        run: bash scripts/start-ci-postgres17.sh plato_knockout_test
       - name: Bootstrap isolated synthetic database
         env:
           PGPASSWORD: knockout-test-only
@@ -197,21 +190,14 @@ jobs:
 
   series4-postgres-rpc:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: plato_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d plato_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
+    env:
+      PGPORT: 55432
     steps:
       - uses: actions/checkout@v4
+      - name: Start isolated PostgreSQL 17 without Docker Hub
+        env:
+          PGPASSWORD: postgres
+        run: bash scripts/start-ci-postgres17.sh plato_test
       - name: Run Series 4 RPC tests in isolated PostgreSQL 17
         env:
           PGPASSWORD: postgres
