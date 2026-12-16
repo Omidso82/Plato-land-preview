@@ -49,9 +49,11 @@ BEGIN
   end if;
 
   perform pg_catalog.set_config('request.jwt.claim.sub',v_manager::text,true);
-  if public.tournament_knockout_test_reset_status(v_target)->>'can_reset_test_draw' is distinct from 'false' then
-    raise exception 'non-owner result manager saw reset eligibility';
-  end if;
+  begin
+    perform public.tournament_knockout_test_reset_status(v_target);
+    raise exception 'non-owner manager unexpectedly accessed R19 reset status';
+  exception when insufficient_privilege then null;
+  end;
   begin
     perform public.tournament_knockout_reset_test_draw(v_target,
       'R19_RESET_TEST_DRAW_d0c00d7d-c544-42d7-9bc6-a49163f3d430');
