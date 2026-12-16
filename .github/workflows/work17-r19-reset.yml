@@ -1,0 +1,41 @@
+name: Work 17 R19 isolated test draw recovery
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20261216010000_mench_test_draw_recovery.sql'
+      - 'supabase/rollback/20261216010000_mench_test_draw_recovery.sql'
+      - 'src/TournamentKnockoutManager.tsx'
+      - 'tests/r19-safe-reset-*.sql'
+      - '.github/workflows/work17-r19-reset.yml'
+permissions:
+  contents: read
+jobs:
+  r19-postgres-reset-recovery:
+    if: startsWith(github.head_ref, 'r19/')
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: r19-test-only
+          POSTGRES_DB: r19_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d r19_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test full owner-only archive, reset, restore and rollback in an isolated database
+        env:
+          PGPASSWORD: r19-test-only
+        run: psql -h 127.0.0.1 -U postgres -d r19_test -v ON_ERROR_STOP=1 -f tests/r19-safe-reset-restore.sql
+      - name: Test official redraw and restore conflict in a separate isolated database
+        env:
+          PGPASSWORD: r19-test-only
+        run: |
+          createdb -h 127.0.0.1 -U postgres r19_redraw
+          psql -h 127.0.0.1 -U postgres -d r19_redraw -v ON_ERROR_STOP=1 -f tests/r19-safe-reset-redraw.sql
