@@ -1,6 +1,16 @@
 \set ON_ERROR_STOP on
 \i tests/general-knockout-db-bootstrap.sql
 
+-- The R19 fixture models a results manager who may enter the manager UI but may not reset.
+create or replace function private.can_manage_tournament_section(p_tournament_id uuid,p_permission_key text)
+returns boolean language sql stable security definer set search_path=''
+as $
+  select auth.uid() is not null and p_permission_key='results' and exists (
+    select 1 from public.user_roles r where r.user_id=auth.uid()
+      and r.role in ('owner','مالک کل','results_manager')
+  )
+$;
+
 -- Match the current Production columns used by the narrowly scoped reset guard.
 alter table public.tournaments add column if not exists description text;
 alter table public.tournaments add column if not exists rules text;
