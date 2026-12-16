@@ -14,6 +14,8 @@ DECLARE
   v_settings_before jsonb;
   v_snapshot_before jsonb;
   v_auth_count integer;
+  v_auth_before jsonb;
+  v_tournament_before jsonb;
   v_response jsonb;
 BEGIN
   select pg_catalog.to_jsonb(d) into v_draw_before from public.tournament_knockout_draws d where d.tournament_id=v_target;
@@ -28,6 +30,8 @@ BEGIN
   select pg_catalog.to_jsonb(s) into v_settings_before from public.tournament_settings s where s.tournament_id=v_target;
   select pg_catalog.to_jsonb(c) into v_snapshot_before from public.competition_snapshots c where c.tournament_id=v_target;
   select count(*) into v_auth_count from auth.users;
+  select coalesce(pg_catalog.jsonb_agg(u.id order by u.id),'[]'::jsonb) into v_auth_before from auth.users u;
+  select pg_catalog.to_jsonb(t) into v_tournament_before from public.tournaments t where t.id=v_target;
 
   if public.tournament_knockout_test_reset_status(v_target)->>'can_reset_test_draw' is distinct from 'true'
      or public.tournament_knockout_test_reset_status(v_target)->>'can_restore_test_draw' is distinct from 'false' then
@@ -36,6 +40,7 @@ BEGIN
   if has_function_privilege('anon','public.tournament_knockout_reset_test_draw(uuid,text)','EXECUTE')
      or has_function_privilege('service_role','public.tournament_knockout_reset_test_draw(uuid,text)','EXECUTE')
      or not has_function_privilege('authenticated','public.tournament_knockout_reset_test_draw(uuid,text)','EXECUTE')
+     or has_table_privilege('anon','private.tournament_knockout_test_reset_archive','SELECT')
      or has_table_privilege('authenticated','private.tournament_knockout_test_reset_archive','SELECT')
      or has_table_privilege('service_role','private.tournament_knockout_test_reset_archive','SELECT')
      or not (select relrowsecurity from pg_catalog.pg_class where oid='private.tournament_knockout_test_reset_archive'::regclass) then
@@ -87,6 +92,8 @@ BEGIN
   if (select count(*) from public.registrations r where r.tournament_id=v_target)<>24
      or (select count(*) from public.registrations r where r.tournament_id=v_target and r.status='approved')<>24
      or (select count(*) from auth.users)<>v_auth_count
+     or (select coalesce(pg_catalog.jsonb_agg(u.id order by u.id),'[]'::jsonb) from auth.users u) is distinct from v_auth_before
+     or (select pg_catalog.to_jsonb(t) from public.tournaments t where t.id=v_target) is distinct from v_tournament_before
      or (select registration_open from public.tournaments t where t.id=v_target) is distinct from false then
     raise exception 'accounts, registrations or closed state changed';
   end if;
@@ -102,7 +109,7 @@ BEGIN
      or (select pg_catalog.jsonb_array_length(a.result_history_rows) from private.tournament_knockout_test_reset_archive a where a.tournament_id=v_target) <> 25
      or (select a.draw_row->'draw'->>'entrant_count' from private.tournament_knockout_test_reset_archive a where a.tournament_id=v_target) <> '24'
      or (select a.draw_row->'draw'->'matches' from private.tournament_knockout_test_reset_archive a where a.tournament_id=v_target)
-       is distinct from (v_draw_before->'draw'->'draw'->'matches') then
+       is distinct from (v_draw_before->'draw'->'matches') then
     raise exception 'private archive did not preserve the full draw and all history rows';
   end if;
   if public.tournament_knockout_test_reset_status(v_target)->>'can_restore_test_draw' is distinct from 'true' then
