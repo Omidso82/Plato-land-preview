@@ -15,7 +15,7 @@ CREATE OR REPLACE FUNCTION private.can_manage_tournament_section(p_tournament_id
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=''
 AS $$
   SELECT auth.uid() IS NOT NULL AND p_permission_key='results' AND EXISTS (
-    SELECT 1 FROM public.user_roles r WHERE r.user_id=auth.uid() AND r.role IN ('owner','مالک کل','results_manager')
+    SELECT 1 FROM public.user_roles r WHERE r.user_id=auth.uid() AND r.role IN ('owner','مالک کل')
   )
 $$;
 CREATE TABLE public.tournaments(
