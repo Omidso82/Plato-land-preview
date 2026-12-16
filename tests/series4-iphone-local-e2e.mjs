@@ -84,6 +84,13 @@ try{
  const bracketRows=await ev('(()=>[...document.querySelectorAll(".series4-section-list > section")].map(s=>({stage:s.querySelector("h2")?.innerText,count:s.querySelectorAll(".series4-knockout-list article").length})).filter(x=>x.count))()');
  report.checks.push({name:'saved bracket route and 16 match slots',pass:JSON.stringify(bracketRows.map(x=>x.count))===JSON.stringify([8,4,2,1,1]),detail:bracketRows});
  report.checks.push({name:'all five bracket labels and feeders',pass:['یک‌هشتم نهایی','یک‌چهارم نهایی','نیمه‌نهایی','رده‌بندی','فینال'].every(x=>br.includes(x))&&/برندهٔ بازی/.test(br)&&/بازندهٔ بازی/.test(br)});
+ const pendingFeeders=await ev(`(()=>[...document.querySelectorAll('.series4-knockout-list .series4-side bdi')].map(slot=>slot.textContent.trim()).filter(text=>/^(برنده|بازنده)ٔ بازی [A-Z0-9-]+$/.test(text)))()`);
+ const expectedPendingFeeders=[
+  ...Array.from({length:8},(_,i)=>'برندهٔ بازی R16-'+(i+1)),
+  ...Array.from({length:4},(_,i)=>'برندهٔ بازی R8-'+(i+1)),
+  ...[1,2].map(n=>'بازندهٔ بازی R4-'+n),...[1,2].map(n=>'برندهٔ بازی R4-'+n),
+ ];
+ report.checks.push({name:'synthetic unresolved bracket retains all 16 exact feeder labels',pass:JSON.stringify(pendingFeeders)===JSON.stringify(expectedPendingFeeders),detail:pendingFeeders});
  await nav(new URL('/series4-predictions',base).href);await waitText(x=>x.text.includes('R141 Synthetic Match Forecast'));
  const predictionView=await ev('(()=>{const cards=[...document.querySelectorAll("article")];const active=cards.find(x=>x.innerText.includes("R141 Synthetic Match Forecast"));const future=cards.find(x=>x.innerText.includes("R141 Future Forecast"));const closed=cards.find(x=>x.innerText.includes("R141 Closed Forecast"));const select=active?.querySelector("select");return {activeText:active?.innerText||"",options:select?[...select.options].map(x=>({value:x.value,text:x.innerText})):[],futureText:future?.innerText||"",futureForm:!!future?.querySelector("form"),closedText:closed?.innerText||"",closedForm:!!closed?.querySelector("form"),overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth}})()');
  report.checks.push({name:'series4 prediction displays current IDs while preserving accepted option values',pass:predictionView.activeText.includes('LEiL4')&&!predictionView.activeText.includes('lleiila')&&predictionView.options.some(x=>x.value==='lleiila'&&x.text==='LEiL4')&&predictionView.options.some(x=>x.value==='GuestB'),detail:predictionView.options});

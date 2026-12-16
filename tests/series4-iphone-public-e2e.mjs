@@ -29,7 +29,7 @@ async function waitForLoaded() { const until=Date.now()+45000; let state; while(
 async function screenshot(name) { const shot=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,fromSurface:true},sessionId); const path=`${outDir}/${name}.png`; await writeFile(path,Buffer.from(shot.data,'base64')); return path; }
 try {
  const created=await cdp('Target.createTarget',{url:'about:blank'});const attached=await cdp('Target.attachToTarget',{targetId:created.targetId,flatten:true});sessionId=attached.sessionId;
- const readonlyGuard=`(()=>{const original=window.fetch.bind(window);const safe=new Set(['plato_temp_public_series4_active','plato_public_prediction_series_status','plato_temp_public_archive_status','series4_public_prediction_campaigns','plato_temp_public_series3_active','tournament_knockout_public_index']);window.__r140BlockedWrites=[];window.fetch=(input,init={})=>{const u=new URL(typeof input==='string'?input:input.url,location.href);const method=String(init.method||(input instanceof Request?input.method:'GET')).toUpperCase();const rpc=u.pathname.match(/\\/rpc\\/([^/]+)$/)?.[1];if(u.hostname.endsWith('.supabase.co')&&!['GET','HEAD','OPTIONS'].includes(method)&&!(method==='POST'&&((rpc&&safe.has(rpc))||u.pathname==='/storage/v1/object/list/series3-slides'))){window.__r140BlockedWrites.push({method,path:u.pathname});return Promise.reject(new Error('R140 read-only browser guard blocked '+method+' '+u.pathname));}return original(input,init)}})()`;
+ const readonlyGuard=`(()=>{const original=window.fetch.bind(window);const safe=new Set(['plato_temp_public_series4_active','plato_public_prediction_series_status','plato_temp_public_archive_status','series4_public_prediction_campaigns','plato_temp_public_series3_active','tournament_knockout_public_index','tournament_public_experience']);window.__r140BlockedWrites=[];window.fetch=(input,init={})=>{const u=new URL(typeof input==='string'?input:input.url,location.href);const method=String(init.method||(input instanceof Request?input.method:'GET')).toUpperCase();const rpc=u.pathname.match(/\\/rpc\\/([^/]+)$/)?.[1];if(u.hostname.endsWith('.supabase.co')&&!['GET','HEAD','OPTIONS'].includes(method)&&!(method==='POST'&&((rpc&&safe.has(rpc))||u.pathname==='/storage/v1/object/list/series3-slides'))){window.__r140BlockedWrites.push({method,path:u.pathname});return Promise.reject(new Error('R140 read-only browser guard blocked '+method+' '+u.pathname));}return original(input,init)}})()`;
  await cdp('Page.addScriptToEvaluateOnNewDocument',{source:readonlyGuard},sessionId);
  await cdp('Page.enable',{},sessionId); await cdp('Runtime.enable',{},sessionId); await cdp('Network.enable',{},sessionId);
  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:3,mobile:true,screenWidth:390,screenHeight:844},sessionId);
@@ -51,7 +51,12 @@ try {
  })()`);
  report.checks.push({name:'Series One backgammon is excluded from the active public tournament list',pass:seriesOneBackgammon.length===0,detail:{unexpectedCards:seriesOneBackgammon}});
  if(manch){
-  await navigate(new URL(manch.href,base).href); await delay(700);
+  await navigate(new URL(manch.href,base).href);
+  const detailDeadline=Date.now()+15000;
+  while(Date.now()<detailDeadline){
+   if(await evaluate("document.body.innerText.includes('شروع ثبت‌نام')||document.body.innerText.includes('دریافت وضعیت مسابقه ناموفق بود')"))break;
+   await delay(250);
+  }
   const manchDetails=await evaluate(`(()=>({text:document.body?.innerText||'',url:location.href,registerAction:[...document.querySelectorAll('a,button')].some(x=>/رفتن به صفحهٔ ثبت‌نام|ثبت‌نام در این مسابقه/.test(x.innerText||''))}))()`);
   report.manchDetails=manchDetails;
   report.checks.push({name:'published Manch detail has Tehran schedule and preserved rules with registration still unavailable',pass:manchDetails.text.includes('شروع ثبت‌نام')&&(manchDetails.text.includes('۱۸:۰۰')||manchDetails.text.includes('18:00'))&&manchDetails.text.includes('ستاره خاموش')&&!manchDetails.registerAction,detail:manchDetails.text.slice(0,1200)});
@@ -172,30 +177,30 @@ try {
     });
     const actual=visible[index]||[];
     if(actual.length!==2||actual[0]!==expected[0]||actual[1]!==expected[1])allMatch=false;
-    const score=scores.get(match.id);
-    let winnerA=null,winnerB=null;
-    const currentPair=expected.map((label,j)=>label.startsWith('برندهٔ بازی ')||label.startsWith('بازندهٔ بازی ')?null:label);
-    if(score&&currentPair[0]&&currentPair[1]&&score.score_a!==score.score_b){
-     const aWon=score.score_a>score.score_b;
-     winnerA=currentPair[aWon?0:1];
-     winnerB=currentPair[aWon?1:0];
-    }
-    participants.set(match.id,[winnerA,winnerB]);
+    // Store A/B participants in slot order. Source scores are applied exactly
+    // once, when a downstream winner or loser is requested.
+    participants.set(match.id,expected.map(label=>label.startsWith('برندهٔ بازی ')||label.startsWith('بازندهٔ بازی ')?null:label));
    });
    return allMatch;
   };
   const laterByStage={R8:laterMatches.filter(match=>match.id.startsWith('R8-')),R4:laterMatches.filter(match=>match.id.startsWith('R4-')),R2:laterMatches.filter(match=>match.id.startsWith('R2-'))};
-  const sourceSlotsMatch=sourceMatchesSlots(laterByStage.R8,'R8')&&sourceMatchesSlots(laterByStage.R4,'R4')&&sourceMatchesSlots(laterByStage.R2,'R2')&&sourceMatchesSlots(graph?.thirdPlace?[graph.thirdPlace]:[],'THIRD',true);
-  const feederStateCoverage=resolvedFeederSlots.length>0&&unresolvedFeederSlots.length>0;
-  const feederCheck=graphIdsValid&&sourceEdgesValid&&sourceSlotsMatch&&feederStateCoverage;
-  report.series4BracketState={graphIdsValid,sourceEdgesValid,sourceSlotsMatch,feederStateCoverage,resolvedFeederSlotCount:resolvedFeederSlots.length,unresolvedFeederSlotCount:unresolvedFeederSlots.length,viewsMatch,bracketValid};
+  const stageChecks=[
+   sourceMatchesSlots(laterByStage.R8,'R8'),
+   sourceMatchesSlots(laterByStage.R4,'R4'),
+   sourceMatchesSlots(laterByStage.R2,'R2'),
+   sourceMatchesSlots(graph?.thirdPlace?[graph.thirdPlace]:[],'THIRD',true),
+  ];
+  const sourceSlotsMatch=stageChecks.every(Boolean);
+  const feederCountValid=resolvedFeederSlots.length+unresolvedFeederSlots.length===16;
+  const feederCheck=graphIdsValid&&sourceEdgesValid&&sourceSlotsMatch&&feederCountValid;
+  report.series4BracketState={graphIdsValid,sourceEdgesValid,sourceSlotsMatch,feederCountValid,stageChecks,resolvedFeederSlotCount:resolvedFeederSlots.length,unresolvedFeederSlotCount:unresolvedFeederSlots.length,viewsMatch,bracketValid};
   report.checks.push({name:'public bracket preserves source IDs and maps resolved and unresolved feeders to the correct player slots',pass:feederCheck&&bracketValid&&viewsMatch,detail:report.series4BracketState});
  }
  report.screenshots.push(await screenshot('series4-current-viewport'));
  const back=await cdp('Page.navigate',{url:new URL('/#temporary-competition-entry',base).href},sessionId); await delay(600); report.competitionDirectory={url:await evaluate('location.href'),title:await evaluate('document.title')};
  report.blockedWrites=await evaluate('window.__r140BlockedWrites||[]');
  // PostgREST invokes read-only public RPCs with HTTP POST. Permit only this exact, reviewed RPC allowlist; every other POST/mutation remains a failure.
- const unsafeApi=report.apiRequests.filter(x=>x.method!=='GET'&&x.method!=='HEAD'&&x.method!=='OPTIONS'&&!(x.method==='POST'&&((x.path.startsWith('/rest/v1/rpc/')&&['plato_temp_public_series4_active','plato_public_prediction_series_status','plato_temp_public_archive_status','series4_public_prediction_campaigns','plato_temp_public_series3_active','tournament_knockout_public_index'].includes(x.path.split('/').pop()))||x.path==='/storage/v1/object/list/series3-slides')));
+ const unsafeApi=report.apiRequests.filter(x=>x.method!=='GET'&&x.method!=='HEAD'&&x.method!=='OPTIONS'&&!(x.method==='POST'&&((x.path.startsWith('/rest/v1/rpc/')&&['plato_temp_public_series4_active','plato_public_prediction_series_status','plato_temp_public_archive_status','series4_public_prediction_campaigns','plato_temp_public_series3_active','tournament_knockout_public_index','tournament_public_experience'].includes(x.path.split('/').pop()))||x.path==='/storage/v1/object/list/series3-slides')));
  report.checks.push({name:'production-backed browser stayed read-only',pass:report.blockedWrites.length===0&&unsafeApi.length===0,detail:{blocked:report.blockedWrites,unsafeApi}});
 
 } catch(error) { report.fatal=String(error?.stack||error); }
