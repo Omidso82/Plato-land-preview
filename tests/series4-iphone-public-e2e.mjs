@@ -105,15 +105,81 @@ try {
   const bracketCounts=await evaluate(`(()=>[...document.querySelectorAll('.series4-section-list > section')].map(s=>({stage:s.querySelector('.series4-round-heading')?.innerText.split('\\n')[0],count:s.querySelectorAll('.series4-knockout-list article').length})).filter(x=>x.count))()`);
   report.bracketCounts=bracketCounts;report.checks.push({name:'public bracket renders the five required stages and 16 matches',pass:JSON.stringify(bracketCounts.map(x=>x.count))===JSON.stringify([8,4,2,1,1]),detail:bracketCounts});report.checks.push({name:'public bracket displays all five stages',pass:['یک‌هشتم نهایی','یک‌چهارم نهایی','نیمه‌نهایی','رده‌بندی','فینال'].every(x=>bracketText.includes(x))});
   const bracketSlots=await evaluate("(()=>{const section=[...document.querySelectorAll('.series4-section-list > section')].find(s=>s.querySelector('h2')?.innerText.includes('یک‌هشتم نهایی'));return [...(section?.querySelectorAll('.series4-knockout-list article')||[])].map(article=>[...article.querySelectorAll('.series4-side bdi')].map(slot=>slot.innerText.trim()))})()");
-  const feederReferences=await evaluate("(()=>[...document.querySelectorAll('.series4-knockout-list .series4-side bdi')].map(x=>x.innerText.trim()).filter(Boolean))()");
-  const requiredFeederIds=[...Array.from({length:8},(_,i)=>'R16-'+(i+1)),...Array.from({length:4},(_,i)=>'R8-'+(i+1)),'R4-1','R4-2'];
-  const feederIdsVisible=requiredFeederIds.every(id=>feederReferences.some(text=>text.includes(id)));
+  const publicRpcEvent=[...events].reverse().find(event=>event.method==='Network.responseReceived'&&requestUrls.get(event.params.requestId)?.path==='/rest/v1/rpc/plato_temp_public_series4_active'&&event.params.response.status===200);
+  let publicData=null;
+  if(publicRpcEvent){
+   const response=await cdp('Network.getResponseBody',{requestId:publicRpcEvent.params.requestId},sessionId);
+   const body=response.base64Encoded?Buffer.from(response.body,'base64').toString('utf8'):response.body;
+   let decoded=JSON.parse(body);
+   if(Array.isArray(decoded)&&decoded.length===1)decoded=decoded[0];
+   if(typeof decoded==='string')decoded=JSON.parse(decoded);
+   publicData=decoded;
+  }
   const bracketFlat=bracketSlots.flat();
   const viewsMatch=JSON.stringify(scheduleSlots)===JSON.stringify(bracketSlots);
   const bracketValid=bracketSlots.length===8&&bracketSlots.every(pair=>pair.length===2)&&bracketFlat.every(slotValid)&&(!completedUniqueGroups||(bracketFlat.length===16&&bracketFlat.every(slot=>!placeholder.test(slot))&&new Set(bracketFlat).size===16&&[...qualifierIds].every(id=>bracketFlat.includes(id))));
-  const bronzeSources=['R4-1','R4-2'].every(id=>feederReferences.some(text=>text.includes(id)));
-  report.series4BracketState={bracketSlots,feederReferences,requiredFeederIds,feederIdsVisible,viewsMatch,bracketValid,bronzeSources};
-  report.checks.push({name:'public bracket mirrors current qualifier slots and preserves all feeder match IDs',pass:bracketValid&&viewsMatch&&feederIdsVisible&&bronzeSources,detail:report.series4BracketState});
+  const graph=publicData?.bracket;
+  const firstRound=graph?.firstRound||[];
+  const laterRounds=graph?.laterRounds||[];
+  const laterMatches=laterRounds.flat();
+  const laterById=new Map(laterMatches.map(match=>[match.id,match]));
+  const firstIds=Array.from({length:8},(_,i)=>'R16-'+(i+1));
+  const laterIds=[...Array.from({length:4},(_,i)=>'R8-'+(i+1)),...Array.from({length:2},(_,i)=>'R4-'+(i+1)),'R2-1'];
+  const graphIdsValid=firstRound.length===8&&firstIds.every((id,i)=>firstRound[i]?.id===id)&&laterMatches.length===7&&laterIds.every(id=>laterById.has(id))&&graph?.thirdPlace?.id==='THIRD-1';
+  const edge=(match,a,b)=>!!match&&match.fromA===a&&match.fromB===b;
+  const sourceEdgesValid=Array.from({length:4},(_,i)=>edge(laterById.get('R8-'+(i+1)),'R16-'+(i*2+1),'R16-'+(i*2+2))).every(Boolean)&&
+   Array.from({length:2},(_,i)=>edge(laterById.get('R4-'+(i+1)),'R8-'+(i*2+1),'R8-'+(i*2+2))).every(Boolean)&&
+   edge(laterById.get('R2-1'),'R4-1','R4-2')&&edge(graph?.thirdPlace,'R4-1','R4-2');
+  const sections=await evaluate("(()=>[...document.querySelectorAll('.series4-section-list > section')].map(section=>({heading:section.querySelector('h2')?.innerText.trim(),rows:[...section.querySelectorAll('.series4-knockout-list article')].map(article=>[...article.querySelectorAll('.series4-side bdi')].map(slot=>slot.innerText.trim()))})))()");
+  const headingToStage={'یک‌هشتم نهایی':'R16','یک‌چهارم نهایی':'R8','نیمه‌نهایی':'R4','رده‌بندی':'THIRD','فینال':'R2'};
+  const visibleByStage=Object.fromEntries(sections.map(section=>[headingToStage[section.heading],section.rows]));
+  const scores=new Map((publicData?.scores||[]).map(score=>[score.match_id,score]));
+  const participants=new Map();
+  const unresolvedPlaceholder=/^نفر\s+(?:اول|دوم)\s+گروه\s+[A-H]$/;
+  firstRound.forEach((match,index)=>{
+   const pair=bracketSlots[index]||[];
+   participants.set(match.id,[pair[0]&&!unresolvedPlaceholder.test(pair[0])?pair[0]:null,pair[1]&&!unresolvedPlaceholder.test(pair[1])?pair[1]:null]);
+  });
+  const resolvedFeederSlots=[];
+  const unresolvedFeederSlots=[];
+  const sourceMatchesSlots=(matches,stage,isLoser=false)=>{
+   const visible=visibleByStage[stage]||[];
+   if(visible.length!==matches.length)return false;
+   let allMatch=true;
+   matches.forEach((match,index)=>{
+    const sourceIds=[match.fromA,match.fromB];
+    const expected=sourceIds.map(sourceId=>{
+     const pair=participants.get(sourceId);
+     const score=scores.get(sourceId);
+     let player=null;
+     if(pair&&score&&pair[0]&&pair[1]&&score.score_a!==score.score_b){
+      const aWon=score.score_a>score.score_b;
+      player=pair[(aWon!==isLoser)?0:1];
+     }
+     if(player)resolvedFeederSlots.push({sourceId,player});
+     else unresolvedFeederSlots.push(sourceId);
+     return player||((isLoser?'بازندهٔ بازی ':'برندهٔ بازی ')+sourceId);
+    });
+    const actual=visible[index]||[];
+    if(actual.length!==2||actual[0]!==expected[0]||actual[1]!==expected[1])allMatch=false;
+    const score=scores.get(match.id);
+    let winnerA=null,winnerB=null;
+    const currentPair=expected.map((label,j)=>label.startsWith('برندهٔ بازی ')||label.startsWith('بازندهٔ بازی ')?null:label);
+    if(score&&currentPair[0]&&currentPair[1]&&score.score_a!==score.score_b){
+     const aWon=score.score_a>score.score_b;
+     winnerA=currentPair[aWon?0:1];
+     winnerB=currentPair[aWon?1:0];
+    }
+    participants.set(match.id,[winnerA,winnerB]);
+   });
+   return allMatch;
+  };
+  const laterByStage={R8:laterMatches.filter(match=>match.id.startsWith('R8-')),R4:laterMatches.filter(match=>match.id.startsWith('R4-')),R2:laterMatches.filter(match=>match.id.startsWith('R2-'))};
+  const sourceSlotsMatch=sourceMatchesSlots(laterByStage.R8,'R8')&&sourceMatchesSlots(laterByStage.R4,'R4')&&sourceMatchesSlots(laterByStage.R2,'R2')&&sourceMatchesSlots(graph?.thirdPlace?[graph.thirdPlace]:[],'THIRD',true);
+  const feederStateCoverage=resolvedFeederSlots.length>0&&unresolvedFeederSlots.length>0;
+  const feederCheck=graphIdsValid&&sourceEdgesValid&&sourceSlotsMatch&&feederStateCoverage;
+  report.series4BracketState={graphIdsValid,sourceEdgesValid,sourceSlotsMatch,feederStateCoverage,resolvedFeederSlotCount:resolvedFeederSlots.length,unresolvedFeederSlotCount:unresolvedFeederSlots.length,viewsMatch,bracketValid};
+  report.checks.push({name:'public bracket preserves source IDs and maps resolved and unresolved feeders to the correct player slots',pass:feederCheck&&bracketValid&&viewsMatch,detail:report.series4BracketState});
  }
  report.screenshots.push(await screenshot('series4-current-viewport'));
  const back=await cdp('Page.navigate',{url:new URL('/#temporary-competition-entry',base).href},sessionId); await delay(600); report.competitionDirectory={url:await evaluate('location.href'),title:await evaluate('document.title')};
