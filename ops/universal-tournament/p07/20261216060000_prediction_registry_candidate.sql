@@ -1,4 +1,11 @@
 begin;
+-- Explicit, per-event release allowlist. No entries are seeded and client roles
+-- cannot change it. Legacy event rows and the official draw stay authoritative.
+create table private.p07_legacy_mench_event (
+  tournament_id uuid primary key references private.p02_legacy_tournament_link(tournament_id)
+);
+alter table private.p07_legacy_mench_event enable row level security;
+revoke all on private.p07_legacy_mench_event from public, anon, authenticated, service_role;
 create table private.p07_question (
   id uuid primary key default gen_random_uuid(),
   tournament_id uuid not null references public.tournaments(id),

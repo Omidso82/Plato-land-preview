@@ -14,7 +14,8 @@ dsn = f"host={socket} port=55432 user=postgres dbname="
 def sql(name):
     return re.sub(r'^\\set .*\n','',(root/name).read_text(),flags=re.M)
 c2 = os.environ.get('P08_C2_FIXTURE') == 'true'
-p07 = c2 or os.environ.get("P07_FIXTURE") == "true"
+c3 = os.environ.get('P08_C3_FIXTURE') == 'true'
+p07 = c2 or c3 or os.environ.get("P07_FIXTURE") == "true"
 database = 'p07_fixture' if p07 else 'p06_fixture'
 with psycopg.connect(dsn+'postgres',autocommit=True) as db:
     if not db.execute("show server_version").fetchone()[0].startswith("17."):
@@ -76,7 +77,7 @@ try:
     else:
         subprocess.run(["deno", "test", "--no-lock", "--node-modules-dir=none", "--allow-env",
                     "--allow-net", f"--allow-read={socket}", f"--allow-write={socket}",
-                    'tests/p08c2-multi-game.test.ts' if c2 else 'tests/p07-postgres.test.ts' if p07 else 'tests/p06-publication-postgres.test.ts'], cwd=root, check=True)
+                    'tests/p08c3-legacy-mench.test.ts' if c3 else 'tests/p08c2-multi-game.test.ts' if c2 else 'tests/p07-postgres.test.ts' if p07 else 'tests/p06-publication-postgres.test.ts'], cwd=root, check=True)
 finally:
     with psycopg.connect(dsn+'postgres',autocommit=True) as db:
         db.execute(f"drop database {database} with (force)")

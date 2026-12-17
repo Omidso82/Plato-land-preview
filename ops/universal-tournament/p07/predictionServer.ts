@@ -5,6 +5,7 @@ import { matchLabels } from '../../../src/publishedTournament.ts';
 import { readTournamentRules } from '../../../src/tournamentRules.ts';
 import { readActivePublication } from '../p06/publicationServer.ts';
 import { projectPublication, type PublicationEvent } from '../p06/projectPublication.ts';
+import { readLegacyMenchPrediction } from './legacyMenchProjection.ts';
 import { recordRegistry, registryProfile } from './registry.ts';
 
 type Query = GroupPgConnection['query'];
@@ -48,12 +49,13 @@ function makeSpec(doc:PublishedTournament, body:Record<string,unknown>, rules:un
   return {kind:body.type,phase:body.phase,matchId:match.matchId,options};
 }
 
-function ensureOpen(doc:PublishedTournament,spec:PredictionSpec,close:number) {
+function ensureOpen(doc:PublishedTournament,spec:PredictionSpec,close:number,legacy=false) {
   if (doc.status==='completed'||doc.status==='cancelled') return conflict();
   if (spec.kind==='champion'&&doc.podium?.some(rank=>rank.placement===1)) return conflict();
+  if (legacy && (spec.kind!=='winner'||spec.phase!=='knockout')) return conflict();
   if ('matchId' in spec) {
     const match=predictionMatch(doc,spec);
-    if (!match||match.result||(match.scheduledAt&&close>Date.parse(match.scheduledAt))) return conflict();
+    if (!match||match.result||(legacy&&!match.scheduledAt)||(match.scheduledAt&&close>Date.parse(match.scheduledAt))) return conflict();
   }
 }
 
@@ -80,30 +82,39 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
           coalesce(t.platform_settings->>'publicBracket'='true',false) public_bracket,false archived
           from public.tournaments t join private.p02_registration_config c on c.tournament_id=t.id
           where t.id=$1 and c.roster_locked_at is not null for update of t`,[id])).rows[0];
-        if (!event) return reject(404,'مسابقه در دسترس نیست.');
+        const legacyDoc=event?undefined:await readLegacyMenchPrediction(query,id!);
+        if (!event&&!legacyDoc) return reject(404,'مسابقه در دسترس نیست.');
+        const eventId=event?.id??legacyDoc!.id;
+        const status=event?.status??legacyDoc!.status;
+        const legacy=Boolean(legacyDoc);
         if (request.method==='GET') {
-          if (!ownerRoute) await active(query,event.id);
-          return {questions:(await query(`select q.*,a.answer as own_answer,
+          if (!ownerRoute&&!legacy) await active(query,eventId);
+          const questions=(await query<Question & {is_open:boolean}>(`select q.*,a.answer as own_answer,
             q.status='published' and q.closes_at>clock_timestamp() and $4 not in ('completed','cancelled') is_open
             from private.p07_question q left join private.p07_answer a on a.question_id=q.id and a.user_id=$3
             where q.tournament_id=$1 and ($2 or q.status<>'draft') order by q.closes_at,q.id`,
-            [id,ownerRoute,actor??null,event.status])).rows};
+            [eventId,ownerRoute,actor??null,status])).rows;
+          if (!legacyDoc) return {questions};
+          return {questions:questions.map(q=>{
+            try { ensureOpen(legacyDoc,q.spec,Date.parse(q.closes_at),true); return q; }
+            catch { return {...q,is_open:false}; }
+          }),...(ownerRoute?{legacyDoc}: {})};
         }
         let body:Record<string,unknown>;
         try { body=await request.json(); } catch { return reject(400,'درخواست معتبر نیست.'); }
         if (!body||typeof body!=='object') return reject(400,'درخواست معتبر نیست.');
         if (ownerRoute&&body.kind==='registry') {
-          if(event.status!=='completed'||!await recordRegistry(query,event.id,actor!,event.rules)) return conflict();
+          if(!event||event.status!=='completed'||!await recordRegistry(query,eventId,actor!,event.rules)) return conflict();
           return {recorded:true};
         }
-        const published=await active(query,event.id);
-        const live=()=>projectPublication(query,{...event,public_bracket:true},specSections,published.revision);
+        const published=legacyDoc??await active(query,eventId);
+        const live=()=>event?projectPublication(query,{...event,public_bracket:true},specSections,published.revision):published;
         if(ownerRoute&&body.kind==='create') {
           const close=typeof body.close==='string'?Date.parse(body.close):NaN;
           if(typeof body.title!=='string'||!body.title.trim()||body.title.length>160||!Number.isFinite(close))
             return reject(400,'عنوان و مهلت معتبر لازم است.');
-          const spec=makeSpec(published,body,event.rules);
-          ensureOpen(await live(),spec,close);
+          const spec=makeSpec(published,body,event?.rules);
+          ensureOpen(await live(),spec,close,legacy);
           const created=(await query(`insert into private.p07_question(tournament_id,title,closes_at,spec)
             select $1,$2,$3,$4 where $3::timestamptz>clock_timestamp() returning id`,
             [id,body.title.trim(),new Date(close).toISOString(),JSON.stringify(spec)])).rows[0];
@@ -115,8 +126,8 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
         const close=new Date(q.closes_at).getTime();
         if(!ownerRoute&&body.kind==='answer') {
           if(q.status!=='published'||!acceptsPrediction(q.spec,body.answer)) return conflict();
-          ensureOpen(published,q.spec,close);
-          ensureOpen(await live(),q.spec,close);
+          ensureOpen(published,q.spec,close,legacy);
+          ensureOpen(await live(),q.spec,close,legacy);
           const rows=await query(`insert into private.p07_answer(question_id,user_id,answer)
             select $1,$2,$3 where $4::timestamptz>clock_timestamp()
             on conflict do nothing returning question_id`,[q.id,actor,JSON.stringify(body.answer),q.closes_at]);
@@ -126,8 +137,8 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
         if(!ownerRoute) return reject(403,'دسترسی مالک لازم است.');
         if(body.kind==='publish') {
           if(q.status!=='draft') return conflict();
-          ensureOpen(published,q.spec,close);
-          ensureOpen(await live(),q.spec,close);
+          ensureOpen(published,q.spec,close,legacy);
+          ensureOpen(await live(),q.spec,close,legacy);
           if(!(await query("update private.p07_question set status='published' where id=$1 and closes_at>clock_timestamp() returning id",[q.id])).rows.length)
             return conflict();
           return {published:true};
@@ -136,7 +147,7 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
           await query("update private.p07_question set status='closed' where id=$1",[q.id]);
           return {closed:true};
         }
-        if(q.status==='draft'||(q.status!=='closed'&&event.status!=='completed'&&event.status!=='cancelled'&&
+        if(q.status==='draft'||(q.status!=='closed'&&status!=='completed'&&status!=='cancelled'&&
           !(await query<{expired:boolean}>('select $1::timestamptz<=clock_timestamp() expired',[q.closes_at])).rows[0]?.expired)) return conflict();
         if(body.kind==='custom-key'&&q.spec.kind==='custom') {
           if(!acceptsPrediction(q.spec,body.answer)||typeof body.reason!=='string'||!body.reason.trim()||body.reason.length>500)

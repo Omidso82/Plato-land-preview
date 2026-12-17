@@ -185,7 +185,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   function selectSeries(id:string) {
     setSeriesId(id);
     const game=listing?.series.find(series=>series.id===id)?.game_code;
-    const preset=game?tournamentRulePreset(game):undefined;
+    const preset=game&&game!=='football'?tournamentRulePreset(game):undefined;
     setFormat(preset?.format??'groups_knockout');
     setTeamMode(false);
     setRulesText(preset?JSON.stringify(preset,null,2):'');
@@ -195,7 +195,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     try { rules=readTournamentRules(JSON.parse(rulesText)); } catch { return; }
     if (!rules) return;
     const {group,team,...rest}=rules;
-    const nextGroup=group??tournamentRulePreset(rules.game_code)?.group;
+    const nextGroup=group??(rules.game_code!=='football'?tournamentRulePreset(rules.game_code)?.group:undefined);
     setRulesText(JSON.stringify({...rest,format:nextFormat,capacity_unit:teams?'teams':'players',
       ...(nextFormat==='groups_knockout'?{group:nextGroup}:{}),
       ...(teams?{team:team??{size:2,mode:'shared',roster_changes:'locked'}}:{})},null,2));
@@ -229,6 +229,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
           const teams=event.target.value==='teams';setTeamMode(teams);setDraftPreset(format,teams);
         }}><option value="players">بازیکن</option><option value="teams">تیم</option></select></label>
         <label>ظرفیت {teamMode?'تیم':'بازیکن'}<input type="number" name="capacity" defaultValue={32} min={2} max={128} required/></label></div>
+        {selectedSeries?.game_code==='football'&&<small>قواعد نسخه‌دار مصوب همین مسابقه را وارد کنید؛ برای گل، پاس و مرحلهٔ نهایی الگوی پیش‌فرض اعمال نمی‌شود.</small>}
         <label>قوانین نسخه‌دار (JSON)<textarea dir="ltr" rows={8} value={rulesText} onChange={event=>setRulesText(event.target.value)} required/></label>
         <button className="gold-button" disabled={busy||!selectedSeries}>ساخت پیش‌نویس</button>
         {!listing.series.length&&<small>سری رسمیِ قابل اتصال وجود ندارد.</small>}

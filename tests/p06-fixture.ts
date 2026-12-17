@@ -10,7 +10,7 @@ export const all={roster:true,memberNames:true,groups:true,groupResults:true,kno
 export function fixturePool(){
   const host=Deno.env.get('P05_PG_SOCKET');
   if(!host?.startsWith('/tmp/'))throw Error('Temporary Unix socket required');
-  return new pg.Pool({host,port:55432,database:(Deno.env.get('P07_FIXTURE')==='true'||Deno.env.get('P08_C2_FIXTURE')==='true')?'p07_fixture':'p06_fixture',user:'postgres'});
+  return new pg.Pool({host,port:55432,database:(Deno.env.get('P07_FIXTURE')==='true'||Deno.env.get('P08_C2_FIXTURE')==='true'||Deno.env.get('P08_C3_FIXTURE')==='true')?'p07_fixture':'p06_fixture',user:'postgres'});
 }
 export function fixtureAuth(request:Request){
   const token=request.headers.get('authorization')?.replace(/^Bearer /,'');

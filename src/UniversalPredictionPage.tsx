@@ -17,6 +17,7 @@ export default function UniversalPredictionPage(){
   const id=params.get('id')??'', selectedPlayer=params.get('player')??'';
   const [questions,setQuestions]=useState<Question[]>([]);
   const [doc,setDoc]=useState<PublishedTournament>();
+  const [legacy,setLegacy]=useState(false);
   const [type,setType]=useState<PredictionSpec['kind']>('champion');
   const [notice,setNotice]=useState('');
   const [error,setError]=useState('');
@@ -34,7 +35,13 @@ export default function UniversalPredictionPage(){
     if(!result.ok)throw Error(data.error);
     return data;
   }
-  async function refresh(){if(id)setQuestions((await api<{questions:Question[]}>()).questions);}
+  async function refresh(){
+    if(!id)return;
+    const result=await api<{questions:Question[];legacyDoc?:PublishedTournament}>();
+    setQuestions(result.questions);
+    if(result.legacyDoc){setLegacy(true);setType('winner');setDoc(result.legacyDoc);}
+    return Boolean(result.legacyDoc);
+  }
   async function run(work:()=>Promise<void>){
     setBusy(true);setError('');setNotice('');
     try{await work();}catch(e){setError((e as Error).message);}finally{setBusy(false);}
@@ -42,9 +49,13 @@ export default function UniversalPredictionPage(){
   useEffect(()=>{
     if(owner&&selectedPlayer)void run(async()=>setProfile(await api<Profile>(undefined,selectedPlayer)));
     if(!id)return;
-    void refresh().catch(e=>setError(e.message));
-    if(owner)void fetch('/api/published-tournaments?id='+encodeURIComponent(id))
-      .then(async response=>{if(response.ok)setDoc(await response.json());}).catch(()=>undefined);
+    setLegacy(false);setDoc(undefined);
+    void refresh().then(async isLegacy=>{
+      if(owner&&!isLegacy){
+        const response=await fetch('/api/published-tournaments?id='+encodeURIComponent(id));
+        if(response.ok)setDoc(await response.json());
+      }
+    }).catch(e=>setError(e.message));
   },[id,owner,selectedPlayer]);
   function create(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
@@ -87,20 +98,21 @@ export default function UniversalPredictionPage(){
       {profile.legacyEntries.length>0&&<><h3>حضورهای تاریخی</h3><ul>{profile.legacyEntries.map(entry=>
         <li key={entry.event_key}>{entry.event_key} {entry.registration_status}</li>)}</ul></>}
       <h3>محرومیت‌ها</h3><ul>{profile.suspensions?.map(item=><li key={item.id}>{item.reason} — {item.status}</li>)}</ul></>}
-      {id&&<button disabled={busy} onClick={()=>void run(async()=>{await api({kind:'registry'});setNotice('سوابق و رتبه‌ها ثبت شدند.');})}>ثبت سوابق فهرست قفل‌شده</button>}
+      {id&&!legacy&&<button disabled={busy} onClick={()=>void run(async()=>{await api({kind:'registry'});setNotice('سوابق و رتبه‌ها ثبت شدند.');})}>ثبت سوابق فهرست قفل‌شده</button>}
     </section>}
     {owner&&doc&&<section><h2>پیش‌نویس جدید</h2><form onSubmit={create}>
       <label>عنوان <input name="title" maxLength={160} required/></label>
       <label>نوع <select value={type} onChange={event=>setType(event.target.value as PredictionSpec['kind'])}>
-        <option value="champion">قهرمان</option><option value="winner">نتیجهٔ بازی</option>
-        <option value="score">امتیاز دقیق</option><option value="custom">سفارشی</option>
+        {!legacy&&<option value="champion">قهرمان</option>}<option value="winner">نتیجهٔ بازی</option>
+        {!legacy&&<><option value="score">امتیاز دقیق</option><option value="custom">سفارشی</option></>}
       </select></label>
       {(type==='winner'||type==='score')&&<label>بازی <select name="match" required>
         {([['group',doc.groupMatches],['knockout',doc.knockoutMatches]] as const).flatMap(([phase,matches])=>
-          (matches??[]).filter(match=>!match.result&&match.slots.every(slot=>slot.entrant?.publicId)).map(match=>
+          (matches??[]).filter(match=>!match.result&&(!legacy||Boolean(match.scheduledAt))&&match.slots.every(slot=>slot.entrant?.publicId)).map(match=>
             <option key={phase+match.matchId} value={phase+'|'+match.matchId}>{matchLabels(match).join(' — ')}</option>))}
       </select></label>}
       {type==='custom'&&<label>گزینه‌ها، هر گزینه در یک سطر <textarea name="choices" required/></label>}
+      {legacy&&<p>فقط بازی بدون نتیجه با زمان رسمی ثبت‌شده برای پیش‌بینی قابل انتخاب است.</p>}
       <label>مهلت ثبت به وقت دستگاه <input type="datetime-local" name="close" required/></label>
       <button disabled={busy}>ذخیرهٔ پیش‌نویس</button>
     </form></section>}
