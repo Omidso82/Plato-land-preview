@@ -39,7 +39,7 @@ export async function readActivePublication(query:Query,id:string,lock=false) {
   return doc;
 }
 
-export function createPublicationServer(connect:()=>Promise<GroupPgConnection>,authenticate:(request:Request)=>Session,sender?:Sender) {
+export function createPublicationServer(connect:()=>Promise<GroupPgConnection>,authenticate:(request:Request)=>Session,sender?:Sender,restrictedPublicRead=false) {
   async function transaction<T>(actor:string|undefined,run:(query:Query)=>Promise<T>):Promise<T> {
     const db=await connect();
     try {
@@ -64,6 +64,16 @@ export function createPublicationServer(connect:()=>Promise<GroupPgConnection>,a
       const id=url.searchParams.get('id');
       if(id!==null&&!isUuid(id))throw missing();
       if(url.pathname==='/api/published-tournaments'&&request.method==='GET'){
+        if(restrictedPublicRead)return json(await transaction(undefined,async query=>{
+          if(id){
+            const row=(await query<{document:PublishedTournament}>(
+              'select document from private.p08_read_publication($1::uuid)',[id])).rows[0];
+            if(!row)throw missing();
+            return row.document;
+          }
+          return (await query(`select id,title,status,archived,team
+            from private.p08_read_publication(null::uuid) order by published_at desc,id`)).rows;
+        }));
         if(id)return json(await transaction(undefined,query=>readActivePublication(query,id)));
         return json(await transaction(undefined,async query=>(await query(`
           select t.id,p.document->>'title' title,t.status,
