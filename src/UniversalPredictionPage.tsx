@@ -1,3 +1,4 @@
+import { fetchTournamentApi } from './tournamentApi';
 import {useEffect,useState,type FormEvent} from 'react';
 import {supabase} from './supabase';
 import {matchLabels,type PublishedTournament} from './publishedTournament';
@@ -27,7 +28,7 @@ export default function UniversalPredictionPage(){
   async function api<T>(command?:object,player?:string):Promise<T>{
     const token=(await supabase?.auth.getSession())?.data.session?.access_token;
     const params=new URLSearchParams(player?{player}:{id});
-    const result=await fetch('/api/universal-prediction'+(owner?'-admin':'')+'?'+params,{
+    const result=await fetchTournamentApi('/api/universal-prediction'+(owner?'-admin':'')+'?'+params,{
       method:command?'POST':'GET',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(command?{'Content-Type':'application/json'}:{})},
       body:command?JSON.stringify(command):undefined,
     });
@@ -52,7 +53,7 @@ export default function UniversalPredictionPage(){
     setLegacy(false);setDoc(undefined);
     void refresh().then(async isLegacy=>{
       if(owner&&!isLegacy){
-        const response=await fetch('/api/published-tournaments?id='+encodeURIComponent(id));
+        const response=await fetchTournamentApi('/api/published-tournaments?id='+encodeURIComponent(id));
         if(response.ok)setDoc(await response.json());
       }
     }).catch(e=>setError(e.message));

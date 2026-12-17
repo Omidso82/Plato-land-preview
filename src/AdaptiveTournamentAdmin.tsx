@@ -1,3 +1,4 @@
+import { fetchTournamentApi } from './tournamentApi';
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from './supabase';
 import { readGroupStage } from './tournamentGroupStage';
@@ -122,7 +123,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   const selectedSeries=listing?.series.find(series=>series.id===seriesId);
   async function fetchAdmin<T>(eventId:string, command?:AdminCommand, signal?:AbortSignal):Promise<T> {
     const token=await getToken();
-    const response=await fetch('/api/adaptive-tournament'+(eventId?'?id='+encodeURIComponent(eventId):''),{
+    const response=await fetchTournamentApi('/api/adaptive-tournament'+(eventId?'?id='+encodeURIComponent(eventId):''),{
       method:command?'POST':'GET',headers:{Authorization:'Bearer '+token,...(command?{'Content-Type':'application/json'}:{})},
       body:command?JSON.stringify(command):undefined,signal,
     });

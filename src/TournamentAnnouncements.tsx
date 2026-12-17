@@ -1,3 +1,4 @@
+import { fetchTournamentApi } from './tournamentApi';
 import {useEffect,useState} from 'react';
 import {supabase} from './supabase';
 import {publicationPage,telegramTemplates,type PublicationSections,type TelegramTemplate} from './publishedTournament';
@@ -24,7 +25,7 @@ export default function TournamentAnnouncements(){
     if(!token)throw Error('ابتدا وارد حساب مالک شوید.');
     const query=new URLSearchParams({template});
     if(eventId)query.set('id',eventId);
-    const response=await fetch('/api/tournament-announcements?'+query,{method:kind?'POST':'GET',
+    const response=await fetchTournamentApi('/api/tournament-announcements?'+query,{method:kind?'POST':'GET',
       headers:{Authorization:'Bearer '+token,...(kind?{'Content-Type':'application/json'}:{})},body:kind?JSON.stringify(kind):undefined});
     const result=await response.json();
     if(!response.ok)throw Error(result.error||'عملیات انجام نشد.');

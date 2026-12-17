@@ -1,3 +1,4 @@
+import { fetchTournamentApi } from './tournamentApi';
 import { useEffect, useState } from 'react';
 import { entrantLabel, publicationPage, EVENT_STATUS, matchLabels, matchWhen, stageLabel,
   type PublishedMatch, type PublishedTournament } from './publishedTournament';
@@ -37,7 +38,7 @@ export default function TournamentPublicationPage(){
   const [error,setError]=useState(''),[archive,setArchive]=useState(false);
   useEffect(()=>{
     const abort=new AbortController();
-    fetch('/api/published-tournaments'+(id?'?id='+encodeURIComponent(id):''),{signal:abort.signal})
+    fetchTournamentApi('/api/published-tournaments'+(id?'?id='+encodeURIComponent(id):''),{signal:abort.signal})
       .then(async response=>{
         if(!response.ok)throw Error('نسخهٔ عمومی مسابقه در دسترس نیست.');
         const value=await response.json();
