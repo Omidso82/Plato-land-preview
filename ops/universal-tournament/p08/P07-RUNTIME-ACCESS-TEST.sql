@@ -36,6 +36,7 @@ begin
  update public.tournaments set status='published' where id=ev;
 
  perform public.p02_lock_registration_roster(ev);
+ raise notice 'P08_P07_ROSTER_LOCKED';
  insert into private.p06_publication(tournament_id,revision,document,published_by)
  values(ev,1,'{"title":"P08 synthetic prediction","team":false,"revision":1}',own);
  insert into private.p07_question(tournament_id,title,closes_at,spec)
@@ -45,13 +46,16 @@ begin
  insert into private.p07_question(tournament_id,title,closes_at,spec)
  values(ev,'Missing match',clock_timestamp()+interval '1 hour','{"kind":"winner","phase":"knockout","matchId":"missing","options":[{"id":"E1"},{"id":"E2"}]}') returning id into invalid_match;
  update private.p07_question set status='published' where id in (q,invalid_match);
+ raise notice 'P08_P07_QUESTIONS_PUBLISHED';
  perform set_config('request.jwt.claim.sub','',true);
  if not exists(select from private.p08_prediction_event(ev)) or not exists(select from private.p07_question where id=q)
     or exists(select from private.p07_question where id=draft) or private.p08_prediction_open(q)
     or exists(select from public.tournaments where id=ev) then raise exception 'anonymous visibility boundary failed'; end if;
+ raise notice 'P08_P07_ANONYMOUS_READ';
  perform set_config('request.jwt.claim.sub',u::text,true);
  if not private.p08_prediction_open(q) or private.p08_prediction_open(invalid_match) or private.p08_prediction_open(draft)
     or private.p08_prediction_accepts(q,'"invalid"') then raise exception 'prediction acceptance guard failed'; end if;
+ raise notice 'P08_P07_GUARD_VALIDATED';
  insert into private.p07_answer(question_id,user_id,answer) values(q,u,'"1"');
  begin
    insert into private.p07_answer(question_id,user_id,answer) values(q,v,'"1"');

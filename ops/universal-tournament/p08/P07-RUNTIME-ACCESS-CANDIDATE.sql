@@ -119,18 +119,18 @@ exception when invalid_datetime_format or datetime_field_overflow then return fa
 end
 $open$;
 
-create function private.p08_prediction_accepts(question_id uuid,value jsonb)
+create function private.p08_prediction_accepts(question_id uuid,answer_value jsonb)
 returns boolean language plpgsql volatile security definer set search_path='' as $answer$
 declare spec jsonb;
 begin
  if not private.p08_prediction_open(question_id) then return false; end if;
  select q.spec into spec from private.p07_question q where q.id=question_id;
  if spec->>'kind'='score' then
-   if jsonb_typeof(value) is distinct from 'array' then return false; end if;
-   if jsonb_array_length(value)<>2 then return false; end if;
-   return not exists(select from jsonb_array_elements(value) x where case when jsonb_typeof(x)='number' then x::numeric<0 or x::numeric<>trunc(x::numeric) or x::numeric>9007199254740991 else true end);
+   if jsonb_typeof(answer_value) is distinct from 'array' then return false; end if;
+   if jsonb_array_length(answer_value)<>2 then return false; end if;
+   return not exists(select from jsonb_array_elements(answer_value) x where case when jsonb_typeof(x)='number' then x::numeric<0 or x::numeric<>trunc(x::numeric) or x::numeric>9007199254740991 else true end);
  end if;
- return coalesce(jsonb_typeof(value)='string',false) and exists(select from jsonb_array_elements(spec->'options') x where x->>'id'=value#>>'{}');
+ return coalesce(jsonb_typeof(answer_value)='string',false) and exists(select from jsonb_array_elements(spec->'options') x where x->>'id'=answer_value#>>'{}');
 end
 $answer$;
 
