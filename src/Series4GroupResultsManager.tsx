@@ -191,7 +191,7 @@ export default function Series4GroupResultsManager() {
   async function scoreKnockout(id:string) {
     if(!supabase||!locked||knockoutBusy)return;
     const value=scoreDrafts[id]?.trim()??'';
-    if(!/^(5-[0-4]|[0-4]-5)$/.test(value)){setKnockoutError('نتیجه را مانند ۵-۳ با اعداد انگلیسی وارد کن.');return;}
+    if(!/^([567]-[0-4]|[0-4]-[567])$/.test(value)){setKnockoutError('امتیاز برنده ۵، ۶ یا ۷ و بازنده ۰ تا ۴ است. نتیجه را با اعداد انگلیسی وارد کن.');return;}
     const [a,b]=value.split('-').map(Number);
     setKnockoutBusy(true);
     setKnockoutError('');

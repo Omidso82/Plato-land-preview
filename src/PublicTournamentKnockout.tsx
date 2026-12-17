@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp, Trophy } from 'lucide-react';
 import { knockoutRankings, type KnockoutPlan, type KnockoutSlot } from './tournamentKnockout';
 
 import type { PublicBracket, PublicMatch } from './publicTournamentReadAdapter';
+export type { PublicBracket, PublicMatch } from './publicTournamentReadAdapter';
 
 const stageNames: Record<string, string> = { preliminary: 'مقدماتی', R128: 'مرحلهٔ ۱۲۸ نفره', R64: 'مرحلهٔ ۶۴ نفره', R32: 'مرحلهٔ ۳۲ نفره', R16: 'یک‌هشتم نهایی', R8: 'یک‌چهارم نهایی', R4: 'نیمه‌نهایی', final: 'فینال', third_place: 'رده‌بندی' };
 function playerName(player: PublicMatch['player_one']) { return player?.display_name || player?.plato_id || 'در انتظار صعود'; }

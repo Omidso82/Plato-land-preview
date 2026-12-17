@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { entrantLabel, publicationPage, EVENT_STATUS, matchLabels, matchWhen, stageLabel,
   type PublishedMatch, type PublishedTournament } from './publishedTournament';
+import { publicBracketForDiagram } from './publicTournamentReadAdapter';
 import PublicKnockoutDiagram from './PublicKnockoutDiagram';
 import PublicSiteHeader,{PublicSiteFooter} from './PublicSiteHeader';
 import './tournamentPublication.css';
@@ -74,7 +75,7 @@ export default function TournamentPublicationPage(){
       </article>)}</section>}
       {detail.podium?.length>0&&<section><h2>رده‌بندی نهایی</h2><ol>{detail.podium.map(row=><li key={row.placement}>
         رتبهٔ {fa(row.placement)} · {row.entrants.map(entrantLabel).join('، ')}</li>)}</ol></section>}
-      {detail.bracket&&<PublicKnockoutDiagram bracket={detail.bracket}/>}
+      {detail.bracket&&<PublicKnockoutDiagram bracket={publicBracketForDiagram(detail.bracket)}/>}
       {detail.knockoutMatches?.length>0&&<section><h2>برنامه و نتایج حذفی</h2><MatchList matches={detail.knockoutMatches}/></section>}
     </>}
   </main><PublicSiteFooter/></>;

@@ -67,3 +67,29 @@ export function adaptPublicKnockout(tournamentId: string, bracket: PublicBracket
     })),
   };
 }
+
+/** Render the shared public projection with the released responsive bracket. */
+export function publicBracketForDiagram(model: PublicKnockoutReadModel): PublicBracket {
+  const byes = new Map<string, { display_name: string; plato_id: string }>();
+  const matches = model.matches.map(match => {
+    const players = match.slots.map(slot => {
+      const entrant = slot.entrant;
+      if (!entrant) return null;
+      const player = { display_name: entrant.displayName, plato_id: entrant.publicId };
+      if (slot.kind === 'bye' && entrant.publicId) {
+        byes.set(entrant.publicId, { display_name: entrant.displayName ?? '', plato_id: entrant.publicId });
+      }
+      return player;
+    });
+    return {
+      key: match.matchId, round: match.round, stage: match.stage,
+      player_one: players[0], player_two: players[1],
+      score_one: match.result?.scores[0] ?? null, score_two: match.result?.scores[1] ?? null,
+      winner_plato_id: match.result?.winnerPublicId ?? null,
+      feeders: match.slots.map(slot => slot.kind === 'winner' || slot.kind === 'loser'
+        ? { match_key: slot.matchId, outcome: slot.kind } : null),
+    };
+  });
+  return { matches, bye_entrants: [...byes.values()], entrant_count: model.entrantCount,
+    main_round_size: model.mainRoundSize, preliminary_count: model.preliminaryCount, bye_count: model.byeCount };
+}

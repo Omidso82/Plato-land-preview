@@ -1,0 +1,54 @@
+.pkd { min-width: 0; color: #f5f0e5; font-family: Vazirmatn, sans-serif; }
+.pkd-header { display: grid; gap: 4px; color: #e8c673; }
+.pkd-header span { font-size: 13px; color: #b9b3a5; }
+.pkd-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-block: 8px; color: #e8c673; font-size: 13px; }
+.pkd-controls button, .pkd-controls select { border: 1px solid #6f5629; background: #191a1c; color: #e8c673; border-radius: 8px; min-width: 34px; min-height: 34px; cursor: pointer; }
+.pkd-scroll { overflow: auto; max-width: 100%; padding-block: 4px 10px; overscroll-behavior-x: contain; }
+.pkd-extent { position: relative; overflow: clip; }
+.pkd-canvas { position: absolute; left: 0; top: 0; transform-origin: top left; }
+.pkd-heading, .pkd-card, .pkd-lines { position: absolute; box-sizing: border-box; }
+.pkd-heading { text-align: center; color: #e8c673; font-weight: 700; font-size: 14px; height: 30px; }
+.pkd-lines { pointer-events: none; overflow: visible; }
+.pkd-lines path { fill: none; stroke: #9b7938; stroke-width: 1.5; stroke-linejoin: round; }
+.pkd-card { border: 1px solid #65502a; border-radius: 8px; background: #171819; padding: 3px 7px; }
+.pkd-match-name { display: block; color: #d4ad58; font-size: 11px; line-height: 16px; }
+.pkd-player { display: flex; justify-content: space-between; align-items: center; gap: 4px; height: 37px; border-top: 1px solid #34312a; font-size: 13px; line-height: 1.3; }
+.pkd-name { min-width: 0; overflow-wrap: anywhere; line-height: 1.15; flex: 1; }
+.pkd-name > bdi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.pkd-name em { display: block; font-size: 10px; font-style: normal; color: #b9b3a5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pkd-bye { color: #e8c673; font-size: 10px; line-height: 1.2; flex: 0 0 3.2em; }
+.pkd-player strong { flex: none; color: #e8c673; }
+.pkd-player[data-winner=true] { color: #e8c673; }
+
+.pkd-player {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 33px 21px;
+  grid-template-areas: "name bye score";
+  direction: rtl;
+  text-align: right;
+}
+.pkd-name { grid-area: name; text-align: right; }
+.pkd-name > bdi { text-align: right; line-height: 12.5px; }
+.pkd-name em { text-align: right; line-height: 11px; }
+.pkd-bye { grid-area: bye; text-align: center; }
+.pkd-player strong { grid-area: score; text-align: left; direction: ltr; }
+.pkd-lines .pkd-champion-line { stroke: #e8c673; stroke-width: 2; }
+.pkd-champion {
+  position: absolute;
+  box-sizing: border-box;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  border: 1px solid #e8c673;
+  border-radius: 8px;
+  background: #171819;
+  padding: 5px 8px;
+  text-align: center;
+  font-size: 13px;
+}
+.pkd-trophy { font-size: 20px; line-height: 1.15; }
+.pkd-champion-name { max-width: 100%; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.15; }
+.pkd-champion-id { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #b9b3a5; font-size: 11px; }
+.pkd-champion small { color: #e8c673; }
+.pkd-champion-title { display: flex; align-items: center; gap: 4px; color: #e8c673; }

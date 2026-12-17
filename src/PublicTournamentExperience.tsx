@@ -2,7 +2,7 @@ import { persianDisplayText } from './persianDisplayText';
 import { useEffect, useState, type ReactNode } from 'react';
 import { supabase } from './supabase';
 import PublicKnockoutDiagram from './PublicKnockoutDiagram';
-import { adaptPublicKnockout, type PublicBracket } from './publicTournamentReadAdapter';
+import type { PublicBracket } from './publicTournamentReadAdapter';
 
 type Experience = {
   title: string;
@@ -93,7 +93,7 @@ export default function PublicTournamentExperience({ tournamentId, registration 
           {experience.rules && !experience.registration_available && <details><summary>قوانین مسابقه</summary><p>{persianDisplayText(experience.rules)}</p></details>}
         </>}
     </article>
-    {experience?.bracket ? <PublicKnockoutDiagram bracket={adaptPublicKnockout(tournamentId, experience.bracket)}/>
+    {experience?.bracket ? <PublicKnockoutDiagram bracket={experience.bracket}/>
       : experience?.registration_available ? registration : null}
   </div>;
 }
