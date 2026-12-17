@@ -161,10 +161,7 @@ drop function private.p06_can_read_raw(uuid,text[]),
   private.p02_validate_members(uuid,uuid),
   private.p02_check_eligible(uuid,text),
   private.p02_is_eligible(uuid,text),
-  private.p02_game_matches(text,private.p02_league_game),
-  private.p02_rules_valid(jsonb),
-  private.p02_score_rule_valid(jsonb),
-  private.p02_rule_integer(jsonb,integer,integer) restrict;
+  private.p02_game_matches(text,private.p02_league_game) restrict;
 drop table private.p07_registry_revision,
   private.p07_registry_roster,
   private.p07_evaluation,
@@ -181,6 +178,11 @@ drop table private.p07_registry_revision,
   private.p02_registration_config,
   private.p02_legacy_tournament_link,
   private.p02_league_game restrict;
+-- The registration config CHECK depends on p02_rules_valid; remove it only
+-- after its owning table is gone. Keep RESTRICT for all objects.
+drop function private.p02_rules_valid(jsonb),
+  private.p02_score_rule_valid(jsonb),
+  private.p02_rule_integer(jsonb,integer,integer) restrict;
 -- Remove explicit grants on legacy objects before dropping the new role.
 revoke all privileges on schema public, private from p08_match_writer;
 revoke all privileges on table public.matches, public.tournament_results from p08_match_writer;
