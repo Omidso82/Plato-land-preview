@@ -183,8 +183,9 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   const groups=data?.group?readGroupStage(data.group):[];
   const pendingGroup=groups.some(group=>!group.complete||group.unresolvedTie);
   const sections=[['overview','وضعیت'],...(allowed('registrations')?[['roster','ثبت‌نام و ذخیره']]:[]),
-    ...(grouped&&(allowed('groups')||allowed('results')||allowed('schedule'))?[['groups','مرحلهٔ گروهی']]:[]),
-    ...(resultAccess||allowed('schedule')?[['knockout','حذفی، فینال و رده‌بندی']]:[])];
+    ...(grouped&&(allowed('groups')||allowed('results'))?[['groups','مرحلهٔ گروهی']]:[]),
+    ...(resultAccess||allowed('groups')&&allowed('schedule')?[['knockout','حذفی، فینال و رده‌بندی']]:[]),
+    ...(data?.schedule?[['schedule','زمان‌بندی']]:[])];
   const visibleView=sections.some(([key])=>key===view)?view:'overview';
   const act=(label:string,command:AdminCommand,reason?:string)=><Action label={label} reason={reason} busy={busy} onClick={()=>void submit(command)}/>;
   const setDraftPreset=(nextFormat:string, teams:boolean)=>{
@@ -302,6 +303,21 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
         {data.group&&!data.group.finalized&&resultAccess&&act('تأیید نتایج گروهی',{kind:'confirm-groups',expectedRevision:data.group.revision},
           pendingGroup?'ابتدا نتایج ناقص و تساوی‌های حل‌نشده را بررسی کنید.':undefined)}
       </>}
+      {visibleView==='schedule'&&<div className="p05-list">
+        {!data.schedule?.length&&<p>هنوز بازی‌ای برای زمان‌بندی وجود ندارد.</p>}
+        {data.schedule?.map(match=><details key={match.id}>
+          <summary><bdi>{match.label}</bdi></summary>
+          {match.scheduledAt&&<p>{new Date(match.scheduledAt).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})}</p>}
+          {match.editable&&!closed&&<form className="p05-form" onSubmit={event=>{
+            event.preventDefault();
+            const time=String(new FormData(event.currentTarget).get('time'))+':00+03:30';
+            void submit(match.knockoutRevision===undefined
+              ? {kind:'schedule',matchId:match.id,scheduledAt:time}
+              : {kind:'knockout-schedule',matchId:match.id,scheduledAt:time,revision:match.knockoutRevision});
+          }}><label>زمان بازی به وقت تهران<input type="datetime-local" name="time" required/></label>
+            <button className="outline-button" disabled={busy}>ذخیره زمان</button></form>}
+        </details>)}
+      </div>}
       {visibleView==='knockout'&&<>
         {!data.knockout&&!grouped&&seedControls}
         {!data.knockout&&resultAccess&&act('قرعهٔ رسمی حذفی',{kind:'draw',orderedPlayerIds:!grouped?seedOrder:undefined},!data.rosterLocked?'ابتدا فهرست را تأیید کنید.':grouped&&!data.group?.finalized?'ابتدا صعودکنندگان گروه‌ها را تأیید کنید.':undefined)}

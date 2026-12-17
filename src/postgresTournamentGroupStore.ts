@@ -8,6 +8,17 @@ export interface GroupPgConnection {
   release(): void;
 }
 
+// The surrounding transaction must roll back if a scoped statement fails.
+export async function writeManagedMatchRows<Row = Record<string, unknown>>(
+  query: GroupPgConnection['query'], tournamentId: string, sql: string, values: unknown[],
+) {
+  await query("select set_config('plato.p08_write_tournament',$1,true)", [tournamentId]);
+  await query('set local role p08_match_writer');
+  const result = await query<Row>(sql, values);
+  await query('set local role none');
+  return result;
+}
+
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
   if (value && typeof value === 'object') return '{' + Object.entries(value).sort(([a],[b]) => a.localeCompare(b))
@@ -55,7 +66,7 @@ export function postgresTournamentGroupStore(connect: () => Promise<GroupPgConne
         };
         const insertMatch = async (match: GroupFixture) => {
           if (match.tournament_id !== tournamentId) throw new Error('Invalid tournament match');
-          await query(`insert into public.matches
+          await writeManagedMatchRows(query, tournamentId, `insert into public.matches
             (id,tournament_id,player_one_id,player_two_id,status,reported_by,p03_group_id,p03_round,p03_revision,p03_playoff)
             values ($1,$2,$3,$4,'scheduled',$5,$6,$7,0,$8)`,
           [match.id,tournamentId,match.player_one_id,match.player_two_id,actorId,match.groupId,match.round,match.playoff ?? false]);
@@ -85,13 +96,13 @@ export function postgresTournamentGroupStore(connect: () => Promise<GroupPgConne
           },
           async saveMatch(match, previousRevision) {
             await requireSection('results');
-            const result = await query(`update public.matches set player_one_score=$3,player_two_score=$4,winner_id=$5,
+            const result = await writeManagedMatchRows(query, tournamentId, `update public.matches set player_one_score=$3,player_two_score=$4,winner_id=$5,
               status=$6,p03_outcome=$7,p03_revision=$8,reported_by=$9,updated_at=clock_timestamp()
               where tournament_id=$1 and id=$2 and p03_group_id is not null and p03_revision=$10`,
             [tournamentId,match.id,match.player_one_score,match.player_two_score,match.winner_id,
               match.status,match.outcome,match.revision,actorId,previousRevision]);
             if (result.rowCount !== 1) throw new Error('Stale match revision');
-            if (rules.team?.mode === 'member_matrix') await query(
+            if (rules.team?.mode === 'member_matrix') await writeManagedMatchRows(query, tournamentId,
               'update public.matches set p05_team_legs=$3 where tournament_id=$1 and id=$2',
               [tournamentId,match.id,match.teamLegs?JSON.stringify(match.teamLegs):null]);
           },
@@ -102,7 +113,7 @@ export function postgresTournamentGroupStore(connect: () => Promise<GroupPgConne
           async replaceGroupStandings(rows) {
             for (const row of rows) {
               if (row.tournament_id !== tournamentId) throw new Error('Invalid standing tournament');
-              await query(`insert into public.tournament_results(tournament_id,player_id,points,wins,losses,score_for,score_against)
+              await writeManagedMatchRows(query, tournamentId, `insert into public.tournament_results(tournament_id,player_id,points,wins,losses,score_for,score_against)
                 values($1,$2,$3,$4,$5,$6,$7) on conflict(tournament_id,player_id) do update set
                 points=excluded.points,wins=excluded.wins,losses=excluded.losses,
                 score_for=excluded.score_for,score_against=excluded.score_against`,

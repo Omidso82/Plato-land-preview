@@ -1,7 +1,7 @@
 begin;
-insert into private.p03_group_stage(tournament_id,groups) values(fi(1),'[]');
 insert into public.matches(id,tournament_id) values(fi(21),fi(1));
 insert into public.tournament_results(tournament_id,player_id,points) values(fi(1),fi(3),3);
+insert into private.p03_group_stage(tournament_id,groups) values(fi(1),'[]');
 set local role authenticated;
 do $$ begin
   begin

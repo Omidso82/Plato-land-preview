@@ -5,6 +5,7 @@ returns boolean language sql stable security definer set search_path = '' as $$
   select exists (select 1 from private.p02_registration_config where tournament_id = id)
 $$;
 alter table public.matches add column p05_team_legs jsonb;
+grant update (p05_team_legs) on public.matches to p08_match_writer;
 create table private.p05_member_change_token (registration_id uuid primary key, tx xid8 not null);
 create table private.p05_member_history (
   id uuid primary key default gen_random_uuid(), registration_id uuid not null,

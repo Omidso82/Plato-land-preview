@@ -21,6 +21,13 @@ export type AdaptiveSnapshot = {
   roster?: AdminRosterRow[];
   teams?: { registrationId:string; playerId:string; name:string; members:{platoId:string;name:string;captain:boolean}[] }[];
   seedCandidates?: { player_id: string; display_name: string; plato_id: string }[];
+  schedule?: {
+    id: string;
+    label: string;
+    scheduledAt?: string | null;
+    editable: boolean;
+    knockoutRevision?: number;
+  }[];
   group?: GroupStage;
   knockout?: { plan: KnockoutPlan; revision: number };
 };

@@ -12,7 +12,7 @@ const id=(n:number)=>'00000000-0000-0000-0000-'+String(n).padStart(12,'0');
 Deno.test('adaptive API scopes roles and completes group and direct team tournaments on PostgreSQL', async()=>{
   const host=Deno.env.get('P05_PG_SOCKET');
   if(!host?.startsWith('/tmp/'))throw Error('Temporary Unix socket required');
-  const pool=new pg.Pool({host,port:55432,database:'p05_fixture',user:'postgres'});
+  const pool=new pg.Pool({host,port:55432,database:Deno.env.get('P05_PG_DATABASE') ?? 'p05_fixture',user:'postgres'});
   const handler=createAdaptiveAdmin(async()=>await pool.connect() as unknown as GroupPgConnection,request=>({auth:{
     getUser:()=>Promise.resolve({data:{user:request.headers.get('authorization')?{id:request.headers.get('authorization')!}:null},error:null}),
   }}));
@@ -61,6 +61,18 @@ Deno.test('adaptive API scopes roles and completes group and direct team tournam
       await assertRejects(()=>legacyLane.query('insert into public.matches(id,tournament_id) values($1,$2)',[id(98),id(1)]),
         Error,'Official group stage writes require the trusted writer');
     } finally { await legacyLane.query('rollback');legacyLane.release(); }
+
+    const ownerConnection = await pool.connect();
+    try {
+      await ownerConnection.query('begin');
+      await ownerConnection.query(`create function public.fixture_legacy_definer() returns void
+        language sql security definer set search_path='' as $$
+          insert into public.matches(id,tournament_id) values(public.fi(96),public.fi(1))
+        $$`);
+      await ownerConnection.query('set local role authenticated');
+      await assertRejects(() => ownerConnection.query('select public.fixture_legacy_definer()'),
+        Error,'Official group stage writes require the trusted writer');
+    } finally { await ownerConnection.query('rollback');ownerConnection.release(); }
 
     for(const [mode,series,offset,shared] of [['groups_knockout',12,1000,false],['knockout_only',13,2000,false],['knockout_only',14,3000,true]] as const) {
       const {group,...rest}=groupRules;
@@ -144,6 +156,20 @@ Deno.test('adaptive API scopes roles and completes group and direct team tournam
     assertEquals(individualDraw.knockout?.plan.entrantCount,24);
     assertEquals(individualDraw.group,undefined);
     assertEquals(individualGroup.knockout,undefined);
+    const scopedSchedule = await call(94,id(1));
+    assertEquals(scopedSchedule.status,200);
+    assertEquals(scopedSchedule.data.permissions,['schedule']);
+    assertEquals(scopedSchedule.data.group,undefined);
+    assertEquals(scopedSchedule.data.knockout,undefined);
+    assertEquals(scopedSchedule.data.teams,undefined);
+    assertEquals(scopedSchedule.data.roster,undefined);
+    assertEquals(Object.keys(scopedSchedule.data.schedule[0]).sort(),['editable','id','label','scheduledAt']);
+    const matchId = scopedSchedule.data.schedule[0].id;
+    const time = '2027-01-01T10:00:00Z';
+    const changedSchedule = await execute(94,id(1),{kind:'schedule',matchId,scheduledAt:time});
+    assertEquals(changedSchedule.schedule?.find(row=>row.id===matchId)?.scheduledAt,'2027-01-01T10:00:00.000Z');
+    assertEquals((await call(94,id(3))).status,403);
+
     const legacy=await pool.query('select status from public.tournaments where id=$1',[id(2)]);
     assertEquals(legacy.rows[0].status,'published');
   }finally{await pool.end()}

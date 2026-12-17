@@ -11,6 +11,10 @@ socket = Path(os.environ["P05_PG_SOCKET"]).resolve()
 if not socket.is_relative_to("/tmp"):
     raise SystemExit("A disposable PostgreSQL Unix socket under /tmp is required")
 dsn = f"host={socket} port=55432 user=postgres dbname="
+database = os.environ.get('P05_PG_DATABASE', 'p05_fixture')
+if not re.fullmatch(r'p05_[a-z0-9_]+', database):
+    raise SystemExit('A disposable P05 database name is required')
+
 def sql(name):
     return re.sub(r'^\\set .*\n','',(root/name).read_text(),flags=re.M)
 with psycopg.connect(dsn+'postgres',autocommit=True) as db:
@@ -23,9 +27,11 @@ with psycopg.connect(dsn+'postgres',autocommit=True) as db:
       if not exists (select from pg_roles where rolname='authenticated') then create role authenticated; end if;
       if not exists (select from pg_roles where rolname='service_role') then create role service_role; end if;
     end $$;""")
-    db.execute('create database p05_fixture template template0 owner postgres')
+    if db.execute("select exists(select 1 from pg_roles where rolname='p08_match_writer')").fetchone()[0]:
+        raise SystemExit('Use a cluster without a pre-existing P08 writer role')
+    db.execute(f'create database {database} template template0 owner postgres')
 try:
-    with psycopg.connect(dsn+'p05_fixture',autocommit=True) as db:
+    with psycopg.connect(dsn+database,autocommit=True) as db:
         setup=re.sub(r'^create role .*;\n','',sql('tests/p02-registration-bootstrap.sql'),flags=re.M)
         db.execute(setup)
         db.execute('alter table public.registrations add display_name text; alter table public.tournaments add created_at timestamptz default now(), add series_name text; create table auth.users(id uuid primary key); drop table public.tournament_knockout_draws;')
@@ -46,6 +52,10 @@ try:
         db.execute(re.search(r"^create or replace function public.review_tournament_registration\(.*?^\$function\$;",scoped,re.M|re.S).group())
         db.execute(sql('tests/p05-admin-fixture.sql'))
         db.execute(sql('ops/universal-tournament/p05/20261216040000_adaptive_admin_candidate.sql'))
+        db.execute("""alter table public.matches enable row level security;
+          alter table public.tournament_results enable row level security;
+          create policy fixture_legacy_matches on public.matches to authenticated using(true) with check(true);
+        """)
         print(db.execute('show server_version').fetchone()[0],flush=True)
     if os.environ.get("P05_BROWSER_FIXTURE") == "true":
         subprocess.run(["deno","run","--no-lock","--node-modules-dir=none","--allow-env","--allow-net",
@@ -56,4 +66,5 @@ try:
                     "tests/p05-admin-postgres.test.ts"], cwd=root, check=True)
 finally:
     with psycopg.connect(dsn+'postgres',autocommit=True) as db:
-        db.execute('drop database p05_fixture with (force)')
+        db.execute(f'drop database {database} with (force)')
+        db.execute('drop role if exists p08_match_writer')

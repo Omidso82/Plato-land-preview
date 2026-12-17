@@ -2,7 +2,7 @@ import { aggregateTeamMatch } from '../../../src/teamMatch.ts';
 import { resolveKnockoutSlot } from '../../../src/tournamentKnockout.ts';
 import type { AdminCommand, AdminEvent, AdminPermission, AdminRosterRow, AdaptiveSnapshot } from '../../../src/adaptiveTournamentContract.ts';
 import { readTournamentRules } from '../../../src/tournamentRules.ts';
-import { readPostgresGroupStage, postgresTournamentGroupStore, type GroupPgConnection } from '../../../src/postgresTournamentGroupStore.ts';
+import { readPostgresGroupStage, postgresTournamentGroupStore, writeManagedMatchRows, type GroupPgConnection } from '../../../src/postgresTournamentGroupStore.ts';
 import { postgresTournamentKnockout, readVersionedKnockoutDraw } from '../../../src/postgresTournamentKnockout.ts';
 import { applyOwnerTieDecision, confirmGroupResults, prepareGroupPlayoff, prepareGroupSchedule, saveGroupResult } from '../../../src/tournamentGroupOperations.ts';
 
@@ -66,12 +66,19 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
       ? (await query<NonNullable<AdaptiveSnapshot['seedCandidates']>[number]>(`select player_id,display_name,plato_id
         from public.registrations where tournament_id=$1 and status in ('approved','registered') and not is_reserve
         order by created_at,id`,[id])).rows : undefined;
-    const stageAccess = permissions.some(permission=>permission!=='registrations');
-    const group = stageAccess ? await readPostgresGroupStage(query,id,rules) : undefined;
-    const draw = stageAccess ? (await query<{ draw: unknown; revision:number }>(
+    const stageAccess = permissions.includes('groups') || permissions.includes('results');
+    const scheduleOnlyView = !stageAccess && permissions.includes('schedule');
+    const group = stageAccess || scheduleOnlyView ? await readPostgresGroupStage(query,id,rules) : undefined;
+    const draw = stageAccess || scheduleOnlyView ? (await query<{ draw: unknown; revision:number }>(
       'select draw,revision from public.tournament_knockout_draws where tournament_id=$1',[id])).rows[0] : undefined;
     const plan = draw && readVersionedKnockoutDraw(draw.draw);
-    const teams = rules.team ? (await query<NonNullable<AdaptiveSnapshot['teams']>[number]>(`select
+    const schedule: AdaptiveSnapshot['schedule'] = scheduleOnlyView ? [
+      ...(group?.matches ?? []).map((match,index) => ({ id:match.id, label:`گروه ${match.groupId} · دور ${match.round} · بازی ${index+1}`, scheduledAt:match.scheduled_at,
+        editable:match.status==='scheduled' })),
+      ...(plan?.matches ?? []).map(match => ({ id:match.id, label:match.id, scheduledAt:match.scheduledAt,
+        editable:!match.recordedDecision, knockoutRevision:draw!.revision })),
+    ] : undefined;
+    const teams = rules.team && (stageAccess || permissions.includes('registrations')) ? (await query<NonNullable<AdaptiveSnapshot['teams']>[number]>(`select
       r.id as "registrationId",r.player_id as "playerId",coalesce(to_jsonb(r)->>'team_name',r.display_name) as name,
       coalesce((select jsonb_agg(jsonb_build_object('platoId',m.plato_id,'name',coalesce(to_jsonb(m)->>'display_name',m.plato_id),
         'captain',m.is_captain) order by m.is_captain desc,m.plato_id) from public.registration_members m where m.registration_id=r.id),'[]') as members
@@ -79,7 +86,7 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
       [id,permissions.includes('registrations')])).rows : undefined;
     return { teams, event:{id:eventId,title,status}, rules, owner, permissions, roster,
       pendingMain, seedCandidates, registrationOpen:event.registration_open, rosterLocked:Boolean(event.roster_locked_at),
-      publicBracket:Boolean(event.public_bracket), group, knockout:plan && draw ? {plan,revision:draw.revision} : undefined };
+      publicBracket:Boolean(event.public_bracket), schedule, group:stageAccess ? group : undefined, knockout:stageAccess && plan && draw ? {plan,revision:draw.revision} : undefined };
   }
 
   async function define(query: Query, actor: User, command: Extract<AdminCommand,{ kind:'define' }>) {
@@ -113,7 +120,7 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
       if (!uuid(command.matchId) || typeof command.scheduledAt !== 'string' || !Number.isFinite(Date.parse(command.scheduledAt))) {
         throw new AdminError(400,'زمان یا شناسهٔ بازی معتبر نیست.');
       }
-      const updated = await query(`update public.matches set scheduled_at=$3 where tournament_id=$1
+      const updated = await writeManagedMatchRows(query,id,`update public.matches set scheduled_at=$3 where tournament_id=$1
         and id=$2 and p03_group_id is not null and status='scheduled'`,[id,command.matchId,command.scheduledAt]);
       if (updated.rowCount !== 1) throw conflict('زمان فقط برای بازی گروهیِ بدون نتیجه قابل تغییر است.');
       return;
