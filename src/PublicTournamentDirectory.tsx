@@ -47,7 +47,7 @@ function TournamentCards({ entries, knockoutIds }: { entries: readonly PublicTou
           </div>
           <a className="tournament-directory__action" href={entry.href} aria-label={action + '، ' + persianDisplayText(entry.title)}>{action}</a>
         </div>
-        {entry.knockoutId && knockoutIds.has(entry.knockoutId) && <PublicTournamentKnockout tournamentId={entry.knockoutId} title={persianDisplayText(entry.title)}/>}
+        {entry.knockoutId && entry.knockoutId !== 'd0c00d7d-c544-42d7-9bc6-a49163f3d430' && knockoutIds.has(entry.knockoutId) && <PublicTournamentKnockout tournamentId={entry.knockoutId} title={persianDisplayText(entry.title)}/>}
       </li>;
     })}
   </ul>;
