@@ -6,7 +6,11 @@ import type { GroupPgConnection } from '../../../src/postgresTournamentGroupStor
 import { createTournamentRouter } from './router.ts';
 import { limitedTournamentConnection } from './runtime.ts';
 
+// Silent installation: no connection, Auth request, or Telegram delivery can start.
+// This build-time lock may only be removed after the operational access gate.
+const installationOnly = true;
 function configure() {
+  if(installationOnly)throw new Error('Tournament runtime installation lock');
   if(Deno.env.get('P08_RUNTIME_ENABLED')!=='true')throw new Error('Tournament runtime is disabled');
   const authOrigin = new URL(Deno.env.get('SUPABASE_URL')??'');
   const publicKey = Deno.env.get('SUPABASE_ANON_KEY')??'';
