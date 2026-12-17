@@ -8,9 +8,9 @@ type LegacyProjection = {
 };
 
 export async function readLegacyMenchPrediction(
-  query: GroupPgConnection['query'], id: string,
+  query: GroupPgConnection['query'], id: string, restricted=false,
 ): Promise<PublishedTournament | undefined> {
-  const { rows:[row] } = await query<LegacyProjection>(`select t.title,t.status,d.revision,
+  const { rows:[row] } = await query<LegacyProjection>(restricted?'select title,status,revision,bracket,schedule from private.p08_prediction_legacy($1::uuid)':`select t.title,t.status,d.revision,
     public.tournament_knockout_public_bracket(t.id) as bracket,
     coalesce((select jsonb_object_agg(m->>'key',m->>'scheduled_at')
       from jsonb_array_elements(d.draw->'matches') m where m->>'scheduled_at' is not null),'{}') as schedule
