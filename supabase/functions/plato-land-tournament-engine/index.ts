@@ -51,7 +51,7 @@ function configure() {
   return createTournamentRouter(verify,identity=>{
     const authenticate=()=>({auth:{getUser:()=>Promise.resolve({data:{user:identity},error:null})}});
     return {admin:createAdaptiveAdmin(connect,authenticate),
-      publication:createPublicationServer(connect,authenticate,sender),prediction:createPredictionServer(connect,authenticate)};
+      publication:createPublicationServer(connect,authenticate,sender,true),prediction:createPredictionServer(connect,authenticate)};
   });
 }
 let handler: ReturnType<typeof configure> | undefined;
