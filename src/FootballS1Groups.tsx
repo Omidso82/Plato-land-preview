@@ -14,6 +14,7 @@ type Snapshot = {
   footballSeeds?: Record<string, FootballSeed>;
   scores?: Record<string, unknown>;
   knockoutRounds?: unknown[];
+  footballBracketLocked?: boolean;
 };
 
 export default function FootballS1Groups({ players, registrationClosed, rosterReady, shuffle }: {
@@ -48,7 +49,7 @@ export default function FootballS1Groups({ players, registrationClosed, rosterRe
   const groups = snapshot?.groups ?? [];
   const results = snapshot?.footballResults ?? {};
   const rankings = groups.map(group => rankFootballGroup(group.players, results));
-  const hasKnockout = Boolean(snapshot?.knockoutRounds?.length);
+  const hasKnockout = Boolean(snapshot?.footballBracketLocked || snapshot?.knockoutRounds?.length);
   const hasLegacyScores = !snapshot?.footballResults && Object.keys(snapshot?.scores ?? {}).length > 0;
   const canDraw = Boolean(record && rosterReady && footballDrawAllowed(
     registrationClosed, players.length, Object.keys(results).length > 0 || hasKnockout || hasLegacyScores,
@@ -59,37 +60,17 @@ export default function FootballS1Groups({ players, registrationClosed, rosterRe
     return first === null ? (second === null ? 0 : 1) : second === null ? -1 : second - first;
   });
 
-  async function save(next: Snapshot, drawing = false) {
+  async function save(action: 'draw' | 'result' | 'bracket', payload: object = {}) {
     if (!supabase || !record || writing.current) return;
     writing.current = true;
     setBusy(true);
     setMessage('');
     try {
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      if (authError || !user) throw new Error('نشست مدیر معتبر نیست.');
-      if (drawing) {
-        const { data, error } = await supabase.from('tournaments')
-          .select('status,registration_open,registration_ends_at').eq('id', FOOTBALL_S1_ID).single();
-        if (error || data.status !== 'published' || (data.registration_open &&
-          !(data.registration_ends_at && Date.parse(data.registration_ends_at) <= Date.now()))) {
-          throw new Error('بسته‌بودن ثبت‌نام در سرور تأیید نشد.');
-        }
-        const { data: roster, error: rosterError } = await supabase.from('registrations').select('id')
-          .eq('tournament_id', FOOTBALL_S1_ID).in('status', ['approved', 'registered']).eq('is_reserve', false);
-        const expected = new Set(players.map(player => player.id));
-        if (rosterError || roster.length !== expected.size || roster.some(row => !expected.has(row.id))) {
-          throw new Error('فهرست تأییدشدگان تغییر کرده است. فهرست را دوباره بارگیری کنید.');
-        }
-      }
-      const updated_at = new Date(Math.max(Date.now(), record.version ? Date.parse(record.version) + 1 : 0)).toISOString();
-      const payload = { snapshot: next, updated_by: user.id, updated_at };
-      const table = supabase.from('competition_snapshots');
-      const query = record.version
-        ? table.update(payload).eq('tournament_id', FOOTBALL_S1_ID).eq('updated_at', record.version)
-        : table.insert({ ...payload, tournament_id: FOOTBALL_S1_ID });
-      const { data, error } = await query.select('updated_at').maybeSingle();
-      if (error || !data) throw new Error('ذخیره انجام نشد. مجوز و نسخه جاری را با تازه‌سازی صفحه بررسی کنید.');
-      setRecord({ snapshot: next, version: data.updated_at });
+      const { data, error } = await supabase.rpc('football_s1_manage', {
+        p_action: action, p_version: record.version, p_payload: payload,
+      });
+      if (error || !data) throw new Error(error?.message || 'ذخیره انجام نشد.');
+      setRecord({ snapshot: data.snapshot, version: data.updated_at });
       setMessage('ذخیره شد.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'ذخیره انجام نشد.');
@@ -102,10 +83,7 @@ export default function FootballS1Groups({ players, registrationClosed, rosterRe
   function draw() {
     if (!canDraw || busy || rankedSeeds.some(player => seeds[player.id] && !validSeed(seeds[player.id]))) return;
     const eligibleSeeds = Object.fromEntries(rankedSeeds.flatMap(player => seeds[player.id] ? [[player.id, seeds[player.id]]] : []));
-    void save({
-      ...snapshot, drawReady: true, groups: drawFootballGroups(rankedSeeds, shuffle),
-      footballSeeds: eligibleSeeds, footballResults: {},
-    }, true);
+    void save('draw', { groups: drawFootballGroups(rankedSeeds, shuffle), footballSeeds: eligibleSeeds });
   }
 
   return <section className="live-section">
@@ -136,6 +114,10 @@ export default function FootballS1Groups({ players, registrationClosed, rosterRe
     <button type="button" className="gold-button"
       disabled={!canDraw || busy || rankedSeeds.some(player => seeds[player.id] && !validSeed(seeds[player.id]))}
       onClick={draw}>{snapshot?.drawReady ? 'قرعه‌کشی مجدد' : 'اجرای قرعه‌کشی'}</button>
+    {snapshot?.footballBracketLocked ? <p>براکت رسمی در بخش مدیریت مرحله حذفی قفل شده است.</p> :
+      groups.length > 0 && <button type="button" className="gold-button"
+        disabled={busy || hasKnockout || hasLegacyScores || rankings.some(group => group.qualifiers.length !== 2 || group.rows[0].rank === group.rows[1].rank)}
+        onClick={() => void save('bracket')}>ساخت و قفل براکت رسمی از صعودکنندگان</button>}
     <div className="group-grid">
       {groups.map((group, index) => {
         const ranking = rankings[index];
@@ -154,16 +136,15 @@ export default function FootballS1Groups({ players, registrationClosed, rosterRe
               const data = new FormData(event.currentTarget);
               const score = parseFootballResult(String(data.get('home')), String(data.get('away')));
               if (!score || busy || hasLegacyScores || hasKnockout) return;
-              const nextResults = { ...results, [match.key]: score };
-              const scores = Object.fromEntries(groups.flatMap(item => rankFootballGroup(item.players, nextResults).rows
-                .map(({ player, played, won, lost, points }) => [player.id, { played, won, lost, points }])));
-              void save({ ...snapshot, footballResults: nextResults, scores });
+              void save('result', { matchKey: match.key, ...score });
             }}>
-              <label>{match.home.name}<input name="home" required type="number" min="0" step="1" defaultValue={result?.home} /></label>
-              <label>{match.away.name}<input name="away" required type="number" min="0" step="1" defaultValue={result?.away} /></label>
+              <label>{match.home.name}<input name="home" required type="number" min="0" max="999999999" step="1" defaultValue={result?.home} /></label>
+              <label>{match.away.name}<input name="away" required type="number" min="0" max="999999999" step="1" defaultValue={result?.away} /></label>
               <button type="submit" className="outline-button" disabled={busy || hasLegacyScores || hasKnockout}>ثبت نتیجه</button>
             </form>;
           })}
+          {ranking.qualifiers.length === 2 && ranking.rows[0].rank === ranking.rows[1].rank &&
+            <p>برای تعیین سید براکت، تساوی رتبهٔ اول باید حل شود.</p>}
           <p>{ranking.qualifiers.length ? 'صعودکنندگان: ' + ranking.qualifiers.map(player => player.name).join('، ')
             : ranking.complete ? 'تساوی در مرز صعود حل نشده است.' : 'صعود پس از ثبت همه نتایج گروه مشخص می‌شود.'}</p>
         </section>;
