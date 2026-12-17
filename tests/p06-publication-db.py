@@ -13,7 +13,8 @@ if not socket.is_relative_to("/tmp"):
 dsn = f"host={socket} port=55432 user=postgres dbname="
 def sql(name):
     return re.sub(r'^\\set .*\n','',(root/name).read_text(),flags=re.M)
-p07 = os.environ.get("P07_FIXTURE") == "true"
+c2 = os.environ.get('P08_C2_FIXTURE') == 'true'
+p07 = c2 or os.environ.get("P07_FIXTURE") == "true"
 database = 'p07_fixture' if p07 else 'p06_fixture'
 with psycopg.connect(dsn+'postgres',autocommit=True) as db:
     if not db.execute("show server_version").fetchone()[0].startswith("17."):
@@ -25,6 +26,8 @@ with psycopg.connect(dsn+'postgres',autocommit=True) as db:
       if not exists (select from pg_roles where rolname='authenticated') then create role authenticated; end if;
       if not exists (select from pg_roles where rolname='service_role') then create role service_role; end if;
     end $$;""")
+    if db.execute("select exists(select 1 from pg_roles where rolname='p08_match_writer')").fetchone()[0]:
+        raise SystemExit('Use a cluster without a pre-existing P08 writer role')
     db.execute(f"create database {database} template template0 owner postgres")
 try:
     with psycopg.connect(dsn+database,autocommit=True) as db:
@@ -73,7 +76,8 @@ try:
     else:
         subprocess.run(["deno", "test", "--no-lock", "--node-modules-dir=none", "--allow-env",
                     "--allow-net", f"--allow-read={socket}", f"--allow-write={socket}",
-                    'tests/p07-postgres.test.ts' if p07 else 'tests/p06-publication-postgres.test.ts'], cwd=root, check=True)
+                    'tests/p08c2-multi-game.test.ts' if c2 else 'tests/p07-postgres.test.ts' if p07 else 'tests/p06-publication-postgres.test.ts'], cwd=root, check=True)
 finally:
     with psycopg.connect(dsn+'postgres',autocommit=True) as db:
         db.execute(f"drop database {database} with (force)")
+        db.execute("drop role if exists p08_match_writer")

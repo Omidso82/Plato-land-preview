@@ -25,7 +25,7 @@ export type PublicBracket = {
 
 export type PublicKnockoutMatch = TournamentReadMatch & { round: number };
 
-export type PublicKnockoutReadModel = TournamentReadModel & {
+export type PublicKnockoutReadModel = Omit<TournamentReadModel, 'matches'> & {
   matches: readonly PublicKnockoutMatch[];
   entrantCount: number;
   mainRoundSize: number;

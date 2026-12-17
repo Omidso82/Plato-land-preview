@@ -88,6 +88,7 @@ def main():
                 version = db.execute("show server_version").fetchone()[0]
                 assert version.startswith("17."), version
                 db.execute(sql("tests/p02-registration-bootstrap.sql"))
+                db.execute("create table public.matches(tournament_id uuid); create table public.tournament_results(tournament_id uuid)")
                 legacy = sql("supabase/migrations/20261211163330_tournament_lifecycle_registration_guards.sql")
                 reserve = re.search(
                     r"^CREATE OR REPLACE FUNCTION private.assign_registration_reserve\(\).*?^\$function\$;",

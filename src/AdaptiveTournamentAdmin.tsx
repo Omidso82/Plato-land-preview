@@ -3,21 +3,14 @@ import { supabase } from './supabase';
 import { readGroupStage } from './tournamentGroupStage';
 import { knockoutRankings, resolveKnockoutSlot } from './tournamentKnockout';
 import type { TeamLeg } from './teamMatch';
+import { tournamentRulePreset } from './tournamentRulePresets';
 import { readTournamentRules } from './tournamentRules';
-import type { AdaptiveSnapshot, AdminCommand, AdminEvent } from './adaptiveTournamentContract';
+import type { AdaptiveSnapshot, AdminCommand, AdminEvent, AdminSeries } from './adaptiveTournamentContract';
 import './adaptiveTournamentAdmin.css';
 
-const score = { min:0, max:7, winner_min:5, loser_max:4, allow_draw:false,
-  winner_method:'score', no_show:'forfeit', forfeit_score:[5,0] };
-const draftRules = {
-  schema_version:1,rules_revision:1,game_code:'backgammon',format:'groups_knockout',capacity_unit:'players',
-  seeding:'random',knockout:{third_place:true,allow_bye:true,score,stage_scores:{}},
-  group:{score,unresolved_tie:'owner_review',size:4,legs:1,qualifiers:2,points:{win:3,draw:0,loss:0},
-    tie_breakers:['score_difference','score_for','head_to_head']},
-};
 const statuses: Record<string,string> = {draft:'پیش‌نویس',published:'منتشرشده',ongoing:'در جریان',completed:'پایان‌یافته'};
 const stages: Record<string,string> = {preliminary:'مقدماتی',final:'فینال',third_place:'رده‌بندی'};
-type Listing = {events:AdminEvent[]; owner:boolean; series:{id:string;series_number:number}[]};
+type Listing = {events:AdminEvent[]; owner:boolean; series:AdminSeries[]};
 type Submit = (command:AdminCommand)=>Promise<void>;
 async function sessionToken() {
   const result = await supabase?.auth.getSession();
@@ -125,7 +118,8 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   const [view,setView]=useState('overview'),[error,setError]=useState(''),[busy,setBusy]=useState(false),[version,reload]=useState(0);
   const [notice,setNotice]=useState(''),[seedOrder,setSeedOrder]=useState<string[]>([]),[format,setFormat]=useState('groups_knockout');
   const [teamMode,setTeamMode]=useState(false);
-  const [rulesText,setRulesText]=useState(JSON.stringify(draftRules,null,2));
+  const [seriesId,setSeriesId]=useState(''),[rulesText,setRulesText]=useState('');
+  const selectedSeries=listing?.series.find(series=>series.id===seriesId);
   async function fetchAdmin<T>(eventId:string, command?:AdminCommand, signal?:AbortSignal):Promise<T> {
     const token=await getToken();
     const response=await fetch('/api/adaptive-tournament'+(eventId?'?id='+encodeURIComponent(eventId):''),{
@@ -172,7 +166,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     const fields=new FormData(event.currentTarget);
     try {
       const rules=readTournamentRules(JSON.parse(rulesText));
-      if(!rules||rules.format!==format)throw new Error('قوانین با قالب انتخاب‌شده سازگار نیستند.');
+      if(!rules||rules.format!==format||rules.game_code!==selectedSeries?.game_code||rules.capacity_unit!==(teamMode?'teams':'players'))throw new Error('قوانین با قالب انتخاب‌شده سازگار نیستند.');
       void submit({kind:'define',rules,title:String(fields.get('title')),seriesId:String(fields.get('series')),capacity:Number(fields.get('capacity'))});
     }catch(e){setError(e instanceof SyntaxError?'متن تنظیمات JSON معتبر نیست.':String((e as Error).message))}
   }
@@ -188,12 +182,24 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     ...(data?.schedule?[['schedule','زمان‌بندی']]:[])];
   const visibleView=sections.some(([key])=>key===view)?view:'overview';
   const act=(label:string,command:AdminCommand,reason?:string)=><Action label={label} reason={reason} busy={busy} onClick={()=>void submit(command)}/>;
-  const setDraftPreset=(nextFormat:string, teams:boolean)=>{
-    const {group,...rest}=draftRules;
-    const base=nextFormat==='groups_knockout'?draftRules:{...rest,format:nextFormat};
-    setRulesText(JSON.stringify(teams?{...base,capacity_unit:'teams',
-      team:{size:2,mode:'shared',roster_changes:'locked'}}:base,null,2));
-  };
+  function selectSeries(id:string) {
+    setSeriesId(id);
+    const game=listing?.series.find(series=>series.id===id)?.game_code;
+    const preset=game?tournamentRulePreset(game):undefined;
+    setFormat(preset?.format??'groups_knockout');
+    setTeamMode(false);
+    setRulesText(preset?JSON.stringify(preset,null,2):'');
+  }
+  function setDraftPreset(nextFormat:string, teams:boolean) {
+    let rules;
+    try { rules=readTournamentRules(JSON.parse(rulesText)); } catch { return; }
+    if (!rules) return;
+    const {group,team,...rest}=rules;
+    const nextGroup=group??tournamentRulePreset(rules.game_code)?.group;
+    setRulesText(JSON.stringify({...rest,format:nextFormat,capacity_unit:teams?'teams':'players',
+      ...(nextFormat==='groups_knockout'?{group:nextGroup}:{}),
+      ...(teams?{team:team??{size:2,mode:'shared',roster_changes:'locked'}}:{})},null,2));
+  }
   const name=(playerId:string)=>data?.group?.groups.flatMap(group=>group.entrants).find(player=>player.playerId===playerId)?.displayName
     ||data?.group?.groups.flatMap(group=>group.entrants).find(player=>player.playerId===playerId)?.publicId||'جایگاه تعیین‌نشده';
 
@@ -214,7 +220,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     {listing?.owner&&<details className="p05-card"><summary>تعریف مسابقه و قوانین</summary>
       <form className="p05-form" onSubmit={define}>
         <label>عنوان<input name="title" required maxLength={120}/></label>
-        <label>سری رسمی<select name="series" required><option value="">انتخاب کنید</option>{listing.series.map(series=><option key={series.id} value={series.id}>سری {series.series_number.toLocaleString('fa-IR')}</option>)}</select></label>
+        <label>لیگ و سری رسمی<select name="series" required value={selectedSeries?.id??''} onChange={event=>selectSeries(event.target.value)}><option value="">انتخاب کنید</option>{listing.series.map(series=><option key={series.id} value={series.id}>{series.game_label} · {series.league_code} · سری {series.series_number.toLocaleString('fa-IR')}</option>)}</select></label>
         <div className="p05-fields"><label>قالب<select value={format} onChange={event=>{
           const next=event.target.value;setFormat(next);
           setDraftPreset(next,teamMode);
@@ -224,7 +230,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
         }}><option value="players">بازیکن</option><option value="teams">تیم</option></select></label>
         <label>ظرفیت {teamMode?'تیم':'بازیکن'}<input type="number" name="capacity" defaultValue={32} min={2} max={128} required/></label></div>
         <label>قوانین نسخه‌دار (JSON)<textarea dir="ltr" rows={8} value={rulesText} onChange={event=>setRulesText(event.target.value)} required/></label>
-        <button className="gold-button" disabled={busy||!listing.series.length}>ساخت پیش‌نویس</button>
+        <button className="gold-button" disabled={busy||!selectedSeries}>ساخت پیش‌نویس</button>
         {!listing.series.length&&<small>سری رسمیِ قابل اتصال وجود ندارد.</small>}
       </form>
     </details>}

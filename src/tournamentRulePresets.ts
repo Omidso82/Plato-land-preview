@@ -1,0 +1,25 @@
+import type { ScoreRule, TournamentRulesV1 } from './tournamentRules.ts';
+
+const decisive = (target: number): ScoreRule => ({
+  min:0, max:target, winner_min:target, loser_max:target-1, allow_draw:false,
+  winner_method:'score', no_show:'manual_review',
+});
+
+export function tournamentRulePreset(game: string): TournamentRulesV1 | undefined {
+  const base = { schema_version:1, rules_revision:1, game_code:game,
+    capacity_unit:'players', seeding:'random' } as const;
+  if (game==='mench') {
+    return {...base,format:'knockout_only',knockout:{third_place:true,allow_bye:true,
+      score:decisive(2),stage_scores:{final:decisive(4),third_place:decisive(4)}}};
+  }
+  if (game!=='backgammon' && game!=='football') return undefined;
+  const football = game==='football';
+  const score:ScoreRule = football
+    ? {...decisive(1),max:999,loser_max:998}
+    : {...decisive(5),max:7,no_show:'forfeit',forfeit_score:[5,0]};
+  return {...base,format:'groups_knockout',
+    knockout:{third_place:true,allow_bye:true,score,stage_scores:{}},
+    group:{score:{...score,allow_draw:football},unresolved_tie:football?'hold':'owner_review',
+      size:4,legs:1,qualifiers:2,points:{win:3,draw:football?1:0,loss:0},
+      tie_breakers:['score_difference','score_for','head_to_head']}};
+}

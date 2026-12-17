@@ -1,6 +1,6 @@
 import { aggregateTeamMatch } from '../../../src/teamMatch.ts';
 import { resolveKnockoutSlot } from '../../../src/tournamentKnockout.ts';
-import type { AdminCommand, AdminEvent, AdminPermission, AdminRosterRow, AdaptiveSnapshot } from '../../../src/adaptiveTournamentContract.ts';
+import type { AdminCommand, AdminEvent, AdminPermission, AdminRosterRow, AdminSeries, AdaptiveSnapshot } from '../../../src/adaptiveTournamentContract.ts';
 import { readTournamentRules } from '../../../src/tournamentRules.ts';
 import { readPostgresGroupStage, postgresTournamentGroupStore, writeManagedMatchRows, type GroupPgConnection } from '../../../src/postgresTournamentGroupStore.ts';
 import { postgresTournamentKnockout, readVersionedKnockoutDraw } from '../../../src/postgresTournamentKnockout.ts';
@@ -92,15 +92,20 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
   async function define(query: Query, actor: User, command: Extract<AdminCommand,{ kind:'define' }>) {
     const rules = readTournamentRules(command.rules);
     const title = typeof command.title === 'string' ? command.title.trim() : '';
-    if (!title || title.length > 120 || rules?.game_code !== 'backgammon' || (rules.capacity_unit === 'teams' && !rules.team) ||
+    if (!title || title.length > 120 || !rules || (rules.capacity_unit === 'teams' && !rules.team) ||
         !uuid(command.seriesId) || !Number.isInteger(command.capacity) || command.capacity < 2 || command.capacity > 128) {
       throw new AdminError(400,'عنوان، سری رسمی، ظرفیت یا قوانین معتبر نیست.');
     }
+    const series = (await query<AdminSeries>(`select s.id,s.series_number,s.league_code,m.game_code,m.game_label
+      from public.plato_land_league_series s join private.p02_league_game m on m.league_code=s.league_code
+      where s.id=$1 and s.series_number>=3 and s.lifecycle_status='planned'
+        and s.registration_source_table is null and s.registration_source_key is null`,[command.seriesId])).rows[0];
+    if (!series || rules.game_code!==series.game_code) throw new AdminError(400,'بازی با لیگ رسمی انتخاب‌شده سازگار نیست.');
     const settings = { progression:rules.format, capacity_unit:rules.capacity_unit, reserve_enabled:true,
       participation:rules.team?'team':'individual', teamSize:rules.team?.size, teamEntry:'preformed', require_profile_screenshot:false, publicBracket:false };
     const id = crypto.randomUUID();
     await query(`insert into public.tournaments(id,title,game_type,status,registration_open,capacity,platform_settings,created_by)
-      values($1,$2,'تخته‌نرد','draft',false,$3,$4,$5)`, [id,title,command.capacity,JSON.stringify(settings),actor.id]);
+      values($1,$2,$3,'draft',false,$4,$5,$6)`, [id,title,series.game_label,command.capacity,JSON.stringify(settings),actor.id]);
     await query('select public.p02_activate_registration($1,$2,$3)',[id,command.seriesId,JSON.stringify(rules)]);
     return id;
   }
@@ -183,11 +188,13 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
             where coalesce(t.platform_settings->>'p05_archived','false')<>'true'
               and exists(select from unnest($1::text[]) p where private.can_manage_tournament_section(t.id,p))
             order by t.title`,[sections])).rows;
-          const series = owner ? (await query<{id:string;series_number:number}>(`select id,series_number
-            from public.plato_land_league_series s where league_code='official_backgammon'
-              and lifecycle_status='planned' and registration_source_table is null and series_number>=3
+          const series = owner ? (await query<AdminSeries>(`select s.id,s.series_number,s.league_code,m.game_code,m.game_label
+            from public.plato_land_league_series s join private.p02_league_game m on m.league_code=s.league_code
+            where s.lifecycle_status='planned' and s.registration_source_table is null and s.registration_source_key is null
+              and s.series_number>=3
               and not exists(select 1 from private.p02_registration_config c where c.series_id=s.id)
-            order by series_number`)).rows : [];
+              and not exists(select 1 from private.p02_legacy_tournament_link l where l.series_id=s.id)
+            order by m.game_label,s.league_code,s.series_number`)).rows : [];
           return {events, owner, series};
         }));
       }

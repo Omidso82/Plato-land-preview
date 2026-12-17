@@ -58,6 +58,38 @@ returns boolean language sql immutable strict set search_path = '' as $$
       else false end, false);
 $$;
 
+-- Server-managed allowlist. It does not create official series or change
+-- the central suspension service's minimum eligible series number.
+create table private.p02_league_game (
+  league_code text primary key check (league_code ~ '^[a-z][a-z0-9_]{0,63}$'),
+  game_code text not null check (game_code ~ '^[a-z][a-z0-9_]{0,31}$'),
+  game_label text not null check (btrim(game_label) <> ''),
+  game_aliases text[] not null default '{}'
+);
+insert into private.p02_league_game(league_code,game_code,game_label,game_aliases) values
+  ('official_backgammon','backgammon','تخته‌نرد',array['تخته نرد','تختهنرد']),
+  ('official_mench','mench','منچ',array['ludo']),
+  ('official_football','football','فوتبال',array['soccer']);
+alter table private.p02_league_game enable row level security;
+revoke all on private.p02_league_game from public, anon, authenticated, service_role;
+
+-- An inventory link is deliberately separate from activation. Existing readers,
+-- writers, registrations, draws, results and history continue on their original path.
+create table private.p02_legacy_tournament_link (
+  tournament_id uuid primary key references public.tournaments(id),
+  series_id uuid not null unique references public.plato_land_league_series(id),
+  linked_by uuid not null,
+  linked_at timestamptz not null default clock_timestamp()
+);
+alter table private.p02_legacy_tournament_link enable row level security;
+revoke all on private.p02_legacy_tournament_link from public, anon, authenticated, service_role;
+
+create function private.p02_game_matches(tournament_game text, mapping private.p02_league_game)
+returns boolean language sql immutable set search_path = '' as $$
+  select coalesce(lower(btrim(tournament_game)) in (mapping.game_code, lower(mapping.game_label))
+    or lower(btrim(tournament_game)) = any(mapping.game_aliases),false)
+$$;
+
 create table private.p02_registration_config (
   tournament_id uuid primary key references public.tournaments(id),
   series_id uuid not null unique references public.plato_land_league_series(id),
@@ -71,21 +103,28 @@ create function public.p02_activate_registration(p_tournament_id uuid, p_series_
 returns void language plpgsql security definer set search_path = '' as $$
 declare
   t public.tournaments%rowtype;
+  mapping private.p02_league_game%rowtype;
 begin
   if auth.uid() is null or not private.has_role(array['owner']::text[]) then
     raise exception 'Owner required' using errcode = '42501';
   end if;
   select * into t from public.tournaments where id = p_tournament_id for update;
+  if not found then raise exception 'Tournament not found' using errcode = '55000'; end if;
+  select m.* into mapping from public.plato_land_league_series s
+    join private.p02_league_game m on m.league_code=s.league_code
+    where s.id=p_series_id and s.series_number>=3 and s.lifecycle_status='planned'
+      and s.registration_source_table is null and s.registration_source_key is null
+    for update of s;
   if not found or t.status <> 'draft' or t.registration_open
      or exists (select 1 from public.registrations where tournament_id = p_tournament_id)
      or exists (select 1 from public.tournament_knockout_draws where tournament_id = p_tournament_id)
-     or not exists (select 1 from public.plato_land_league_series where id = p_series_id
-         and league_code = 'official_backgammon' and series_number >= 3 and lifecycle_status = 'planned'
-         and registration_source_table is null and registration_source_key is null)
-     or p_rules->>'game_code' is distinct from 'backgammon'
+     or exists (select 1 from public.matches where tournament_id=p_tournament_id)
+     or exists (select 1 from public.tournament_results where tournament_id=p_tournament_id)
+     or exists (select 1 from private.p02_legacy_tournament_link where tournament_id=p_tournament_id or series_id=p_series_id)
+     or p_rules->>'game_code' is distinct from mapping.game_code
      or p_rules->>'capacity_unit' is distinct from coalesce(t.platform_settings->>'capacity_unit','players')
      or p_rules->>'format' is distinct from t.platform_settings->>'progression'
-     or coalesce(t.game_type,'') !~* '(backgammon|تخته.?نرد)' then
+     or not private.p02_game_matches(t.game_type,mapping) then
     raise exception 'Tournament or official series cannot opt in' using errcode = '55000';
   end if;
   insert into private.p02_registration_config(tournament_id,series_id,rules)
@@ -93,19 +132,54 @@ begin
 end;
 $$;
 
+create function public.p02_link_legacy_tournament(p_tournament_id uuid, p_series_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  t public.tournaments%rowtype;
+  mapping private.p02_league_game%rowtype;
+begin
+  if auth.uid() is null or not private.has_role(array['owner']::text[]) then
+    raise exception 'Owner required' using errcode = '42501';
+  end if;
+  select * into t from public.tournaments where id=p_tournament_id for update;
+  if not found then raise exception 'Tournament not found' using errcode = '55000'; end if;
+  select m.* into mapping from public.plato_land_league_series s
+    join private.p02_league_game m on m.league_code=s.league_code
+    where s.id=p_series_id and s.lifecycle_status<>'cancelled'
+      and s.registration_source_table is null and s.registration_source_key is null
+    for update of s;
+  if not found or t.status not in ('published','ongoing','completed')
+    or not private.p02_game_matches(t.game_type,mapping)
+    or exists(select 1 from private.p02_registration_config where tournament_id=p_tournament_id or series_id=p_series_id)
+    or not (exists(select 1 from public.registrations where tournament_id=p_tournament_id)
+         or exists(select 1 from public.tournament_knockout_draws where tournament_id=p_tournament_id)
+         or exists(select 1 from public.matches where tournament_id=p_tournament_id)
+         or exists(select 1 from public.tournament_results where tournament_id=p_tournament_id)) then
+    raise exception 'Legacy tournament or official series cannot be linked' using errcode = '55000';
+  end if;
+  insert into private.p02_legacy_tournament_link(tournament_id,series_id,linked_by)
+  values(p_tournament_id,p_series_id,auth.uid());
+end;
+$$;
+revoke all on function private.p02_game_matches(text,private.p02_league_game) from public, anon, authenticated, service_role;
+revoke all on function public.p02_link_legacy_tournament(uuid,uuid) from public, anon, authenticated, service_role;
+grant execute on function public.p02_link_legacy_tournament(uuid,uuid) to authenticated;
+
 create function private.p02_is_eligible(p_series uuid, p_plato_id text)
 returns boolean language sql stable set search_path = '' as $$
-  select private.plato_land_check_suspension(p_series,p_plato_id)->>'status'
-    is not distinct from 'eligible'
+  select exists (select 1 from public.plato_land_league_series s
+    join private.p02_league_game m on m.league_code=s.league_code
+    where s.id=p_series and s.series_number>=3 and s.lifecycle_status in ('planned','started'))
+    and private.plato_land_check_suspension(p_series,p_plato_id)->>'status' is not distinct from 'eligible'
 $$;
 
 create function private.p02_check_eligible(p_series uuid, p_plato_id text)
 returns void language plpgsql set search_path = '' as $$
 begin
-  perform 1 from public.plato_land_league_series where id = p_series
-    and league_code = 'official_backgammon' and series_number >= 3
-    and lifecycle_status in ('planned','started')
-  for share;
+  perform 1 from public.plato_land_league_series s
+    join private.p02_league_game m on m.league_code=s.league_code
+    where s.id=p_series and s.series_number>=3 and s.lifecycle_status in ('planned','started')
+  for share of s;
   if not found or not private.p02_is_eligible(p_series,p_plato_id) then
     raise exception 'Registration eligibility check failed' using errcode = '42501';
   end if;
