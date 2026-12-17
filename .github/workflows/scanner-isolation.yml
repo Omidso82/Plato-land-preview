@@ -15,4 +15,8 @@ jobs:
         run: |
           sudo systemctl start postgresql
           sudo -u postgres createdb scanner_isolation
-          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d scanner_isolation -f "$GITHUB_WORKSPACE/ops/scanner-security/isolation.test.sql"
+          test_dir=$(mktemp -d)
+          chmod 755 "$test_dir"
+          cp ops/scanner-security/*.sql "$test_dir/"
+          chmod 644 "$test_dir"/*.sql
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d scanner_isolation -f "$test_dir/isolation.test.sql"
