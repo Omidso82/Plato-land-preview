@@ -24,3 +24,21 @@
 ۳. تنظیمات تابع و Secretها فقط در صورت تأیید مستقل جمع شوند. داده‌های P08 و رسیدهای ارسال حفظ شوند. برگشت SQL مسیر جداگانه است و به طرح آزموده‌شده روی کپی هم‌ارز و مجوز جداگانه نیاز دارد.
 
 هیچ تنظیم، Secret، role، migration یا استقرار Production با این مرحله اعمال نشده است.
+
+
+## CM16 — نصب خاموش مصوب مالک، 2026-12-17
+- نصب خاموش و فعال‌سازی مستقل با تأیید مالک مجاز شده است. آزمون موفق نصب/بازگشت CM14 روی کپی محفوظ است.
+- نامزد کد 139f3481af1f2990ef887b7365e12d9a3a60a069: قفل ثابت installationOnly=true پیش از configure هر اتصال PostgreSQL، Auth و Telegram را قطع می‌کند؛ صرف تنظیم env نمی‌تواند این نسخه را فعال کند. ۲۴ فایل وابستگی دقیق همان SHA به Edge موجود Supabase ارسال شدند. تابع جدید plato-land-tournament-engine نسخه ۱، verify_jwt=true، ID 7fc5f66a-c0a9-4082-958d-ae3e77ade9c7، bundle SHA256 04a14d350541c7543b50e5c49c843cc2d88c623438fb94096a757846e95a302a ثبت و بازخوانی شد. آزمون مسیر واقعی بدون Authorization با UNAUTHORIZED_NO_AUTH_HEADER رد شد. این استقرار نه انتشار سایت IR است و نه آزمون اتصال DB.
+- هیچ نقش یا Secret ساخته نشده، SQL P02–P07 روی Production اجرا نشده، هیچ رویداد یا Telegram فعال نشده است. Production 17.11 است؛ کپی آزمون 17.12 بود. قبل از نصب DB باید پیش‌شرط‌های کاتالوگ و ledger همان مقصد و بازگشت غیرمخرب احراز شوند.
+
+### قرارداد دسترسی موردنیاز، هنوز اعمال نشده
+نقش p08_ir_service فقط با LOGIN اختصاصی و NOINHERIT/NOBYPASSRLS/NOSUPERUSER/NOCREATEROLE/NOCREATEDB/NOREPLICATION؛ بدون مالکیت، بدون عضویت anon/authenticated/service_role/postgres. مجوز SET تنها به p08_match_writer، بدون INHERIT. اتصال از Secret Store با TLS verify-full؛ هر درخواست با Auth معتبر، claim تراکنشی و قطع session. قبل از صدور credential، همه grantهای PUBLIC و سیاست‌های مؤثر همان مقصد بازخوانی شوند. هیچ grant عمومی یا تغییر سیاست نقش‌های فعلی مجاز نیست.
+
+| سطح | عملیات استخراج‌شده از handler | مرز RLS / آزمون |
+| --- | --- | --- |
+| P05 admin | SELECT tournaments, registrations, registration_members, league_series, p02_config/league_game/legacy_link؛ INSERT ستون‌های مشخص tournaments؛ UPDATE status, registration_open, platform_settings, completed_at؛ RPC activate/lock/review/replace؛ helper has_role/can_manage/p02_is_eligible | ایجاد فقط draft با مالک و created_by=auth.uid؛ تغییر فقط رویداد opt-in و بخش مجاز؛ عدم دسترسی به ثبت‌نام و رویداد خارج از scope |
+| P03/P04 | SELECT matches, draws, group stage/audit؛ INSERT/UPDATE محدود group stage/audit؛ INSERT/UPDATE draws و INSERT history؛ مسیر match/standing فقط SET writer | انطباق scope رویداد و مدیر بخش؛ ثبت نتیجه و history اتمی؛ جلوگیری از cross-event و دسترسی مستقیم writer خارج از scope |
+| P06 publication | SELECT publication/config/tournaments و داده خام لازم برای ساخت projection؛ INSERT/UPDATE publication و delivery | خواندن عمومی فقط projection فعال و public؛ داده خام فقط مالک/مدیر مجاز؛ ارسال خاموش و عدم تکرار |
+| P07 predictions | SELECT سؤال، پاسخ خود یا پاسخ‌ها برای ارزشیابی مالک، کلیدها، evaluation؛ INSERT سؤال/پاسخ/کلید/evaluation، UPDATE status سؤال؛ خواندن براکت legacy فقط allowlist؛ registry_roster/revision و توابع/تاریخچه بازیکن برای مالک | پاسخ فقط auth.uid، سؤال منتشر و باز، مدیر فقط مالک؛ عدم دسترسی به پاسخ سایرین؛ عدم خواندن legacy خارج از allowlist؛ مالکیت registry/تاریخچه، عدم تغییر داده قدیمی |
+
+این جدول inventory و مرزهای پذیرش است، نه SQL grant آماده یا مجوز تأییدشده. موارد قفل ردیف FOR UPDATE/FOR SHARE نیازمند UPDATE محدود و RLS هم‌ارز هستند؛ دادن SELECT اسمی یا نقش postgres راه‌حل نیست. مسیرهای مثبت/منفی با هویت واقعی و آزمون TLS باید پیش از بازکردن installationOnly و تغییر verify_jwt اجرا شوند. دروازه انتشار R114 همچنان برقرار است.
