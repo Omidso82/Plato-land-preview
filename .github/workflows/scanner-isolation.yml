@@ -1,0 +1,22 @@
+name: Scanner isolation SQL
+on:
+  pull_request:
+    paths:
+      - 'ops/scanner-security/**'
+      - '.github/workflows/scanner-isolation.yml'
+permissions:
+  contents: read
+jobs:
+  isolation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run isolated local PostgreSQL
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres createdb scanner_isolation
+          test_dir=$(mktemp -d)
+          chmod 755 "$test_dir"
+          cp ops/scanner-security/*.sql "$test_dir/"
+          chmod 644 "$test_dir"/*.sql
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d scanner_isolation -f "$test_dir/isolation.test.sql"
