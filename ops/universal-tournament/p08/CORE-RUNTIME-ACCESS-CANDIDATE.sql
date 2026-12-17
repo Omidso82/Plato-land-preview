@@ -133,10 +133,7 @@ grant insert (actor_id,action,entity_type,entity_id,details,created_at)
   on public.audit_logs to p08_ir_service,p08_match_writer;
 create policy p08_core_audit_trigger_insert on public.audit_logs for insert to p08_ir_service
  with check (pg_trigger_depth()>0 and actor_id=auth.uid() and
-   case when (details->>'tournament_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12} Do not unlock the shared Edge yet.
--- All existing policies and grants for browser roles remain unchanged.
-commit;
- then
+   case when (details->>'tournament_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
      (entity_type='tournaments' and entity_id=details->>'tournament_id'
        and (select private.has_role(array['owner']))
        and ((action='insert' and details->>'status_after'='draft')
@@ -153,10 +150,7 @@ grant execute on function auth.uid(),private.can_manage_tournament_section(uuid,
 create policy p08_core_writer_audit_trigger_insert on public.audit_logs for insert to p08_match_writer
  with check (pg_trigger_depth()>0 and actor_id=auth.uid() and entity_type='tournament_results'
    and action in ('insert','update') and details->>'tournament_id'=current_setting('plato.p08_write_tournament',true)
-   and case when (details->>'tournament_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12} Do not unlock the shared Edge yet.
--- All existing policies and grants for browser roles remain unchanged.
-commit;
- then
+   and case when (details->>'tournament_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
      (private.can_manage_tournament_section((details->>'tournament_id')::uuid,'results') or private.can_manage_tournament_section((details->>'tournament_id')::uuid,'groups'))
    else false end);
 
