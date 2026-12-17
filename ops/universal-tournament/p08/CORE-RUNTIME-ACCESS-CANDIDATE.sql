@@ -126,6 +126,48 @@ create policy p08_core_draw_update on public.tournament_knockout_draws for updat
 create policy p08_core_draw_history_insert on public.tournament_knockout_result_history for insert to p08_ir_service
  with check (recorded_by=auth.uid() and private.p08_core_managed(tournament_id,array['results']));
 
+-- Existing audit/notification triggers are SECURITY INVOKER. Preserve them.
+-- A direct INSERT, even by an authenticated owner claim, must not create
+-- audit rows or notifications through the runtime role (trigger depth > 0).
+grant insert (actor_id,action,entity_type,entity_id,details,created_at)
+  on public.audit_logs to p08_ir_service,p08_match_writer;
+create policy p08_core_audit_trigger_insert on public.audit_logs for insert to p08_ir_service
+ with check (pg_trigger_depth()>0 and actor_id=auth.uid() and
+   case when (details->>'tournament_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12} Do not unlock the shared Edge yet.
+-- All existing policies and grants for browser roles remain unchanged.
+commit;
+ then
+     (entity_type='tournaments' and entity_id=details->>'tournament_id'
+       and (select private.has_role(array['owner']))
+       and ((action='insert' and details->>'status_after'='draft')
+         or (action='update' and private.p08_core_managed((details->>'tournament_id')::uuid,array['registrations']))))
+     or (entity_type='registrations' and action='update'
+       and private.p08_core_managed((details->>'tournament_id')::uuid,array['registrations'])
+       and exists(select from public.registrations r where r.id::text=entity_id and r.tournament_id::text=details->>'tournament_id'))
+   else false end);
+
+-- The group/standing writer already has a single-event GUC and protected
+-- table rows. Allow the existing audit trigger, not direct log writes.
+grant usage on schema auth to p08_match_writer;
+grant execute on function auth.uid(),private.can_manage_tournament_section(uuid,text) to p08_match_writer;
+create policy p08_core_writer_audit_trigger_insert on public.audit_logs for insert to p08_match_writer
+ with check (pg_trigger_depth()>0 and actor_id=auth.uid() and entity_type='tournament_results'
+   and action in ('insert','update') and details->>'tournament_id'=current_setting('plato.p08_write_tournament',true)
+   and case when (details->>'tournament_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12} Do not unlock the shared Edge yet.
+-- All existing policies and grants for browser roles remain unchanged.
+commit;
+ then
+     (private.can_manage_tournament_section((details->>'tournament_id')::uuid,'results') or private.can_manage_tournament_section((details->>'tournament_id')::uuid,'groups'))
+   else false end);
+
+-- Existing in-account registration notifications, never Telegram/external send.
+grant insert (user_id,tournament_id,notification_type,title,body) on public.user_notifications to p08_ir_service;
+create policy p08_core_registration_notification_trigger_insert on public.user_notifications for insert to p08_ir_service
+ with check (pg_trigger_depth()>0 and
+   notification_type in ('registration_approved','registration_rejected','registration_withdrawn','reserve_promoted')
+   and private.p08_core_managed(tournament_id,array['registrations'])
+   and exists(select from public.registrations r where r.player_id=user_notifications.user_id and r.tournament_id=user_notifications.tournament_id));
+
 -- P06/P07 access is intentionally absent. Do not unlock the shared Edge yet.
 -- All existing policies and grants for browser roles remain unchanged.
 commit;
