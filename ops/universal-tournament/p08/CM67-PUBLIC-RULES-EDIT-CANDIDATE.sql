@@ -3,6 +3,9 @@ begin;
 alter table public.user_notifications drop constraint user_notifications_notification_type_check;
 alter table public.user_notifications add constraint user_notifications_notification_type_check
   check (notification_type in ('registration_pending','registration_approved','registration_rejected','reserve_added','reserve_promoted','registration_withdrawn','tournament_rules_changed'));
+-- Existing general notification insert policy must not let clients forge rule-change notices.
+create policy p11_rules_notification_no_client_insert on public.user_notifications as restrictive for insert to authenticated
+  with check (notification_type <> 'tournament_rules_changed');
 
 create function private.p11_read_public_rules(p_id uuid) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$

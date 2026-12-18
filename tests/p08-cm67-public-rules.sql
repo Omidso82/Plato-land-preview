@@ -21,6 +21,8 @@ create table public.user_notifications(id bigint generated always as identity,us
 alter table public.audit_logs enable row level security;
 alter table public.user_notifications enable row level security;
 alter table public.tournaments enable row level security;
+create policy fixture_client_insert on public.user_notifications for insert to authenticated with check(true);
+grant insert(user_id,tournament_id,notification_type,title,body) on public.user_notifications to authenticated;
 grant usage on schema private to p08_ir_service,authenticated,anon;
 insert into auth.users select fi(n) from generate_series(90,97) n;
 insert into public.tournaments(id,title,status,rules,capacity,registration_open) values(fi(1),'football','published','original',32,true),(fi(2),'other','published','other',16,true),(fi(3),'legacy','published','legacy',16,true),(fi(4),'started','ongoing','started',16,false);
@@ -35,6 +37,11 @@ do $$ begin
      has_function_privilege('service_role','private.p11_edit_public_rules(uuid,integer,text,text)','execute') or
      has_function_privilege('authenticated','private.p11_read_public_rules(uuid)','execute') then raise exception 'Unintended execute'; end if;
 end $$;
+set role authenticated;
+do $ begin
+  begin insert into public.user_notifications(user_id,tournament_id,notification_type,title,body) values(fi(91),fi(1),'tournament_rules_changed','forged','fake'); raise exception 'forged notice accepted'; exception when insufficient_privilege then null; end;
+end $;
+reset role;
 set role p08_ir_service;
 select set_config('fixture.uid',fi(90)::text,false),set_config('fixture.role','delegate',false);
 do $$ begin
