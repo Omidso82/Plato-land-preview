@@ -41,19 +41,15 @@ try:
         db.execute(sql('supabase/migrations/20261214010000_mench_knockout_public_recovery.sql'))
         db.execute(sql('ops/universal-tournament/p02/20261216010000_tournament_registration_candidate.sql'))
         db.execute('set session_replication_role=replica')
-        db.execute(sql('tests/p03-storage-test.sql'))
-        db.execute(sql('tests/p04-knockout-fixture.sql'))
+        db.execute(sql('tests/p03-storage-test.sql').replace('insert into private.p02_registration_config values (','insert into private.p02_registration_config(tournament_id,series_id,rules,roster_locked_at) values ('))
+        db.execute(sql('tests/p04-knockout-fixture.sql').split('update public.tournaments set game_type=')[0])
         db.execute('set session_replication_role=origin')
         db.execute(sql('ops/universal-tournament/p03/20261216020000_group_storage_candidate.sql'))
         db.execute(sql('ops/universal-tournament/p04/20261216030000_versioned_knockout_candidate.sql'))
-        legacy = sql('supabase/migrations/20261211163330_tournament_lifecycle_registration_guards.sql')
-        db.execute(re.search(r"^CREATE OR REPLACE FUNCTION private.assign_registration_reserve\(\).*?^\$function\$;", legacy,re.M|re.S).group())
-        db.execute("create trigger registrations_assign_reserve before insert on public.registrations for each row execute function private.assign_registration_reserve()")
-        scoped = sql('supabase/migrations/20261101003738_add_scoped_tournament_manager_section_permissions.sql')
-        db.execute(re.search(r"^create or replace function public.review_tournament_registration\(.*?^\$function\$;",scoped,re.M|re.S).group())
         db.execute(sql('tests/p05-admin-fixture.sql'))
         db.execute(sql('ops/universal-tournament/p05/20261216040000_adaptive_admin_candidate.sql'))
         db.execute(sql('ops/universal-tournament/p08/CM62-GROUP-SEEDING-CANDIDATE.sql'))
+        db.execute(sql('ops/universal-tournament/p08/CM63-AUTO-SERIES-CANDIDATE.sql'))
         db.execute("""alter table public.matches enable row level security;
           alter table public.tournament_results enable row level security;
           create policy fixture_legacy_matches on public.matches to authenticated using(true) with check(true);
