@@ -2,6 +2,7 @@ import { persianDisplayText } from './persianDisplayText';
 import { useEffect, useState, type ReactNode } from 'react';
 import { supabase } from './supabase';
 import PublicKnockoutDiagram from './PublicKnockoutDiagram';
+import './publicTournamentExperience.css';
 import type { PublicBracket } from './publicTournamentReadAdapter';
 
 type Experience = {
