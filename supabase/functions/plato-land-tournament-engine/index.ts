@@ -14,16 +14,15 @@ function configure() {
   if(Deno.env.get('P08_RUNTIME_ENABLED')!=='true')throw new Error('Tournament runtime is disabled');
   const authOrigin = new URL(Deno.env.get('SUPABASE_URL')??'');
   const publicKey = Deno.env.get('SUPABASE_ANON_KEY')??'';
-  const sql = new URL(Deno.env.get('P08_DATABASE_URL')??'');
+  const password = Deno.env.get('P08_DATABASE_PASSWORD')??'';
   const login = 'p08_ir_service';
   if(authOrigin.protocol!=='https:' || authOrigin.username || authOrigin.password || authOrigin.pathname!=='/' ||
-      authOrigin.search || authOrigin.hash || !publicKey || sql.protocol!=='postgresql:' ||
-      sql.username!==login || !sql.password || !sql.hostname || sql.pathname!=='/postgres' || sql.search || sql.hash) {
+      authOrigin.search || authOrigin.hash || authOrigin.hostname!=='dfrppbapaaydbjeflozw.supabase.co' || !publicKey || !password) {
     throw new Error('Tournament runtime configuration is incomplete');
   }
   const ca=Deno.env.get('P08_DATABASE_CA');
-  const pool = new pg.Pool({host:sql.hostname,port:sql.port?Number(sql.port):5432,user:login,
-    password:decodeURIComponent(sql.password),database:'postgres',application_name:'plato-tournament-engine',
+  const pool = new pg.Pool({host:'db.dfrppbapaaydbjeflozw.supabase.co',port:5432,user:login,
+    password,database:'postgres',application_name:'plato-tournament-engine',
     ssl:{rejectUnauthorized:true,...(ca?{ca}:{})},max:3,connectionTimeoutMillis:4000,statement_timeout:12000});
   pool.on('error',()=>{ /* An idle connection error must not log connection material. */ });
   const connect=limitedTournamentConnection(async()=>await pool.connect() as unknown as
