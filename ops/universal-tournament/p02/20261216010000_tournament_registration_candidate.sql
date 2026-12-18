@@ -62,7 +62,10 @@ $$;
 -- the central suspension service's minimum eligible series number.
 create table private.p02_league_game (
   league_code text primary key check (league_code ~ '^[a-z][a-z0-9_]{0,63}$'),
-  game_code text not null check (game_code ~ '^[a-z][a-z0-9_]{0,31}$'),
+  game_code text not null unique check (game_code ~ '^[a-z][a-z0-9_]{0,31}$'),
+  check (league_code = 'official_' || game_code),
+  suspension_source_min integer generated always as (case when game_code='backgammon' then 3 else 1 end) stored,
+  suspension_next_series integer generated always as (2) stored,
   game_label text not null check (btrim(game_label) <> ''),
   game_aliases text[] not null default '{}'
 );
@@ -73,13 +76,24 @@ insert into private.p02_league_game(league_code,game_code,game_label,game_aliase
 alter table private.p02_league_game enable row level security;
 revoke all on private.p02_league_game from public, anon, authenticated, service_role;
 
+-- One policy for every approved catalog game, including games added later.
+-- Legacy backgammon retains its historical minimum. Targets are numbers, so
+-- the next two series need not exist yet. No runtime issuance/access grant.
+create function private.p02_suspension_target_numbers(p_league_code text,p_source_number integer)
+returns integer[] language sql stable set search_path = '' as $$
+  select case when p_source_number between m.suspension_source_min and 2147483647-m.suspension_next_series
+    then array[p_source_number+1,p_source_number+m.suspension_next_series] end
+  from private.p02_league_game m where m.league_code=p_league_code
+$$;
+revoke all on function private.p02_suspension_target_numbers(text,integer) from public,anon,authenticated,service_role;
+
 -- Independent official identity for non-backgammon events. No changes to the
 -- old league table, numbering, suspension policy, registrations or lifecycle.
 -- Provisioning is intentionally offline/owner-approved; no runtime write grant.
 create table private.p02_external_series (
   id uuid primary key default gen_random_uuid(),
   league_code text not null references private.p02_league_game(league_code)
-    check (league_code in ('official_mench','official_football')),
+    check (league_code <> 'official_backgammon'),
   series_number integer not null check (series_number > 0),
   series_name text not null check (length(btrim(series_name)) between 1 and 160),
   lifecycle_status text not null check (lifecycle_status in ('planned','started','completed','archived','cancelled')),

@@ -232,3 +232,22 @@ jobs:
         run: |
           createdb --host 127.0.0.1 --username postgres plato_profile_comp_01
           psql --host 127.0.0.1 --username postgres --dbname plato_profile_comp_01 --set ON_ERROR_STOP=1 --file tests/profile-comp-01-identity-link.sql
+
+      - name: Test P08 default suspension policy for a future game
+        if: github.head_ref == 'feature/universal-tournament-p08'
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb --host 127.0.0.1 --username postgres plato_p08_cm26
+          psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 <<'SQL'
+          DO $roles$ BEGIN
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon; END IF;
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated; END IF;
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role; END IF;
+          END $roles$;
+          SQL
+          sed -E '/^create role (anon|authenticated|service_role);$/d' tests/p02-registration-bootstrap.sql | psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1
+          psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -c 'create table public.matches(tournament_id uuid); create table public.tournament_results(tournament_id uuid);'
+          psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -f ops/universal-tournament/p02/20261216010000_tournament_registration_candidate.sql
+          psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -f tests/p08-cm26-default-suspension.sql
