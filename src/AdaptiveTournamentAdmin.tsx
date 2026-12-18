@@ -8,12 +8,12 @@ import { knockoutRankings, resolveKnockoutSlot } from './tournamentKnockout';
 import type { TeamLeg } from './teamMatch';
 import { tournamentRulePreset } from './tournamentRulePresets';
 import { readTournamentRules } from './tournamentRules';
-import type { AdaptiveSnapshot, AdminCommand, AdminEvent, AdminSeries, TournamentDraftDetails } from './adaptiveTournamentContract';
+import type { AdaptiveSnapshot, AdminCommand, AdminEvent, AdminGame, AdminSeries, TournamentDraftDetails } from './adaptiveTournamentContract';
 import './adaptiveTournamentAdmin.css';
 
 const statuses: Record<string,string> = {draft:'پیش‌نویس',published:'منتشرشده',ongoing:'در جریان',completed:'پایان‌یافته'};
 const stages: Record<string,string> = {preliminary:'مقدماتی',final:'فینال',third_place:'رده‌بندی'};
-type Listing = {events:AdminEvent[]; owner:boolean; series:AdminSeries[]; readOnly?:boolean};
+type Listing = {events:AdminEvent[]; owner:boolean; series:AdminSeries[]; games?:AdminGame[]; readOnly?:boolean};
 type Submit = (command:AdminCommand)=>Promise<void>;
 async function sessionToken() {
   const result = await supabase?.auth.getSession();
@@ -149,7 +149,9 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   const [seriesId,setSeriesId]=useState(''),[rulesText,setRulesText]=useState('');
   const readOnly=listing?.readOnly===true||(import.meta.env.VITE_P08_API_TRANSPORT==='supabase'&&listing?.readOnly!==false);
   const busy=submitting||readOnly;
-  const selectedSeries=listing?.series.find(series=>series.id===seriesId);
+  const autoSeries=listing?.games!==undefined;
+  const gameOptions=listing?.games?.map(game=>({...game,id:game.game_code}))??listing?.series??[];
+  const selectedSeries=gameOptions.find(series=>series.id===seriesId);
   async function fetchAdmin<T>(eventId:string, command?:AdminCommand, signal?:AbortSignal):Promise<T> {
     const token=await getToken();
     const response=await fetchTournamentApi('/api/adaptive-tournament'+(eventId?'?id='+encodeURIComponent(eventId):''),{
@@ -198,7 +200,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     try {
       const rules=readTournamentRules(JSON.parse(rulesText));
       if(!rules||rules.format!==format||rules.game_code!==selectedSeries?.game_code||rules.capacity_unit!==(teamMode?'teams':'players'))throw new Error('قوانین با قالب انتخاب‌شده سازگار نیستند.');
-      void submit({kind:'define',rules,title:String(fields.get('title')),seriesId:String(fields.get('series')),capacity:Number(fields.get('capacity')),
+      void submit({kind:'define',rules,title:String(fields.get('title')),...(autoSeries?{gameCode:selectedSeries?.game_code}:{seriesId:String(fields.get('series'))}),capacity:Number(fields.get('capacity')),
         details:readDetailsForm(fields)});
     }catch(e){setError(e instanceof SyntaxError?'متن تنظیمات JSON معتبر نیست.':String((e as Error).message))}
   }
@@ -217,7 +219,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   const act=(label:string,command:AdminCommand,reason?:string)=><Action label={label} reason={reason} busy={busy} onClick={()=>void submit(command)}/>;
   function selectSeries(id:string) {
     setSeriesId(id);
-    const game=listing?.series.find(series=>series.id===id)?.game_code;
+    const game=gameOptions.find(series=>series.id===id)?.game_code;
     const preset=game&&game!=='football'?tournamentRulePreset(game):undefined;
     setFormat(preset?.format??'groups_knockout');
     setTeamMode(false);
@@ -249,14 +251,15 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     {listing?.readOnly&&listing.owner&&<p role="status">هویت مالک تأیید شد. این مرحله فقط خواندنی است؛ عملیات ثبت و تغییر مسابقات غیرفعال است.</p>}
     {listing&&<div className="p05-toolbar">
       <label>انتخاب مسابقه<select value={id} disabled={busy} onChange={event=>{setId(event.target.value);setView('overview');setError('');}}>
-        <option value="">انتخاب کنید</option>{listing.events.map(event=><option key={event.id} value={event.id}>{event.title}</option>)}
+        <option value="">انتخاب کنید</option>{listing.events.map(event=><option key={event.id} value={event.id}>{event.title}{event.seriesNumber?` · سری ${event.seriesNumber.toLocaleString('fa-IR')}`:''}</option>)}
       </select></label>
       <button type="button" className="outline-button" disabled={submitting} onClick={()=>reload(old=>old+1)}>تازه‌سازی</button>
     </div>}
     {listing?.owner&&<details className="p05-card"><summary>تعریف مسابقه و قوانین</summary>
       <form className="p05-form" onSubmit={define}>
         <label>عنوان<input name="title" required maxLength={120}/></label>
-        <label>لیگ و سری رسمی<select name="series" required value={selectedSeries?.id??''} onChange={event=>selectSeries(event.target.value)}><option value="">انتخاب کنید</option>{listing.series.map(series=><option key={series.id} value={series.id}>{series.game_label} · {series.league_code} · سری {series.series_number.toLocaleString('fa-IR')}{series.policyPending?' (فقط پیش‌نویس)':''}</option>)}</select></label>
+        <label>{autoSeries?'بازی':'لیگ و سری رسمی'}<select name="series" required value={selectedSeries?.id??''} onChange={event=>selectSeries(event.target.value)}><option value="">انتخاب کنید</option>{gameOptions.map(series=><option key={series.id} value={series.id}>{series.game_label}{'series_number' in series?` · سری ${series.series_number.toLocaleString('fa-IR')}`:''}</option>)}</select></label>
+        {autoSeries&&selectedSeries&&<small>شمارهٔ سری هنگام ساخت پیش‌نویس بر اساس بازی و قالب به‌طور خودکار ثبت می‌شود.</small>}
         <div className="p05-fields"><label>قالب<select value={format} onChange={event=>{
           const next=event.target.value;setFormat(next);
           setDraftPreset(next,teamMode);
@@ -272,13 +275,13 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
         <DraftDetailsFields/>
         <details><summary>تنظیمات پیشرفته قوانین موتور</summary><label>قوانین نسخه‌دار (JSON)<textarea dir="ltr" rows={8} value={rulesText} onChange={event=>setRulesText(event.target.value)} required/></label></details>
         <button className="gold-button" disabled={busy||!selectedSeries}>ساخت پیش‌نویس</button>
-        {!listing.series.length&&<small>سری رسمیِ قابل اتصال وجود ندارد.</small>}
+        {!gameOptions.length&&<small>بازی رسمیِ قابل انتخاب وجود ندارد.</small>}
       </form>
     </details>}
     {listing&&!id&&!listing.events.length&&<p>مسابقه‌ای برای مدیریت در دسترس نیست.</p>}
     {id&&!data&&!error&&<p role="status">در حال دریافت اطلاعات مسابقه…</p>}
     {data&&<section className="p05-card">
-      <h2>{data.event.title}</h2><p>{statuses[data.event.status]??data.event.status} · {grouped?'گروهی و حذفی':'حذفی مستقیم'} · نسخهٔ قوانین {data.rules.rules_revision.toLocaleString('fa-IR')}</p>
+      <h2>{data.event.title}</h2><p>{data.event.seriesNumber!=null&&<>سری {data.event.seriesNumber.toLocaleString('fa-IR')} · </>}{statuses[data.event.status]??data.event.status} · {grouped?'گروهی و حذفی':'حذفی مستقیم'} · نسخهٔ قوانین {data.rules.rules_revision.toLocaleString('fa-IR')}</p>
       <nav aria-label="بخش‌های مدیریت" className="p05-tabs">{sections.map(([key,label])=><button type="button" key={key} className="outline-button" aria-pressed={visibleView===key} onClick={()=>setView(key)}>{label}</button>)}</nav>
       {visibleView==='overview'&&<div className="p05-actions">
         {data.rules.team&&<p>تیمی · {data.rules.team.size} عضو در هر تیم · {data.rules.team.mode==='member_matrix'?'نتیجهٔ ترکیبی اعضا':'بازی مشترک تیم‌ها'}</p>}
