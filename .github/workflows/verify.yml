@@ -256,3 +256,24 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -f tests/p08-cm27-central-suspension.sql
+
+      - name: Test P08 central eligibility in existing registration paths
+        if: github.head_ref == 'feature/universal-tournament-p08'
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          python - <<'PY' > /tmp/cm28-existing-rpcs.sql
+          from pathlib import Path
+          import re
+          for path, pattern in [
+              ("supabase/migrations/20261211163330_tournament_lifecycle_registration_guards.sql", r"^CREATE OR REPLACE FUNCTION private.assign_registration_reserve\(\).*?^\$function\$;"),
+              ("supabase/migrations/20261101003738_add_scoped_tournament_manager_section_permissions.sql", r"^create or replace function public.review_tournament_registration\(.*?^\$function\$;"),
+          ]:
+              match = re.search(pattern, Path(path).read_text(), re.M | re.S)
+              assert match, path
+              print(match.group())
+          print("create trigger registrations_assign_reserve before insert on public.registrations for each row execute function private.assign_registration_reserve();")
+          PY
+          psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -f /tmp/cm28-existing-rpcs.sql
+          psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -f tests/p08-cm28-registration-eligibility.sql

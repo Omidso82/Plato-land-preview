@@ -61,7 +61,7 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
         select 1 from public.registration_members m where m.registration_id=r.id
           and not private.p02_is_eligible($2,m.plato_id)) as eligible
       from public.registrations r where r.tournament_id=$1
-      order by r.is_reserve,r.reserve_position nulls last,r.created_at,r.id`, [id,event.series_id])).rows : undefined;
+      order by r.is_reserve,r.reserve_position nulls last,r.created_at,r.id`, [id,event.series_id??event.external_series_id])).rows : undefined;
     const seedCandidates = event.roster_locked_at && rules.seeding==='ranked' && permissions.includes(rules.format==='groups_knockout'?'groups':'results')
       ? (await query<NonNullable<AdaptiveSnapshot['seedCandidates']>[number]>(`select player_id,display_name,plato_id
         from public.registrations where tournament_id=$1 and status in ('approved','registered') and not is_reserve
@@ -85,7 +85,7 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
       from public.registrations r where r.tournament_id=$1 and (r.status in ('approved','registered') or $2)`,
       [id,permissions.includes('registrations')])).rows : undefined;
     return { teams, event:{id:eventId,title,status}, rules, owner, permissions, roster,
-      pendingMain, seedCandidates, registrationOpen:event.registration_open, registrationPolicyPending:Boolean(event.external_series_id), rosterLocked:Boolean(event.roster_locked_at),
+      pendingMain, seedCandidates, registrationOpen:event.registration_open, registrationPolicyPending:false, rosterLocked:Boolean(event.roster_locked_at),
       publicBracket:Boolean(event.public_bracket), schedule, group:stageAccess ? group : undefined, knockout:stageAccess && plan && draw ? {plan,revision:draw.revision} : undefined };
   }
 
@@ -100,7 +100,7 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
       from public.plato_land_league_series s join private.p02_league_game m on m.league_code=s.league_code
       where s.id=$1 and s.series_number>=3 and s.lifecycle_status='planned'
         and s.registration_source_table is null and s.registration_source_key is null
-      union all select e.*,true from private.p02_external_draft_series() e where e.id=$1`,[command.seriesId])).rows[0];
+      union all select e.*,false from private.p02_external_draft_series() e where e.id=$1`,[command.seriesId])).rows[0];
     if (!series || rules.game_code!==series.game_code) throw new AdminError(400,'بازی با لیگ رسمی انتخاب‌شده سازگار نیست.');
     const settings = { progression:rules.format, capacity_unit:rules.capacity_unit, reserve_enabled:true,
       participation:rules.team?'team':'individual', teamSize:rules.team?.size, teamEntry:'preformed', require_profile_screenshot:false, publicBracket:false };
@@ -139,7 +139,6 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
           [id,command.registrationId,command.previousId,command.nextId,command.name,command.reason]);
         return;
       case 'publish':
-        if (event.external_series_id) throw conflict('سیاست محرومیت و صلاحیت ثبت‌نام این رشته هنوز تأیید نشده است.');
         if (event.status !== 'draft') throw conflict('فقط پیش‌نویس آمادهٔ ثبت‌نام می‌شود.');
         await query("update public.tournaments set status='published',registration_open=true where id=$1",[id]);
         return;
@@ -196,7 +195,7 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
               and s.series_number>=3
               and not exists(select 1 from private.p02_registration_config c where c.series_id=s.id)
               and not exists(select 1 from private.p02_legacy_tournament_link l where l.series_id=s.id)
-            union all select e.*,true from private.p02_external_draft_series() e
+            union all select e.*,false from private.p02_external_draft_series() e
             order by game_label,league_code,series_number`)).rows : [];
           return {events, owner, series};
         }));
