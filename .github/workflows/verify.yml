@@ -249,6 +249,14 @@ jobs:
           sed -E '/^(begin|commit);$/d' ops/universal-tournament/p08/CM46-DRAFT-DETAILS-ACCESS-CANDIDATE.sql > /tmp/p08-cm47-grants.sql
           psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm47 -v ON_ERROR_STOP=1 -f tests/p08-cm47-draft-access.sql
 
+      - name: Test CM60 capacity and reserve protection
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb --host 127.0.0.1 --username postgres plato_cm60_capacity
+          psql --host 127.0.0.1 --username postgres --dbname plato_cm60_capacity -v ON_ERROR_STOP=1 -f tests/p08-cm60-capacity.sql
+
       - name: Test P08 default suspension policy for a future game
         if: github.head_ref == 'feature/universal-tournament-p08'
         env:
