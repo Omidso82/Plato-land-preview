@@ -15,3 +15,5 @@
 .p05-admin .p05-error{color:#ffb4a9}
 .p05-admin table{width:100%;border-collapse:collapse;font-size:.92rem}
 .p05-admin :is(td,th){border-bottom:1px solid #574831;padding:.35rem;text-align:right;overflow-wrap:anywhere}
+
+.p05-seed-editor{display:grid;gap:.75rem;min-width:0}.p05-seed-row h4{margin:.25rem 0;color:#eac67e}.p05-seed-row strong,.p05-seed-row small{overflow-wrap:anywhere}.p05-seed-row .p05-fields label{min-width:6.5rem}.p05-seed-editor>label select{max-width:100%}

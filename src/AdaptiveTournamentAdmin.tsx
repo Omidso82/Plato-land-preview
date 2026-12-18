@@ -2,6 +2,7 @@ import { fetchTournamentApi } from './tournamentApi';
 import { iranJalaliDateTimeToIso, formatIranJalaliDateInput, formatIranClockInput } from './iranDate';
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from './supabase';
+import { GroupSeedingEditor } from './GroupSeedingEditor';
 import { readGroupStage } from './tournamentGroupStage';
 import { knockoutRankings, resolveKnockoutSlot } from './tournamentKnockout';
 import type { TeamLeg } from './teamMatch';
@@ -220,7 +221,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     const preset=game&&game!=='football'?tournamentRulePreset(game):undefined;
     setFormat(preset?.format??'groups_knockout');
     setTeamMode(false);
-    setRulesText(preset?JSON.stringify(preset,null,2):'');
+    setRulesText(preset?JSON.stringify({...preset,seeding:preset.format==='groups_knockout'?'ranked':preset.seeding},null,2):'');
   }
   function setDraftPreset(nextFormat:string, teams:boolean) {
     let rules;
@@ -228,10 +229,12 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     if (!rules) return;
     const {group,team,...rest}=rules;
     const nextGroup=group??(rules.game_code!=='football'?tournamentRulePreset(rules.game_code)?.group:undefined);
-    setRulesText(JSON.stringify({...rest,format:nextFormat,capacity_unit:teams?'teams':'players',
+    setRulesText(JSON.stringify({...rest,format:nextFormat,seeding:nextFormat!==rules.format?(nextFormat==='groups_knockout'?'ranked':'random'):rules.seeding,capacity_unit:teams?'teams':'players',
       ...(nextFormat==='groups_knockout'?{group:nextGroup}:{}),
       ...(teams?{team:team??{size:2,mode:'shared',roster_changes:'locked'}}:{})},null,2));
   }
+  let draftRules:ReturnType<typeof readTournamentRules>;
+  try { draftRules=readTournamentRules(JSON.parse(rulesText)); } catch { draftRules=undefined; }
   const name=(playerId:string)=>data?.group?.groups.flatMap(group=>group.entrants).find(player=>player.playerId===playerId)?.displayName
     ||data?.group?.groups.flatMap(group=>group.entrants).find(player=>player.playerId===playerId)?.publicId||'جایگاه تعیین‌نشده';
 
@@ -263,6 +266,9 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
         }}><option value="players">بازیکن</option><option value="teams">تیم</option></select></label>
         <label>ظرفیت {teamMode?'تیم':'بازیکن'}<input type="number" name="capacity" defaultValue={32} min={2} max={128} required/></label></div>
         {selectedSeries?.game_code==='football'&&<small>قواعد نسخه‌دار مصوب همین مسابقه را وارد کنید؛ برای گل، پاس و مرحلهٔ نهایی الگوی پیش‌فرض اعمال نمی‌شود.</small>}
+        {format==='groups_knockout'&&<label>روش قرعه‌کشی<select disabled={!draftRules||busy} value={draftRules?.seeding??'random'} onChange={event=>{
+          if(draftRules)setRulesText(JSON.stringify({...draftRules,seeding:event.target.value},null,2));
+        }}><option value="ranked">سیدبندی بر اساس آمار بازیکنان</option><option value="random">قرعه‌کشی تصادفی</option></select></label>}
         <DraftDetailsFields/>
         <details><summary>تنظیمات پیشرفته قوانین موتور</summary><label>قوانین نسخه‌دار (JSON)<textarea dir="ltr" rows={8} value={rulesText} onChange={event=>setRulesText(event.target.value)} required/></label></details>
         <button className="gold-button" disabled={busy||!selectedSeries}>ساخت پیش‌نویس</button>
@@ -344,9 +350,15 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
       </article>)}</div>}
       {visibleView==='groups'&&<>
         {!data.group&&allowed('groups')&&<>
-          {seedControls}
-          {act('قرعه و برنامهٔ گروهی',{kind:'groups',orderedPlayerIds:seedOrder},!data.rosterLocked?'ابتدا فهرست را تأیید کنید.':undefined)}
+          {data.rules.seeding==='ranked'&&data.rosterLocked&&data.seedCandidates?.length&&data.rules.group&&(data.owner||data.groupSeeding)?
+            <GroupSeedingEditor key={data.event.id+':'+(data.groupSeeding?.revision??0)} candidates={data.seedCandidates}
+              saved={data.groupSeeding} groupSize={data.rules.group.size} owner={data.owner} busy={busy} onSubmit={submit}/>:
+            <>{seedControls}{act('قرعه و برنامهٔ گروهی',{kind:'groups',orderedPlayerIds:seedOrder},!data.rosterLocked?'ابتدا فهرست را تأیید کنید.':
+              data.rules.seeding==='ranked'&&!data.seedCandidates?.length?'فهرست سیدبندی آماده نیست.':undefined)}</>}
         </>}
+        {data.group&&data.groupSeeding&&data.seedCandidates?.length&&data.rules.group&&<details><summary>مشاهدهٔ سیدبندی زمان قرعه‌کشی</summary><GroupSeedingEditor
+          key={data.event.id+':historical:'+data.groupSeeding.revision} candidates={data.seedCandidates} saved={data.groupSeeding}
+          groupSize={data.rules.group.size} owner={false} busy={false} finalized onSubmit={submit}/></details>}
         {groups.map(group=><article key={group.groupId} className="p05-group"><h3>گروه <bdi>{group.groupId}</bdi></h3>
           <table><thead><tr><th>رتبه</th><th>بازیکن</th><th>امتیاز</th><th>تفاضل</th></tr></thead><tbody>
             {group.standings.map(row=><tr key={row.entrant.playerId}><td>{row.rank}</td><td>{row.entrant.displayName||row.entrant.publicId}</td><td>{row.points}</td><td>{row.scoreFor-row.scoreAgainst}</td></tr>)}</tbody></table>

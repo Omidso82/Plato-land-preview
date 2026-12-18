@@ -170,11 +170,23 @@ Deno.test('adaptive API scopes roles and completes group and direct team tournam
       await execute(90,event,{kind:'archive'});
       assert(!(await call(90)).data.events.some((row:{id:string})=>row.id===event));
     }
+    const seededIds=Array.from({length:32},(_,i)=>id(i+3));
+    const savedSeeds:AdminCommand={kind:'save-group-seeding',expectedRevision:0,metric:'win_rate',
+      stats:seededIds.map((player_id,i)=>({player_id,games_played:100,games_won:100-i})),orderedPlayerIds:seededIds};
+    assertEquals((await call(91,id(1),savedSeeds)).status,403);
+    const savedSeedState=await execute(90,id(1),savedSeeds);
+    assertEquals(savedSeedState.groupSeeding?.revision,1);
+    assertEquals(savedSeedState.groupSeeding?.orderedPlayerIds,seededIds);
+    assertEquals((await call(90,id(1),savedSeeds)).status,409);
+    assertEquals((await call(90,id(1),{kind:'groups',orderedPlayerIds:seededIds,seedRevision:0})).status,409);
     const [individualGroup,individualDraw]=await Promise.all([
-      execute(90,id(1),{kind:'groups',orderedPlayerIds:Array.from({length:32},(_,i)=>id(i+3))}),
+      execute(90,id(1),{kind:'groups',orderedPlayerIds:seededIds,seedRevision:1}),
       execute(92,id(3),{kind:'draw',orderedPlayerIds:Array.from({length:24},(_,i)=>id(i+301))}),
     ]);
     assertEquals(individualGroup.group?.matches.length,48);
+    assertEquals(individualGroup.groupSeeding?.revision,1);
+    for(const g of individualGroup.group!.groups)assertEquals(g.entrants.map(entry=>Math.floor(seededIds.indexOf(entry.playerId)/8)).sort(),[0,1,2,3]);
+    assertEquals((await call(90,id(1),{...savedSeeds,expectedRevision:1})).status,409);
     assertEquals(individualDraw.knockout?.plan.entrantCount,24);
     assertEquals(individualDraw.group,undefined);
     assertEquals(individualGroup.knockout,undefined);

@@ -26,6 +26,7 @@ with psycopg.connect(dsn+'postgres',autocommit=True) as db:
       if not exists (select from pg_roles where rolname='anon') then create role anon; end if;
       if not exists (select from pg_roles where rolname='authenticated') then create role authenticated; end if;
       if not exists (select from pg_roles where rolname='service_role') then create role service_role; end if;
+      if not exists (select from pg_roles where rolname='p08_ir_service') then create role p08_ir_service nologin noinherit nosuperuser nocreatedb nocreaterole nobypassrls; end if;
     end $$;""")
     if db.execute("select exists(select 1 from pg_roles where rolname='p08_match_writer')").fetchone()[0]:
         raise SystemExit('Use a cluster without a pre-existing P08 writer role')
@@ -52,6 +53,7 @@ try:
         db.execute(re.search(r"^create or replace function public.review_tournament_registration\(.*?^\$function\$;",scoped,re.M|re.S).group())
         db.execute(sql('tests/p05-admin-fixture.sql'))
         db.execute(sql('ops/universal-tournament/p05/20261216040000_adaptive_admin_candidate.sql'))
+        db.execute(sql('ops/universal-tournament/p08/CM62-GROUP-SEEDING-CANDIDATE.sql'))
         db.execute("""alter table public.matches enable row level security;
           alter table public.tournament_results enable row level security;
           create policy fixture_legacy_matches on public.matches to authenticated using(true) with check(true);
