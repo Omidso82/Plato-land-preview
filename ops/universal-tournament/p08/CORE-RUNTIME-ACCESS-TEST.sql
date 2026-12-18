@@ -36,7 +36,7 @@ begin
  if not private.has_role(array['owner']) then raise exception 'Simulated owner claim unavailable'; end if;
  raise notice 'P08_CHECK_DRAFT_INSERT';
  insert into public.tournaments(id,title,game_type,status,registration_open,capacity,platform_settings,created_by)
- values(ev,'P08 scoped fixture','backgammon','draft',false,4,'{"capacity_unit":"players","progression":"knockout_only"}',auth.uid());
+ values(ev,'P08 scoped fixture','backgammon','draft',false,4,'{"capacity_unit":"players","progression":"knockout_only"}',private.p08_runtime_uid());
  raise notice 'P08_CHECK_OPT_IN';
  perform public.p02_activate_registration(ev,ser,'{"schema_version":1,"rules_revision":1,"game_code":"backgammon","format":"knockout_only","capacity_unit":"players","seeding":"random","knockout":{"third_place":true,"allow_bye":false,"score":{"min":0,"max":7,"winner_min":5,"loser_max":4,"allow_draw":false,"winner_method":"score","no_show":"manual_review"},"stage_scores":{}}}');
  raise notice 'P08_CHECK_SCOPED_LOCK';
@@ -56,14 +56,14 @@ begin
  raise notice 'P08_CHECK_DIRECT_AUDIT_DENIED';
  begin
    insert into public.audit_logs(actor_id,action,entity_type,entity_id,details,created_at)
-   values(auth.uid(),'update','tournaments',ev::text,jsonb_build_object('tournament_id',ev::text),now());
+   values(private.p08_runtime_uid(),'update','tournaments',ev::text,jsonb_build_object('tournament_id',ev::text),now());
    raise exception 'Direct audit insert allowed';
  exception when insufficient_privilege then null;
  end;
  raise notice 'P08_CHECK_DIRECT_NOTIFICATION_DENIED';
  begin
    insert into public.user_notifications(user_id,tournament_id,notification_type,title,body)
-   values(auth.uid(),ev,'registration_approved','fixture','fixture');
+   values(private.p08_runtime_uid(),ev,'registration_approved','fixture','fixture');
    raise exception 'Direct notification insert allowed';
  exception when insufficient_privilege then null;
  end;
@@ -75,7 +75,7 @@ begin
  if n<>0 then raise exception 'Unrelated actor writes event'; end if;
  begin
    insert into public.tournaments(id,title,game_type,status,registration_open,created_by)
-   values(gen_random_uuid(),'Unauthorized fixture','backgammon','draft',false,auth.uid());
+   values(gen_random_uuid(),'Unauthorized fixture','backgammon','draft',false,private.p08_runtime_uid());
    raise exception 'Unauthorized insert allowed';
  exception when insufficient_privilege then null;
  end;

@@ -35,7 +35,7 @@ end $$;
 
 set local role p08_ir_service;
 do $test$
-declare ev uuid:=current_setting('p08.test.event')::uuid; ser uuid:=current_setting('p08.test.series')::uuid; other uuid:=current_setting('p08.test.other')::uuid; own uuid:=auth.uid(); doc jsonb; n int;
+declare ev uuid:=current_setting('p08.test.event')::uuid; ser uuid:=current_setting('p08.test.series')::uuid; other uuid:=current_setting('p08.test.other')::uuid; own uuid:=private.p08_runtime_uid(); doc jsonb; n int;
 begin
  raise notice 'P08_P06_CREATE_FIXTURE';
  insert into public.tournaments(id,title,game_type,status,registration_open,capacity,platform_settings,created_by)

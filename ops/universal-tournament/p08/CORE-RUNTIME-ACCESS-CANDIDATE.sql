@@ -16,8 +16,16 @@ end
 $guard$;
 create role p08_ir_service nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
 grant p08_match_writer to p08_ir_service with inherit false, set true;
-grant usage on schema public, private, auth to p08_ir_service;
-grant execute on function auth.uid(), private.has_role(text[]),
+grant usage on schema public, private to p08_ir_service;
+grant execute on function private.p08_runtime_uid() to p08_ir_service,p08_match_writer;
+do $managed_auth$ begin
+  if has_schema_privilege('p08_ir_service','auth','USAGE') or has_schema_privilege('p08_match_writer','auth','USAGE')
+     or not has_function_privilege('p08_ir_service','auth.uid()','EXECUTE')
+     or not has_function_privilege('p08_match_writer','auth.uid()','EXECUTE') then
+    raise exception 'P08 roles must not require auth schema access';
+  end if;
+end $managed_auth$;
+grant execute on function private.has_role(text[]),
  private.can_manage_tournament_section(uuid,text), private.can_manage_tournament(uuid),
  private.p02_is_eligible(uuid,text), private.plato_land_check_suspension(uuid,text),
  private.plato_land_suspension_targets(uuid),
@@ -29,7 +37,7 @@ grant execute on function auth.uid(), private.has_role(text[]),
 -- These helpers are SECURITY INVOKER, and never broaden existing permissions.
 create function private.p08_core_managed(event_id uuid, sections text[])
  returns boolean language sql stable security invoker set search_path='' as $$
- select auth.uid() is not null
+ select private.p08_runtime_uid() is not null
    and exists(select from private.p02_registration_config c where c.tournament_id=event_id)
    and exists(select from unnest(sections) s where private.can_manage_tournament_section(event_id,s))
  $$;
@@ -146,8 +154,7 @@ create policy p08_core_audit_trigger_insert on public.audit_logs for insert to p
 
 -- The group/standing writer already has a single-event GUC and protected
 -- table rows. Allow the existing audit trigger, not direct log writes.
-grant usage on schema auth to p08_match_writer;
-grant execute on function auth.uid(),private.can_manage_tournament_section(uuid,text) to p08_match_writer;
+grant execute on function private.can_manage_tournament_section(uuid,text) to p08_match_writer;
 create policy p08_core_writer_audit_trigger_insert on public.audit_logs for insert to p08_match_writer
  with check (pg_trigger_depth()>0 and actor_id=auth.uid() and entity_type='tournament_results'
    and action in ('insert','update') and details->>'tournament_id'=current_setting('plato.p08_write_tournament',true)

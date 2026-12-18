@@ -285,3 +285,11 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -f tests/p08-cm30-official-lifecycle.sql
+
+      - name: Test P08 managed Auth boundary without schema grants
+        if: github.head_ref == 'feature/universal-tournament-p08'
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb --host 127.0.0.1 --username postgres plato_p08_cm34
+          psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm34 -v ON_ERROR_STOP=1 -f tests/p08-cm34-managed-auth.sql
