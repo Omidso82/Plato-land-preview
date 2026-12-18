@@ -78,9 +78,22 @@ Deno.test('adaptive API scopes roles and completes group and direct team tournam
       const {group,...rest}=groupRules;
       const rules:TournamentRulesV1=mode==='groups_knockout'?groupRules:{...rest,format:mode,
         team:shared?{size:2,mode:'shared',roster_changes:'locked'}:rest.team};
-      const created=await call(90,undefined,{kind:'define',title:'تیم '+mode,seriesId:id(series),capacity:16,rules});
+      const bad=await call(90,undefined,{kind:'define',title:'تیم '+mode,seriesId:id(series),capacity:16,rules,
+        details:{registrationStartsAt:'2099-12-01T00:00:00.000Z',registrationEndsAt:'2099-11-01T00:00:00.000Z'}});
+      assertEquals(bad.status,400);
+      const details={description:'توضیح نمونه',publicRules:'قانون نمونه',prize:'جایزه نمونه',
+        registrationStartsAt:new Date(Date.now()-86400000).toISOString(),registrationEndsAt:new Date(Date.now()+86400000).toISOString(),
+        startsAt:new Date(Date.now()+172800000).toISOString(),requireProfileScreenshot:false};
+      const created=await call(90,undefined,{kind:'define',title:'تیم '+mode,seriesId:id(series),capacity:16,rules,details});
       assertEquals(created.status,201,JSON.stringify(created));
       const event=created.data.id;
+      const saved=(await pool.query('select description,rules,prize_details,registration_starts_at,registration_ends_at,starts_at,status,registration_open from public.tournaments where id=$1',[event])).rows[0];
+      assertEquals(saved.description,details.description);assertEquals(saved.rules,details.publicRules);
+      assertEquals(saved.prize_details,{text:details.prize});
+      assertEquals(saved.registration_starts_at.toISOString(),details.registrationStartsAt);
+      assertEquals(saved.registration_ends_at.toISOString(),details.registrationEndsAt);
+      assertEquals(saved.starts_at.toISOString(),details.startsAt);
+      assertEquals(saved.status,'draft');assertEquals(saved.registration_open,false);
       assertEquals((await call(91,event,{kind:'publish'})).status,403);
       await execute(90,event,{kind:'publish'});
       if(mode==='groups_knockout'){

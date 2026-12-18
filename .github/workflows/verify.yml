@@ -148,6 +148,8 @@ jobs:
       - name: Test P08 explicit lifecycle adapter boundaries
         if: github.head_ref == 'feature/universal-tournament-p08'
         run: deno test tests/p08-cm30-official-lifecycle.test.ts
+      - name: Test P08 draft detail validation
+        run: deno test tests/p08-cm46-draft-details.test.ts
       - run: deno test supabase/functions/_shared/series2-qualification.test.ts
       - run: deno test supabase/functions/_shared/series3-third-place-qualification.test.ts
       - run: deno test supabase/functions/_shared/series3-knockout-bracket.test.ts

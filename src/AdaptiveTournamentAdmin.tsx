@@ -1,4 +1,5 @@
 import { fetchTournamentApi } from './tournamentApi';
+import { iranJalaliDateTimeToIso } from './iranDate';
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from './supabase';
 import { readGroupStage } from './tournamentGroupStage';
@@ -170,7 +171,17 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     try {
       const rules=readTournamentRules(JSON.parse(rulesText));
       if(!rules||rules.format!==format||rules.game_code!==selectedSeries?.game_code||rules.capacity_unit!==(teamMode?'teams':'players'))throw new Error('قوانین با قالب انتخاب‌شده سازگار نیستند.');
-      void submit({kind:'define',rules,title:String(fields.get('title')),seriesId:String(fields.get('series')),capacity:Number(fields.get('capacity'))});
+      const dateTime=(key:string)=>{
+        const date=String(fields.get(key+'Date')??'').trim(), time=String(fields.get(key+'Time')??'').trim();
+        if(!date&&!time)return null;
+        const iso=iranJalaliDateTimeToIso(date,time);
+        if(!iso)throw new Error('تاریخ و ساعت را کامل و معتبر وارد کنید.');
+        return iso;
+      };
+      void submit({kind:'define',rules,title:String(fields.get('title')),seriesId:String(fields.get('series')),capacity:Number(fields.get('capacity')),
+        details:{description:String(fields.get('description')??''),publicRules:String(fields.get('publicRules')??''),prize:String(fields.get('prize')??''),
+          registrationStartsAt:dateTime('registrationStart'),registrationEndsAt:dateTime('registrationEnd'),startsAt:dateTime('start'),
+          requireProfileScreenshot:fields.get('requireProfileScreenshot')==='on'}});
     }catch(e){setError(e instanceof SyntaxError?'متن تنظیمات JSON معتبر نیست.':String((e as Error).message))}
   }
   const allowed=(permission:string)=>data?.permissions.includes(permission as AdaptiveSnapshot['permissions'][number]);
@@ -213,7 +224,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
               const next=[...old];[next[index-1],next[index]]=[next[index],next[index-1]];return next;
             })}>بالا</button></li>)}</ol></fieldset>;
   return <main className="p05-admin" dir="rtl">
-    <header><h1>مدیریت تطبیقی مسابقات</h1><p>ثبت‌نام، مراحل مسابقه و نتایج رسمی</p></header>
+    <header><a className="outline-button" href="/?page=admin&amp;section=tournaments">بازگشت به مدیریت مسابقات</a><h1>مدیریت تطبیقی مسابقات</h1><p>ثبت‌نام، مراحل مسابقه و نتایج رسمی</p></header>
     {error&&<p role="alert" className="p05-error">{error}</p>}{notice&&<p role="status">{notice}</p>}
     {listing?.readOnly&&listing.owner&&<p role="status">هویت مالک تأیید شد. این مرحله فقط خواندنی است؛ عملیات ثبت و تغییر مسابقات غیرفعال است.</p>}
     {listing&&<div className="p05-toolbar">
@@ -235,7 +246,15 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
         }}><option value="players">بازیکن</option><option value="teams">تیم</option></select></label>
         <label>ظرفیت {teamMode?'تیم':'بازیکن'}<input type="number" name="capacity" defaultValue={32} min={2} max={128} required/></label></div>
         {selectedSeries?.game_code==='football'&&<small>قواعد نسخه‌دار مصوب همین مسابقه را وارد کنید؛ برای گل، پاس و مرحلهٔ نهایی الگوی پیش‌فرض اعمال نمی‌شود.</small>}
-        <label>قوانین نسخه‌دار (JSON)<textarea dir="ltr" rows={8} value={rulesText} onChange={event=>setRulesText(event.target.value)} required/></label>
+        <label>توضیحات مسابقه<textarea name="description" rows={3} maxLength={4000}/></label>
+        <label>قوانین قابل نمایش به بازیکنان<textarea name="publicRules" rows={4} maxLength={8000}/></label>
+        <label>جوایز<input name="prize" maxLength={2000}/></label>
+        {([['registrationStart','آغاز ثبت‌نام'],['registrationEnd','پایان ثبت‌نام'],['start','آغاز مسابقه']] as const).map(([key,label])=><div className="p05-fields" key={key}>
+          <label>{label} (شمسی)<input name={key+'Date'} placeholder="۱۴۰۵/۱۰/۰۳" dir="ltr" maxLength={10}/></label>
+          <label>ساعت تهران<input name={key+'Time'} type="time" dir="ltr"/></label>
+        </div>)}
+        <label><input type="checkbox" name="requireProfileScreenshot"/> دریافت تصویر پروفایل هنگام ثبت‌نام</label>
+        <details><summary>تنظیمات پیشرفته قوانین موتور</summary><label>قوانین نسخه‌دار (JSON)<textarea dir="ltr" rows={8} value={rulesText} onChange={event=>setRulesText(event.target.value)} required/></label></details>
         <button className="gold-button" disabled={busy||!selectedSeries}>ساخت پیش‌نویس</button>
         {!listing.series.length&&<small>سری رسمیِ قابل اتصال وجود ندارد.</small>}
       </form>
