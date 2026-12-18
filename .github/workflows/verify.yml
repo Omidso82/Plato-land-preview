@@ -141,6 +141,7 @@ jobs:
 
       - uses: denoland/setup-deno@v2
       - run: deno test tests/p08-cm49-public-directory.test.ts
+      - run: deno test tests/cm62-group-seeding.test.ts
       - run: deno test tests/exact-score.test.ts
       - run: deno test tests/series4-telegram-knockout-report.test.ts
       - run: deno test tests/tournament-knockout.test.ts
@@ -256,6 +257,14 @@ jobs:
           set -euo pipefail
           createdb --host 127.0.0.1 --username postgres plato_cm60_capacity
           psql --host 127.0.0.1 --username postgres --dbname plato_cm60_capacity -v ON_ERROR_STOP=1 -f tests/p08-cm60-capacity.sql
+
+      - name: Test CM62 group seeding permissions, persistence and rollback
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb --host 127.0.0.1 --username postgres plato_cm62_seeding
+          psql --host 127.0.0.1 --username postgres --dbname plato_cm62_seeding -v ON_ERROR_STOP=1 -f tests/p08-cm62-seeding.sql
 
       - name: Test P08 default suspension policy for a future game
         if: github.head_ref == 'feature/universal-tournament-p08'

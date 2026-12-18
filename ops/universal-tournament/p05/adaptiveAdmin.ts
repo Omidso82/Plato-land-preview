@@ -1,6 +1,7 @@
 import { aggregateTeamMatch } from '../../../src/teamMatch.ts';
 import { resolveKnockoutSlot } from '../../../src/tournamentKnockout.ts';
 import type { AdminCommand, AdminEvent, AdminPermission, AdminRosterRow, AdminSeries, AdaptiveSnapshot } from '../../../src/adaptiveTournamentContract.ts';
+import { validSeedMetric, validSeedStats, validSeedOrder, type SeedSnapshot } from '../../../src/tournamentSeeding.ts';
 import { readTournamentRules } from '../../../src/tournamentRules.ts';
 import { readTournamentDraftDetails } from '../../../src/tournamentDraftDetails.ts';
 import { readPostgresGroupStage, postgresTournamentGroupStore, writeManagedMatchRows, type GroupPgConnection } from '../../../src/postgresTournamentGroupStore.ts';
@@ -64,9 +65,11 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
       from public.registrations r where r.tournament_id=$1
       order by r.is_reserve,r.reserve_position nulls last,r.created_at,r.id`, [id,event.series_id??event.external_series_id])).rows : undefined;
     const seedCandidates = event.roster_locked_at && rules.seeding==='ranked' && permissions.includes(rules.format==='groups_knockout'?'groups':'results')
-      ? (await query<NonNullable<AdaptiveSnapshot['seedCandidates']>[number]>(`select player_id,display_name,plato_id
-        from public.registrations where tournament_id=$1 and status in ('approved','registered') and not is_reserve
+      ? (await query<NonNullable<AdaptiveSnapshot['seedCandidates']>[number]>(`select player_id,coalesce(nullif(to_jsonb(r)->>'team_name',''),display_name) as display_name,plato_id
+        from public.registrations r where tournament_id=$1 and status in ('approved','registered') and not is_reserve
         order by created_at,id`,[id])).rows : undefined;
+    const groupSeeding = seedCandidates && rules.format==='groups_knockout' && permissions.includes('groups')
+      ? (await query<{ seed: SeedSnapshot | null }>('select private.p09_read_group_seeding($1) as seed',[id])).rows[0]?.seed ?? undefined : undefined;
     const stageAccess = permissions.includes('groups') || permissions.includes('results');
     const scheduleOnlyView = !stageAccess && permissions.includes('schedule');
     const group = stageAccess || scheduleOnlyView ? await readPostgresGroupStage(query,id,rules) : undefined;
@@ -108,7 +111,7 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
         and not exists(select from private.p03_group_stage where tournament_id=t.id)) as "canWithdraw"
        from public.tournaments t join private.p02_registration_config c on c.tournament_id=t.id where t.id=$1`,[id])).rows[0] : undefined;
     return { teams, details, capacityManagement, event:{id:eventId,title,status}, rules, owner, permissions, roster,
-      pendingMain, seedCandidates, registrationOpen:event.registration_open, registrationPolicyPending:false, officialStartRequired:Boolean(event.external_series_id), rosterLocked:Boolean(event.roster_locked_at),
+      pendingMain, seedCandidates, groupSeeding, registrationOpen:event.registration_open, registrationPolicyPending:false, officialStartRequired:Boolean(event.external_series_id), rosterLocked:Boolean(event.roster_locked_at),
       publicBracket:Boolean(event.public_bracket), schedule, group:stageAccess ? group : undefined, knockout:stageAccess && plan && draw ? {plan,revision:draw.revision} : undefined };
   }
 
@@ -165,6 +168,18 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
     }
     if (!owner) throw forbidden();
     switch(command.kind) {
+      case 'save-group-seeding': {
+        requirePermission(permissions,'groups');
+        if (!validSeedMetric(command.metric) || !Number.isSafeInteger(command.expectedRevision) || command.expectedRevision<0 ||
+            !Array.isArray(command.stats) || command.stats.length<2 || command.stats.length>128 ||
+            command.stats.some(row=>!row || !uuid(row.player_id) || !validSeedStats(row)) ||
+            !Array.isArray(command.orderedPlayerIds) || !validSeedOrder(command.orderedPlayerIds,command.stats)) {
+          throw new AdminError(400,'آمار یا ترتیب سیدها معتبر نیست.');
+        }
+        await query('select private.p09_save_group_seeding($1,$2,$3,$4::jsonb,$5::jsonb)',
+          [id,command.expectedRevision,command.metric,JSON.stringify(command.stats),JSON.stringify(command.orderedPlayerIds)]);
+        return;
+      }
       case 'resize-capacity': {
         if(!Number.isInteger(command.capacity)||command.capacity<2||command.capacity>128||
            !Number.isInteger(command.expectedCapacity))throw new AdminError(400,'ظرفیت معتبر نیست.');
@@ -274,7 +289,7 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
         return define(query,user,command);
       })}, { status:201 });
       if (!id) throw new AdminError(400,'مسابقه را انتخاب کنید.');
-      const groupStore = postgresTournamentGroupStore(connect,user.id);
+      const groupStore = postgresTournamentGroupStore(connect,user.id,command.kind==='groups' ? {revision:command.seedRevision,order:command.orderedPlayerIds} : undefined);
       const knockout = postgresTournamentKnockout(connect,session);
       switch(command.kind) {
         case 'groups': {

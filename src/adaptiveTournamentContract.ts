@@ -1,3 +1,4 @@
+import type { SeedCandidate, SeedSnapshot, SeedStats, SeedMetric } from './tournamentSeeding';
 import type { TeamLeg } from './teamMatch';
 import type { TournamentRulesV1 } from './tournamentRules';
 import type { GroupResultInput, GroupStage } from './tournamentGroupStage';
@@ -25,7 +26,8 @@ export type AdaptiveSnapshot = {
   publicBracket: boolean;
   roster?: AdminRosterRow[];
   teams?: { registrationId:string; playerId:string; name:string; members:{platoId:string;name:string;captain:boolean}[] }[];
-  seedCandidates?: { player_id: string; display_name: string; plato_id: string }[];
+  seedCandidates?: SeedCandidate[];
+  groupSeeding?: SeedSnapshot;
   schedule?: {
     id: string;
     label: string;
@@ -54,7 +56,8 @@ export type AdminCommand =
   | ({ kind:'team-result'; phase:'group'|'knockout'; legs:TeamLeg[]; expectedStageRevision?:number;
        tiebreak?:readonly [number,number] } & MatchCommand)
   | {kind:'draw'; orderedPlayerIds?:string[]}
-  | { kind: 'groups'; orderedPlayerIds?: string[] }
+  | { kind: 'groups'; orderedPlayerIds?: string[]; seedRevision?: number }
+  | { kind: 'save-group-seeding'; expectedRevision: number; metric: SeedMetric; stats: SeedStats[]; orderedPlayerIds: string[] }
   | {kind:'knockout-schedule'; matchId:string; scheduledAt:string; revision:number}
   | { kind: 'schedule'; matchId: string; scheduledAt: string }
   | { kind: 'confirm-groups'; expectedRevision: number }

@@ -1,3 +1,4 @@
+import type { SeedSnapshot } from './tournamentSeeding.ts';
 import type { TournamentRulesV1 } from './tournamentRules.ts';
 import type { GroupStageStore, GroupStageTransaction } from './tournamentGroupOperations.ts';
 import { readTournamentRules } from './tournamentRules.ts';
@@ -43,7 +44,8 @@ export async function readPostgresGroupStage(query: GroupPgConnection['query'], 
 }
 
 /** Server-only. The caller must pass the verified authenticated actor, never a request-body UUID. */
-export function postgresTournamentGroupStore(connect: () => Promise<GroupPgConnection>, actorId: string): GroupStageStore {
+export function postgresTournamentGroupStore(connect: () => Promise<GroupPgConnection>, actorId: string,
+  seeding?: { revision?: number; order?: string[] }): GroupStageStore {
   return {
     async withTournamentLock(tournamentId, operation) {
       const connection = await connect();
@@ -85,6 +87,12 @@ export function postgresTournamentGroupStore(connect: () => Promise<GroupPgConne
           },
           async insertSchedule(stage) {
             await requireSection('groups');
+            if (rules.seeding==='ranked' && seeding) {
+              // This check is under the SAME tournament row lock as insertion and the save RPC.
+              const saved = (await query<{seed:SeedSnapshot|null}>('select private.p09_read_group_seeding($1) as seed',[tournamentId])).rows[0]?.seed;
+              if (saved ? saved.revision!==seeding.revision || canonical(saved.orderedPlayerIds)!==canonical(seeding.order)
+                        : seeding.revision!==undefined) throw new Error('Stale seeding snapshot');
+            }
             const existing = await query(`select 1 from public.matches where tournament_id=$1
               union all select 1 from public.tournament_knockout_draws where tournament_id=$1`, [tournamentId]);
             if (existing.rows.length || stage.tournamentId !== tournamentId || stage.rulesRevision !== rules.rules_revision ||
