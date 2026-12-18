@@ -148,6 +148,8 @@ jobs:
       - name: Test P08 explicit lifecycle adapter boundaries
         if: github.head_ref == 'feature/universal-tournament-p08'
         run: deno test tests/p08-cm30-official-lifecycle.test.ts
+      - name: Test P08 draft detail validation
+        run: deno test tests/p08-cm46-draft-details.test.ts
       - run: deno test supabase/functions/_shared/series2-qualification.test.ts
       - run: deno test supabase/functions/_shared/series3-third-place-qualification.test.ts
       - run: deno test supabase/functions/_shared/series3-knockout-bracket.test.ts
@@ -159,6 +161,7 @@ jobs:
       - run: deno test supabase/functions/_shared/plato-id-scanner-xlsx.test.ts
       - run: deno test supabase/functions/plato-land-series4-telegram/cors.test.ts
       - run: deno test supabase/functions/plato-land-predictions-submit/cors.test.ts
+      - run: deno check --no-lock --node-modules-dir=none --unstable-sloppy-imports supabase/functions/plato-land-tournament-engine/index.ts
       - run: deno check supabase/functions/plato-id-scanner-telegram-report/index.ts
       - run: deno check supabase/functions/plato-land-series3-telegram/index.ts
       - run: deno check supabase/functions/plato-land-series4-telegram/index.ts
@@ -235,6 +238,15 @@ jobs:
         run: |
           createdb --host 127.0.0.1 --username postgres plato_profile_comp_01
           psql --host 127.0.0.1 --username postgres --dbname plato_profile_comp_01 --set ON_ERROR_STOP=1 --file tests/profile-comp-01-identity-link.sql
+
+      - name: Test P08 draft metadata grants and rollback
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb --host 127.0.0.1 --username postgres plato_p08_cm47
+          sed -E '/^(begin|commit);$/d' ops/universal-tournament/p08/CM46-DRAFT-DETAILS-ACCESS-CANDIDATE.sql > /tmp/p08-cm47-grants.sql
+          psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm47 -v ON_ERROR_STOP=1 -f tests/p08-cm47-draft-access.sql
 
       - name: Test P08 default suspension policy for a future game
         if: github.head_ref == 'feature/universal-tournament-p08'

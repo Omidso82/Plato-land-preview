@@ -2,6 +2,7 @@ import { aggregateTeamMatch } from '../../../src/teamMatch.ts';
 import { resolveKnockoutSlot } from '../../../src/tournamentKnockout.ts';
 import type { AdminCommand, AdminEvent, AdminPermission, AdminRosterRow, AdminSeries, AdaptiveSnapshot } from '../../../src/adaptiveTournamentContract.ts';
 import { readTournamentRules } from '../../../src/tournamentRules.ts';
+import { readTournamentDraftDetails } from '../../../src/tournamentDraftDetails.ts';
 import { readPostgresGroupStage, postgresTournamentGroupStore, writeManagedMatchRows, type GroupPgConnection } from '../../../src/postgresTournamentGroupStore.ts';
 import { postgresTournamentKnockout, readVersionedKnockoutDraw } from '../../../src/postgresTournamentKnockout.ts';
 import { applyOwnerTieDecision, confirmGroupResults, prepareGroupPlayoff, prepareGroupSchedule, saveGroupResult } from '../../../src/tournamentGroupOperations.ts';
@@ -84,7 +85,16 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
         'captain',m.is_captain) order by m.is_captain desc,m.plato_id) from public.registration_members m where m.registration_id=r.id),'[]') as members
       from public.registrations r where r.tournament_id=$1 and (r.status in ('approved','registered') or $2)`,
       [id,permissions.includes('registrations')])).rows : undefined;
-    return { teams, event:{id:eventId,title,status}, rules, owner, permissions, roster,
+    const metadata = owner && status==='draft' ? (await query<{
+      description:string|null; rules:string|null; prize_details:{text?:string}|null;
+      registration_starts_at:Date|string|null; registration_ends_at:Date|string|null; starts_at:Date|string|null; screenshot:boolean;
+    }>(`select description,rules,prize_details,registration_starts_at,registration_ends_at,starts_at,
+      platform_settings->>'require_profile_screenshot'='true' as screenshot from public.tournaments where id=$1`,[id])).rows[0] : undefined;
+    const iso=(value:Date|string|null)=>value?new Date(value).toISOString():null;
+    const details=metadata?{description:metadata.description??'',publicRules:metadata.rules??'',prize:metadata.prize_details?.text??'',
+      registrationStartsAt:iso(metadata.registration_starts_at),registrationEndsAt:iso(metadata.registration_ends_at),
+      startsAt:iso(metadata.starts_at),requireProfileScreenshot:Boolean(metadata.screenshot)}:undefined;
+    return { teams, details, event:{id:eventId,title,status}, rules, owner, permissions, roster,
       pendingMain, seedCandidates, registrationOpen:event.registration_open, registrationPolicyPending:false, officialStartRequired:Boolean(event.external_series_id), rosterLocked:Boolean(event.roster_locked_at),
       publicBracket:Boolean(event.public_bracket), schedule, group:stageAccess ? group : undefined, knockout:stageAccess && plan && draw ? {plan,revision:draw.revision} : undefined };
   }
@@ -102,11 +112,20 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
         and s.registration_source_table is null and s.registration_source_key is null
       union all select e.*,false from private.p02_external_draft_series() e where e.id=$1`,[command.seriesId])).rows[0];
     if (!series || rules.game_code!==series.game_code) throw new AdminError(400,'بازی با لیگ رسمی انتخاب‌شده سازگار نیست.');
-    const settings = { progression:rules.format, capacity_unit:rules.capacity_unit, reserve_enabled:true,
-      participation:rules.team?'team':'individual', teamSize:rules.team?.size, teamEntry:'preformed', require_profile_screenshot:false, publicBracket:false };
+    let details:ReturnType<typeof readTournamentDraftDetails>;
+    try { details=readTournamentDraftDetails(command.details); } catch(error) {
+      throw new AdminError(400,error instanceof Error?error.message:'جزئیات مسابقه معتبر نیست.');
+    }
+    const settings = { p05_managed:true, progression:rules.format, capacity_unit:rules.capacity_unit, reserve_enabled:true,
+      participation:rules.team?'team':'individual', teamSize:rules.team?.size, teamEntry:'preformed', require_profile_screenshot:details?.requireProfileScreenshot??false, publicBracket:false };
     const id = crypto.randomUUID();
-    await query(`insert into public.tournaments(id,title,game_type,status,registration_open,capacity,platform_settings,created_by)
-      values($1,$2,$3,'draft',false,$4,$5,$6)`, [id,title,series.game_label,command.capacity,JSON.stringify(settings),actor.id]);
+    const base=[id,title,series.game_label,command.capacity,JSON.stringify(settings),actor.id];
+    if(details)await query(`insert into public.tournaments(id,title,game_type,status,registration_open,capacity,platform_settings,created_by,
+      description,rules,prize_details,registration_starts_at,registration_ends_at,starts_at)
+      values($1,$2,$3,'draft',false,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12)`,
+      [...base,details.description||null,details.publicRules||null,JSON.stringify({text:details.prize}),details.registrationStartsAt,details.registrationEndsAt,details.startsAt]);
+    else await query(`insert into public.tournaments(id,title,game_type,status,registration_open,capacity,platform_settings,created_by)
+      values($1,$2,$3,'draft',false,$4,$5,$6)`,base);
     await query('select public.p02_activate_registration($1,$2,$3)',[id,command.seriesId,JSON.stringify(rules)]);
     return id;
   }
@@ -133,6 +152,24 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
     }
     if (!owner) throw forbidden();
     switch(command.kind) {
+      case 'edit-details': {
+        if(event.status!=='draft'||event.registration_open)throw conflict('فقط اطلاعات پیش‌نویس بسته قابل ویرایش است.');
+        const title=typeof command.title==='string'?command.title.trim():'';
+        if(!title||title.length>120)throw new AdminError(400,'عنوان معتبر نیست.');
+        let details:ReturnType<typeof readTournamentDraftDetails>;
+        try { details=readTournamentDraftDetails(command.details); } catch(error) {
+          throw new AdminError(400,error instanceof Error?error.message:'جزئیات مسابقه معتبر نیست.');
+        }
+        if(!details)throw new AdminError(400,'جزئیات مسابقه معتبر نیست.');
+        const result=await query(`update public.tournaments set title=$2,description=$3,rules=$4,prize_details=$5::jsonb,
+          registration_starts_at=$6,registration_ends_at=$7,starts_at=$8,
+          platform_settings=jsonb_set(platform_settings,'{require_profile_screenshot}',to_jsonb($9::boolean))
+          where id=$1 and status='draft' and not registration_open`,
+          [id,title,details.description||null,details.publicRules||null,JSON.stringify({text:details.prize}),
+           details.registrationStartsAt,details.registrationEndsAt,details.startsAt,details.requireProfileScreenshot]);
+        if(result.rowCount!==1)throw conflict('پیش‌نویس قابل ویرایش نیست.');
+        return;
+      }
       case 'replace-member':
         if (!uuid(command.registrationId)) throw new AdminError(400,'شناسهٔ تیم معتبر نیست.');
         await query('select private.p05_replace_member($1,$2,$3,$4,$5,$6)',

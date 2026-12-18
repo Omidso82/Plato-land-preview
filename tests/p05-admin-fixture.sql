@@ -1,5 +1,6 @@
 alter table public.tournaments add title text not null default 'مسابقهٔ نمونه',
-  add created_by uuid, add completed_at timestamptz;
+  add created_by uuid, add completed_at timestamptz,
+  add description text, add rules text, add prize_details jsonb not null default '{}'::jsonb;
 alter table public.registrations add team_name text;
 alter table public.registration_members add display_name text;
 create or replace function auth.uid() returns uuid language sql stable as $$
