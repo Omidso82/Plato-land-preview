@@ -251,3 +251,8 @@ jobs:
           psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -c 'create table public.matches(tournament_id uuid); create table public.tournament_results(tournament_id uuid);'
           psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -f ops/universal-tournament/p02/20261216010000_tournament_registration_candidate.sql
           psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -f tests/p08-cm26-default-suspension.sql
+      - name: Test P08 central case ledger for new games
+        if: github.head_ref == 'feature/universal-tournament-p08'
+        env:
+          PGPASSWORD: postgres
+        run: psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -f tests/p08-cm27-central-suspension.sql
