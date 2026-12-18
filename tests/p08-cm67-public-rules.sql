@@ -38,9 +38,9 @@ do $$ begin
      has_function_privilege('authenticated','private.p11_read_public_rules(uuid)','execute') then raise exception 'Unintended execute'; end if;
 end $$;
 set role authenticated;
-do $ begin
+do $$ begin
   begin insert into public.user_notifications(user_id,tournament_id,notification_type,title,body) values(fi(91),fi(1),'tournament_rules_changed','forged','fake'); raise exception 'forged notice accepted'; exception when insufficient_privilege then null; end;
-end $;
+end $$;
 reset role;
 set role p08_ir_service;
 select set_config('fixture.uid',fi(90)::text,false),set_config('fixture.role','delegate',false);
