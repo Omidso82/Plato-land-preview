@@ -86,7 +86,7 @@ type ServerSession = {
 
 type Context = {
   query: GroupPgConnection['query']; actor: string; rules: TournamentRulesV1;
-  status: string; registrationOpen: boolean;
+  status: string; registrationOpen: boolean; externalSeries: boolean;
 };
 
 /** Server-only. Bind a Supabase client carrying the request's authenticated session. */
@@ -99,15 +99,15 @@ export function postgresTournamentKnockout(connect: () => Promise<GroupPgConnect
     try {
       await query('begin');
       await query("select set_config('request.jwt.claim.sub',$1,true)", [user.id]);
-      const event = (await query<{ rules: unknown; status: string; registration_open: boolean }>(`
-        select c.rules,t.status,t.registration_open
+      const event = (await query<{ rules: unknown; status: string; registration_open: boolean; external_series_id:string|null }>(`
+        select c.rules,t.status,t.registration_open,c.external_series_id
         from public.tournaments t join private.p02_registration_config c on c.tournament_id=t.id
         where t.id=$1 and c.roster_locked_at is not null and t.status in ('published','ongoing')
           and private.can_manage_tournament_section(t.id,$2)
         for update of t`, [tournamentId,permission])).rows[0];
       const rules = readTournamentRules(event?.rules);
       if (!rules) throw new Error('Opted-in locked roster and scoped results permission required');
-      const result = await operation({ query, actor: user.id, rules, status: event.status, registrationOpen: event.registration_open });
+      const result = await operation({ query, actor: user.id, rules, status: event.status, registrationOpen: event.registration_open, externalSeries:Boolean(event.external_series_id) });
       await query('commit');
       return result;
     } catch (error) {
@@ -164,7 +164,8 @@ export function postgresTournamentKnockout(connect: () => Promise<GroupPgConnect
       },'schedule');
     },
     saveResult(command: { tournamentId: string; matchId: string; expectedRevision: number; decision: KnockoutDecision; reason?: string }) {
-      return transact(command.tournamentId, async ({ query, actor, rules }) => {
+      return transact(command.tournamentId, async ({ query, actor, rules, status, externalSeries }) => {
+        if (externalSeries && status!=='ongoing') throw new Error('Official start required');
         const { tournamentId, matchId, expectedRevision, decision } = command;
         const row = (await query<{ revision: number; draw: Draw }>(
           'select revision,draw from public.tournament_knockout_draws where tournament_id=$1 for update', [tournamentId])).rows[0];

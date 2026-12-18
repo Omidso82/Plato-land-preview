@@ -145,6 +145,9 @@ jobs:
       - run: deno test tests/tournament-knockout.test.ts
       - run: deno test tests/series4-group-scoring.test.ts
       - run: deno test tests/series4-live-qualification.test.ts
+      - name: Test P08 explicit lifecycle adapter boundaries
+        if: github.head_ref == 'feature/universal-tournament-p08'
+        run: deno test tests/p08-cm30-official-lifecycle.test.ts
       - run: deno test supabase/functions/_shared/series2-qualification.test.ts
       - run: deno test supabase/functions/_shared/series3-third-place-qualification.test.ts
       - run: deno test supabase/functions/_shared/series3-knockout-bracket.test.ts
@@ -277,3 +280,8 @@ jobs:
           PY
           psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -f /tmp/cm28-existing-rpcs.sql
           psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -f tests/p08-cm28-registration-eligibility.sql
+      - name: Test P08 explicit official lifecycle and suspension source alignment
+        if: github.head_ref == 'feature/universal-tournament-p08'
+        env:
+          PGPASSWORD: postgres
+        run: psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -f tests/p08-cm30-official-lifecycle.sql

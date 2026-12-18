@@ -175,6 +175,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   const closed=data?.event.status==='completed';
   const grouped=data?.rules.format==='groups_knockout';
   const resultAccess=Boolean(allowed('results'));
+  const officialResultAllowed=!data?.officialStartRequired||data.event.status==='ongoing';
   const groups=data?.group?readGroupStage(data.group):[];
   const pendingGroup=groups.some(group=>!group.complete||group.unresolvedTie);
   const sections=[['overview','وضعیت'],...(allowed('registrations')?[['roster','ثبت‌نام و ذخیره']]:[]),
@@ -248,8 +249,11 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
           {data.event.status==='draft'&&act('آغاز ثبت‌نام',{kind:'publish'},data.registrationPolicyPending?'سیاست صلاحیت این رشته هنوز تأیید نشده است.':undefined)}
           {data.registrationOpen&&act('بستن ثبت‌نام',{kind:'close'})}
           {!data.rosterLocked&&!closed&&act('تأیید و قفل فهرست',{kind:'lock'},data.event.status==='draft'?'ابتدا ثبت‌نام را آغاز کنید.':data.registrationOpen?'ابتدا ثبت‌نام را ببندید.':data.pendingMain?'درخواست‌های اصلی را بررسی کنید.':undefined)}
+          {data.officialStartRequired&&data.event.status==='published'&&<Action label="ثبت شروع رسمی مسابقه" busy={busy}
+            reason={data.registrationOpen?'ابتدا ثبت‌نام را ببندید.':!data.rosterLocked?'ابتدا فهرست را تأیید کنید.':!(grouped?data.group:data.knockout)?'ابتدا قرعه و برنامهٔ مرحله اول را ثبت کنید.':undefined}
+            onClick={()=>{if(window.confirm('شروع رسمی مسابقه ثبت شود؟'))void submit({kind:'start'});}}/>}
           {data.knockout&&act(data.publicBracket?'پنهان‌کردن براکت':'نمایش عمومی براکت',{kind:'visibility',visible:!data.publicBracket})}
-          {!closed&&act('ثبت پایان مسابقه',{kind:'finish'},!data.knockout?.plan.matches.every(match=>match.winnerRegistrationId)?'نتایج همهٔ بازی‌های حذفی را تکمیل کنید.':undefined)}
+          {!closed&&act('ثبت پایان مسابقه',{kind:'finish'},!officialResultAllowed?'ابتدا شروع رسمی را ثبت کنید.':!data.knockout?.plan.matches.every(match=>match.winnerRegistrationId)?'نتایج همهٔ بازی‌های حذفی را تکمیل کنید.':undefined)}
           {closed&&act('بایگانی مسابقه',{kind:'archive'})}
         </>}
       </div>}
@@ -300,15 +304,15 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
             {allowed('schedule')&&match.status==='scheduled'&&!closed&&<form className="p05-form" onSubmit={event=>{
               event.preventDefault();const time=new FormData(event.currentTarget).get('time');void submit({kind:'schedule',matchId:match.id,scheduledAt:String(time)+':00+03:30'});
             }}><label>زمان بازی به وقت تهران<input type="datetime-local" name="time" required/></label><button className="outline-button" disabled={busy}>ذخیره زمان</button></form>}
-            {resultAccess&&!closed&&data.rules.team?.mode==='member_matrix'&&<TeamResultForm phase="group" matchId={match.id}
+            {resultAccess&&!closed&&officialResultAllowed&&data.rules.team?.mode==='member_matrix'&&<TeamResultForm phase="group" matchId={match.id}
               teams={[match.player_one_id,match.player_two_id].map(player=>data.teams?.find(team=>team.playerId===player))}
               revision={match.revision} stageRevision={data.group.revision} busy={busy} submit={submit} memberForfeit={Boolean(data.rules.team.member_forfeit_score)}/>}
-            {resultAccess&&!closed&&<ResultForm matrix={data.rules.team?.mode==='member_matrix'} submit={submit} busy={busy} action="group-result" matchId={match.id} group
+            {resultAccess&&!closed&&officialResultAllowed&&<ResultForm matrix={data.rules.team?.mode==='member_matrix'} submit={submit} busy={busy} action="group-result" matchId={match.id} group
               revision={match.revision} stageRevision={data.group.revision} scores={[match.player_one_score,match.player_two_score]}
               scoreTiebreak={data.rules.group.score.winner_method==='tiebreak'} noShow={data.rules.group.score.no_show}/>}
           </details>)}</div>
         </article>)}
-        {data.group&&!data.group.finalized&&resultAccess&&act('تأیید نتایج گروهی',{kind:'confirm-groups',expectedRevision:data.group.revision},
+        {data.group&&!data.group.finalized&&resultAccess&&officialResultAllowed&&act('تأیید نتایج گروهی',{kind:'confirm-groups',expectedRevision:data.group.revision},
           pendingGroup?'ابتدا نتایج ناقص و تساوی‌های حل‌نشده را بررسی کنید.':undefined)}
       </>}
       {visibleView==='schedule'&&<div className="p05-list">
@@ -341,10 +345,10 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
               {allowed('schedule')&&!closed&&!match.recordedDecision&&<form className="p05-form" onSubmit={event=>{
                 event.preventDefault();const time=new FormData(event.currentTarget).get('time');void submit({kind:'knockout-schedule',matchId:match.id,scheduledAt:String(time)+':00+03:30',revision});
               }}><label>زمان بازی به وقت تهران<input type="datetime-local" name="time" required/></label><button className="outline-button" disabled={busy}>ذخیره زمان</button></form>}
-              {!closed&&resultAccess&&data.rules.team?.mode==='member_matrix'&&<TeamResultForm phase="knockout" matchId={match.id}
+              {!closed&&resultAccess&&officialResultAllowed&&data.rules.team?.mode==='member_matrix'&&<TeamResultForm phase="knockout" matchId={match.id}
               teams={[a,b].map(player=>data.teams?.find(team=>team.registrationId===player?.registrationId))}
               revision={revision} busy={busy} submit={submit} memberForfeit={Boolean(data.rules.team.member_forfeit_score)} allowTiebreak={rule.winner_method==='tiebreak'}/>}
-              {!closed&&resultAccess&&<ResultForm matrix={data.rules.team?.mode==='member_matrix'} submit={submit} busy={busy} action="knockout-result" matchId={match.id} revision={match.recordedDecision?revision:0}
+              {!closed&&resultAccess&&officialResultAllowed&&<ResultForm matrix={data.rules.team?.mode==='member_matrix'} submit={submit} busy={busy} action="knockout-result" matchId={match.id} revision={match.recordedDecision?revision:0}
                 stageRevision={revision} disabled={!a||!b} winner={match.winnerRegistrationId} scores={[match.scoreOne,match.scoreTwo]}
                 scoreTiebreak={rule.winner_method==='tiebreak'} noShow={rule.no_show}/>}</details>;
           })}

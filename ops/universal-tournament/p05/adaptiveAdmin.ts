@@ -85,7 +85,7 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
       from public.registrations r where r.tournament_id=$1 and (r.status in ('approved','registered') or $2)`,
       [id,permissions.includes('registrations')])).rows : undefined;
     return { teams, event:{id:eventId,title,status}, rules, owner, permissions, roster,
-      pendingMain, seedCandidates, registrationOpen:event.registration_open, registrationPolicyPending:false, rosterLocked:Boolean(event.roster_locked_at),
+      pendingMain, seedCandidates, registrationOpen:event.registration_open, registrationPolicyPending:false, officialStartRequired:Boolean(event.external_series_id), rosterLocked:Boolean(event.roster_locked_at),
       publicBracket:Boolean(event.public_bracket), schedule, group:stageAccess ? group : undefined, knockout:stageAccess && plan && draw ? {plan,revision:draw.revision} : undefined };
   }
 
@@ -150,6 +150,12 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
         if (event.registration_open) throw conflict('ابتدا ثبت‌نام را ببندید.');
         await query('select public.p02_lock_registration_roster($1)',[id]);
         return;
+      case 'start':
+        if (!event.external_series_id || event.status!=='published' || event.registration_open || !event.roster_locked_at)
+          throw conflict('ابتدا ثبت‌نام را ببندید و فهرست را قفل کنید.');
+        // The database guard checks the official first stage and revalidates the roster.
+        await query("update public.tournaments set status='ongoing',registration_open=false where id=$1",[id]);
+        return;
       case 'visibility': {
         if (typeof command.visible !== 'boolean' || !['published','ongoing','completed'].includes(event.status)) throw conflict('وضعیت نمایش معتبر نیست.');
         if (command.visible && !(await query('select 1 from public.tournament_knockout_draws where tournament_id=$1',[id])).rows.length) {
@@ -161,7 +167,7 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
       case 'finish': {
         const row = (await query<{draw:unknown}>('select draw from public.tournament_knockout_draws where tournament_id=$1',[id])).rows[0];
         const plan = row && readVersionedKnockoutDraw(row.draw);
-        if (!['published','ongoing'].includes(event.status) || !plan?.matches.length ||
+        if ((event.external_series_id ? event.status!=='ongoing' : !['published','ongoing'].includes(event.status)) || !plan?.matches.length ||
             plan.matches.some(match=>!match.winnerRegistrationId)) throw conflict('همهٔ نتایج حذفی و فینال باید تعیین شوند.');
         await query("update public.tournaments set status='completed',registration_open=false,completed_at=clock_timestamp() where id=$1",[id]);
         return;

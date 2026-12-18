@@ -17,6 +17,7 @@ export type AdaptiveSnapshot = {
   permissions: AdminPermission[];
   registrationOpen: boolean;
   registrationPolicyPending?: boolean;
+  officialStartRequired?: boolean;
   rosterLocked: boolean;
   pendingMain?: boolean;
   publicBracket: boolean;
@@ -36,7 +37,7 @@ export type AdaptiveSnapshot = {
 type MatchCommand = { matchId: string; expectedRevision: number; reason?: string };
 export type AdminCommand =
   | { kind: 'define'; title: string; capacity: number; seriesId: string; rules: TournamentRulesV1 }
-  | { kind: 'publish' | 'close' | 'lock' | 'finish' | 'archive' }
+  | { kind: 'publish' | 'close' | 'lock' | 'start' | 'finish' | 'archive' }
   | { kind: 'visibility'; visible: boolean }
   | { kind: 'review'; registrationId: string; approved: boolean }
   | { kind:'replace-member'; registrationId:string; previousId:string; nextId:string; name:string; reason:string }

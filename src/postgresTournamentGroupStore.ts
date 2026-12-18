@@ -51,14 +51,17 @@ export function postgresTournamentGroupStore(connect: () => Promise<GroupPgConne
       try {
         await query('begin');
         await query("select set_config('request.jwt.claim.sub', $1, true)", [actorId]);
-        const lock = await query<{ rules: unknown }>(`
-          select c.rules from public.tournaments t join private.p02_registration_config c on c.tournament_id=t.id
-          where t.id=$1 and c.roster_locked_at is not null and t.status='published'
+        const lock = await query<{ rules: unknown; status:string; external_series_id:string|null }>(`
+          select c.rules,t.status,c.external_series_id from public.tournaments t join private.p02_registration_config c on c.tournament_id=t.id
+          where t.id=$1 and c.roster_locked_at is not null and (t.status='published' or (c.external_series_id is not null and t.status='ongoing'))
             and (private.can_manage_tournament_section(t.id,'results') or private.can_manage_tournament_section(t.id,'groups'))
           for update of t
         `, [tournamentId]);
         const rules = readTournamentRules(lock.rows[0]?.rules);
         if (!rules?.group) throw new Error('Locked opted-in group event and scoped permission required');
+        const requireOfficialStart = () => {
+          if (lock.rows[0].external_series_id && lock.rows[0].status!=='ongoing') throw new Error('Official start required');
+        };
         const requireSection = async (section: 'groups' | 'results') => {
           const result = await query<{ allowed: boolean }>(
             'select private.can_manage_tournament_section($1,$2) as allowed', [tournamentId, section]);
@@ -95,6 +98,7 @@ export function postgresTournamentGroupStore(connect: () => Promise<GroupPgConne
             for (const match of stage.matches) await insertMatch(match);
           },
           async saveMatch(match, previousRevision) {
+            requireOfficialStart();
             await requireSection('results');
             const result = await writeManagedMatchRows(query, tournamentId, `update public.matches set player_one_score=$3,player_two_score=$4,winner_id=$5,
               status=$6,p03_outcome=$7,p03_revision=$8,reported_by=$9,updated_at=clock_timestamp()
@@ -121,7 +125,7 @@ export function postgresTournamentGroupStore(connect: () => Promise<GroupPgConne
             }
           },
           async setStageRevision(revision, finalized) {
-            if (finalized) await requireSection('results');
+            if (finalized) { requireOfficialStart(); await requireSection('results'); }
             const result = await query('update private.p03_group_stage set revision=$2,finalized=$3 where tournament_id=$1 and revision=$2-1',
               [tournamentId, revision, finalized]);
             if (result.rowCount !== 1) throw new Error('Stale stage revision');
@@ -131,10 +135,12 @@ export function postgresTournamentGroupStore(connect: () => Promise<GroupPgConne
             if (!result.rows[0]?.allowed) throw new Error('Owner permission required');
           },
           async appendTieDecision(decision) {
+            requireOfficialStart();
             if (decision.actorId !== actorId) throw new Error('Invalid decision actor');
             await audit({decision});
           },
           async insertPlayoff(match) {
+            requireOfficialStart();
             await requireSection('groups');
             await insertMatch(match);
           },
