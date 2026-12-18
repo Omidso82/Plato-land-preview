@@ -94,7 +94,20 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
     const details=metadata?{description:metadata.description??'',publicRules:metadata.rules??'',prize:metadata.prize_details?.text??'',
       registrationStartsAt:iso(metadata.registration_starts_at),registrationEndsAt:iso(metadata.registration_ends_at),
       startsAt:iso(metadata.starts_at),requireProfileScreenshot:Boolean(metadata.screenshot)}:undefined;
-    return { teams, details, event:{id:eventId,title,status}, rules, owner, permissions, roster,
+    const capacityManagement = owner ? (await query<NonNullable<AdaptiveSnapshot['capacityManagement']>>(
+      `select t.capacity,
+       (select coalesce(sum(slot_count),0)::int from public.registrations where tournament_id=t.id and status in ('pending','approved','registered') and not is_reserve) as occupied,
+       (select count(*)::int from public.registrations where tournament_id=t.id and status='pending' and is_reserve) as reserves,
+       (c.roster_locked_at is null and (t.status='draft' or (t.status='published' and t.registration_open))
+        and (t.registration_ends_at is null or t.registration_ends_at>clock_timestamp())
+        and (t.starts_at is null or t.starts_at>clock_timestamp())
+        and not exists(select from public.tournament_knockout_draws where tournament_id=t.id)
+        and not exists(select from private.p03_group_stage where tournament_id=t.id)) as "canEdit",
+       (c.roster_locked_at is null and t.status='published' and (t.starts_at is null or t.starts_at>clock_timestamp())
+        and not exists(select from public.tournament_knockout_draws where tournament_id=t.id)
+        and not exists(select from private.p03_group_stage where tournament_id=t.id)) as "canWithdraw"
+       from public.tournaments t join private.p02_registration_config c on c.tournament_id=t.id where t.id=$1`,[id])).rows[0] : undefined;
+    return { teams, details, capacityManagement, event:{id:eventId,title,status}, rules, owner, permissions, roster,
       pendingMain, seedCandidates, registrationOpen:event.registration_open, registrationPolicyPending:false, officialStartRequired:Boolean(event.external_series_id), rosterLocked:Boolean(event.roster_locked_at),
       publicBracket:Boolean(event.public_bracket), schedule, group:stageAccess ? group : undefined, knockout:stageAccess && plan && draw ? {plan,revision:draw.revision} : undefined };
   }
@@ -152,6 +165,16 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
     }
     if (!owner) throw forbidden();
     switch(command.kind) {
+      case 'resize-capacity': {
+        if(!Number.isInteger(command.capacity)||command.capacity<2||command.capacity>128||
+           !Number.isInteger(command.expectedCapacity))throw new AdminError(400,'ظرفیت معتبر نیست.');
+        await query('select private.p02_resize_capacity($1,$2,$3)',[id,command.expectedCapacity,command.capacity]);
+        return;
+      }
+      case 'record-withdrawal':
+        if(!uuid(command.registrationId))throw new AdminError(400,'شناسه ثبت‌نام معتبر نیست.');
+        await query('select private.p02_record_withdrawal($1,$2)',[id,command.registrationId]);
+        return;
       case 'edit-details': {
         if(event.status!=='draft'||event.registration_open)throw conflict('فقط اطلاعات پیش‌نویس بسته قابل ویرایش است.');
         const title=typeof command.title==='string'?command.title.trim():'';
