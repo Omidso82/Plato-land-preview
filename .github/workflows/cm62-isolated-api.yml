@@ -1,0 +1,33 @@
+name: CM62 isolated API acceptance
+on:
+  push:
+    branches: [test/cm62-isolated-api]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PGPORT: 55432
+      PGPASSWORD: synthetic-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'psycopg[binary]==3.2.3'
+      - name: Start existing PG17 fixture, then disable TCP
+        run: |
+          set -euo pipefail
+          bash scripts/start-ci-postgres17.sh cm62_bootstrap
+          cluster=$(find "$RUNNER_TEMP" -maxdepth 1 -type d -name 'plato-pg17.*' -print -quit)
+          test -d "$cluster/data"
+          bin=/usr/lib/postgresql/17/bin
+          "$bin/pg_ctl" -D "$cluster/data" -w stop
+          socket=$(mktemp -d /tmp/cm62-pg.XXXXXX)
+          "$bin/pg_ctl" -D "$cluster/data" -l "$cluster/server.log" -o "-h '' -p 55432 -k $socket" -w start
+          echo "P05_PG_SOCKET=$socket" >> "$GITHUB_ENV"
+      - name: Run real adaptive administrator API against disposable PostgreSQL
+        run: python tests/p05-admin-db.py
