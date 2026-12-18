@@ -171,6 +171,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Test CM65 prediction tab with synthetic owner and delegate
+        run: node tests/cm65-prediction-tab-e2e.mjs
       - name: Start local candidate build and run controlled iPhone guest e2e
         env:
           SERIES4_CANDIDATE_URL: http://127.0.0.1:4173

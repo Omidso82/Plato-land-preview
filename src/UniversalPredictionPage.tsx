@@ -12,12 +12,14 @@ type Profile={entries:{tournament_id:string;title:string;team_name:string|null;c
   legacyEntries:{event_key:string;registration_status:string|null;registered_at:string|null}[];
   suspensions:{id:string;reason:string;status:string}[]};
 
-export default function UniversalPredictionPage(){
-  const owner=location.pathname==='/universal-prediction-admin';
+export default function UniversalPredictionPage({managedEventId,getToken}:{managedEventId?:string;getToken?:()=>Promise<string>}={}){
+  const embedded=managedEventId!==undefined;
+  const owner=embedded||location.pathname==='/universal-prediction-admin';
   const params=new URLSearchParams(location.search);
-  const id=params.get('id')??'', selectedPlayer=params.get('player')??'';
+  const id=managedEventId??params.get('id')??'', selectedPlayer=embedded?'':params.get('player')??'';
   const [questions,setQuestions]=useState<Question[]>([]);
   const [doc,setDoc]=useState<PublishedTournament>();
+  const [publicationUnavailable,setPublicationUnavailable]=useState(false);
   const [legacy,setLegacy]=useState(false);
   const [type,setType]=useState<PredictionSpec['kind']>('champion');
   const [notice,setNotice]=useState('');
@@ -26,7 +28,7 @@ export default function UniversalPredictionPage(){
   const [preview,setPreview]=useState<{question:string;data:Preview}>();
   const [profile,setProfile]=useState<Profile>();
   async function api<T>(command?:object,player?:string):Promise<T>{
-    const token=(await supabase?.auth.getSession())?.data.session?.access_token;
+    const token=getToken?await getToken():(await supabase?.auth.getSession())?.data.session?.access_token;
     const params=new URLSearchParams(player?{player}:{id});
     const result=await fetchTournamentApi('/api/universal-prediction'+(owner?'-admin':'')+'?'+params,{
       method:command?'POST':'GET',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(command?{'Content-Type':'application/json'}:{})},
@@ -50,11 +52,12 @@ export default function UniversalPredictionPage(){
   useEffect(()=>{
     if(owner&&selectedPlayer)void run(async()=>setProfile(await api<Profile>(undefined,selectedPlayer)));
     if(!id)return;
-    setLegacy(false);setDoc(undefined);
+    setLegacy(false);setDoc(undefined);setPublicationUnavailable(false);
     void refresh().then(async isLegacy=>{
       if(owner&&!isLegacy){
         const response=await fetchTournamentApi('/api/published-tournaments?id='+encodeURIComponent(id));
         if(response.ok)setDoc(await response.json());
+        else if(embedded)setPublicationUnavailable(true);
       }
     }).catch(e=>setError(e.message));
   },[id,owner,selectedPlayer]);
@@ -78,10 +81,12 @@ export default function UniversalPredictionPage(){
       }
     });
   }
-  return <main className="p06-page p07-page" dir="rtl">
-    <h1>{owner?'مدیریت پیش‌بینی و سوابق بازیکن':'پیش‌بینی مسابقه'}</h1>
+  const Container=embedded?'section':'main';
+  return <Container className="p06-page p07-page" dir="rtl" style={embedded?{padding:0,maxWidth:'100%'}:undefined}>
+    {embedded?<h3>مدیریت پیش‌بینی‌های این مسابقه</h3>:<h1>{owner?'مدیریت پیش‌بینی و سوابق بازیکن':'پیش‌بینی مسابقه'}</h1>}
     {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
-    {owner&&<section>
+    {embedded&&publicationUnavailable&&<p role="status">نسخهٔ عمومی فعال مسابقه در دسترس نیست. برای ساخت پیش‌بینی، ابتدا انتشار آن را در <a href="/tournament-announcements">مرکز اطلاع‌رسانی مسابقات</a> بررسی کنید.</p>}
+    {owner&&!embedded&&<section>
       <h2>بانک مرکزی بازیکنان</h2>
       <form onSubmit={event=>{
         event.preventDefault();const player=String(new FormData(event.currentTarget).get('player'));
@@ -147,5 +152,5 @@ export default function UniversalPredictionPage(){
           <button disabled={busy} onClick={()=>apply(q,'record')}>ثبت نسخهٔ ارزیابی ایزوله</button></>}
       </>}
     </section>)}
-  </main>;
+  </Container>;
 }
