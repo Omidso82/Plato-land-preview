@@ -1,0 +1,8 @@
+# CM34 — Managed Auth compatibility — 2026-12-18
+Scope: correct only the missing grant authority found in CM33. No production changes or feature additions.
+- The actual migration identity postgres has auth schema USAGE, not GRANT OPTION; auth.uid() is already PUBLIC EXECUTE. Do not grant auth schema USAGE, role membership, elevated permissions or change provider Auth.
+- Install CM34-AUTH-COMPAT-CANDIDATE.sql after P05 and prior to CORE-RUNTIME-ACCESS-CANDIDATE.sql (other candidates retain CM31 order). The SQL-standard-body SECURITY INVOKER bridge binds the existing Auth function once at definition; no new identity source and no SECURITY DEFINER.
+- The exact production audit trigger body is guarded; two new P08 roles use the bridge, all legacy roles still use original auth.uid(). Owner and ACL remain unchanged. Core helper uses the bridge; policies keep the prebound auth.uid() expressions. Only two new roles receive EXECUTE on the bridge.
+- CM34-INTEGRATED-PREACTIVATION-ROLLBACK.sql captures/restores all five prior functions and drops the bridge using RESTRICT. CM31 historical PASS applies to SHA 953efe294c2c619bb67b4914182ffb447d4cc0bd only.
+- Targeted synthetic fixture models distinct Auth schema owner, nonsuperuser migration actor without grant option and two NOLOGIN runtime roles. It checks P08 audit insertion with correct actor, unchanged legacy behavior, RLS / direct audit rejection, denied direct Auth schema access, null identity, claim precedence, and restoration.
+- Successful synthetic tests are not a hosted TLS/real identity test. Fresh retained SEC015 backup and compatibility rollback on the destination copy plus actual connection and R114 remain required. Never replay historical football/duplicate migrations.

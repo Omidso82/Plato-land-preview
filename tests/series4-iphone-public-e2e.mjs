@@ -19,7 +19,7 @@ let stderr = '';
 child.stderr.setEncoding('utf8'); child.stderr.on('data', chunk => { stderr += chunk; });
 let pipeBuffer=''; const pending=new Map(); const events=[];
 child.stdio[4].setEncoding('utf8');
-child.stdio[4].on('data',chunk=>{pipeBuffer+=chunk;let end;while((end=pipeBuffer.indexOf('\0'))>=0){const raw=pipeBuffer.slice(0,end);pipeBuffer=pipeBuffer.slice(end+1);if(!raw)continue;let msg;try{msg=JSON.parse(raw);}catch{continue;}if(msg.id&&pending.has(msg.id)){const p=pending.get(msg.id);pending.delete(msg.id);msg.error?p.reject(new Error(msg.error.message)):p.resolve(msg.result);}else {events.push(msg);if(sessionId&&msg.sessionId===sessionId&&msg.method==='Network.requestWillBeSent'){const u=new URL(msg.params.request.url);if(u.hostname.endsWith('.supabase.co')){const safe={host:u.hostname,path:u.pathname,method:msg.params.request.method};requestUrls.set(msg.params.requestId,safe);report.apiRequests.push({...safe,status:'pending'});}}if(sessionId&&msg.sessionId===sessionId&&msg.method==='Network.loadingFailed'){const req=requestUrls.get(msg.params.requestId);if(req)report.failedRequests.push({...req,errorText:msg.params.errorText});}if(sessionId&&msg.sessionId===sessionId&&msg.method==='Network.responseReceived'){const req=requestUrls.get(msg.params.requestId);if(req){const hit={...req,status:msg.params.response.status};report.httpResponses.push(hit);const pendingEntry=report.apiRequests.findLast(x=>x.path===req.path&&x.status==='pending');if(pendingEntry)pendingEntry.status=hit.status;}}if(sessionId&&msg.sessionId===sessionId&&msg.method==='Runtime.consoleAPICalled'&&msg.params.type==='error')report.console.push('console error');}}});
+child.stdio[4].on('data',chunk=>{pipeBuffer+=chunk;let end;while((end=pipeBuffer.indexOf('\0'))>=0){const raw=pipeBuffer.slice(0,end);pipeBuffer=pipeBuffer.slice(end+1);if(!raw)continue;let msg;try{msg=JSON.parse(raw);}catch{continue;}if(msg.id&&pending.has(msg.id)){const p=pending.get(msg.id);pending.delete(msg.id);msg.error?p.reject(new Error(msg.error.message)):p.resolve(msg.result);}else {events.push(msg);if(sessionId&&msg.sessionId===sessionId&&msg.method==='Network.requestWillBeSent'){const u=new URL(msg.params.request.url);if(u.hostname.endsWith('.supabase.co')){const safe={host:u.hostname,path:u.pathname,method:msg.params.request.method};requestUrls.set(msg.params.requestId,{...safe,select:u.searchParams.get('select'),visible:u.searchParams.get('visible')});report.apiRequests.push({...safe,status:'pending'});}}if(sessionId&&msg.sessionId===sessionId&&msg.method==='Network.loadingFailed'){const req=requestUrls.get(msg.params.requestId);if(req)report.failedRequests.push({...req,errorText:msg.params.errorText});}if(sessionId&&msg.sessionId===sessionId&&msg.method==='Network.responseReceived'){const req=requestUrls.get(msg.params.requestId);if(req){const hit={...req,status:msg.params.response.status};report.httpResponses.push(hit);const pendingEntry=report.apiRequests.findLast(x=>x.path===req.path&&x.status==='pending');if(pendingEntry)pendingEntry.status=hit.status;}}if(sessionId&&msg.sessionId===sessionId&&msg.method==='Runtime.consoleAPICalled'&&msg.params.type==='error')report.console.push('console error');}}});
 if(!child.stdio[3]||!child.stdio[4]){child.kill('SIGTERM');throw new Error('Chrome did not expose DevTools pipe descriptors');}
 let id=0;
 function cdp(method,params={},sessionId) { const requestId=++id; return new Promise((resolve,reject)=>{ pending.set(requestId,{resolve,reject}); child.stdio[3].write(JSON.stringify({id:requestId,method,params,...(sessionId?{sessionId}:{})})+'\0'); setTimeout(()=>{if(pending.has(requestId)){pending.delete(requestId);reject(new Error(`CDP timeout: ${method}`));}},20000).unref?.(); }); }
@@ -80,11 +80,57 @@ try {
   report.checks.push({name:'published Manch detail has Tehran schedule and preserved rules with registration unavailable',
    pass:experience?.registration_available===false&&displayedTime('شروع مسابقه: ',experience.starts_at)&&registrationMatches&&manchDetails.text.includes('ستاره خاموش')&&!manchDetails.registerAction,
    detail:{upcoming:experience?.registration_upcoming,available:experience?.registration_available,text:manchDetails.text.slice(0,1200)}});
-  await navigate(home.href); await delay(700);
-  await evaluate(`(()=>document.querySelector('#temporary-tab-upcoming')?.click())()`); await delay(800);
-  const staleFootball=await evaluate(`(()=>[...document.querySelectorAll('#temporary-upcoming .tournament-directory__card')].map(x=>x.innerText))()`);
-  report.upcomingAnnouncements=staleFootball;
-  report.checks.push({name:'published future football announcements remain visible after the announcement filter fix',pass:staleFootball.length>0,detail:staleFootball});
+  await navigate(home.href);
+  // Compare rendered cards with the actual public, read-only GET responses.
+  // An empty announcements table is valid; a failed GET or missing card is not.
+  async function directoryRows(path, matchesQuery){
+   const deadline=Date.now()+15000;
+   while(Date.now()<deadline){
+    const hits=events.filter(event=>event.method==='Network.responseReceived'&&
+     requestUrls.get(event.params.requestId)?.path===path&&requestUrls.get(event.params.requestId)?.method==='GET'&&matchesQuery(requestUrls.get(event.params.requestId))&&event.params.response.status===200);
+    for(const hit of hits.reverse()){
+     if(!events.some(event=>event.method==='Network.loadingFinished'&&event.params.requestId===hit.params.requestId))continue;
+     try{
+      const payload=await cdp('Network.getResponseBody',{requestId:hit.params.requestId},sessionId);
+      const rows=JSON.parse(payload.base64Encoded?Buffer.from(payload.body,'base64').toString('utf8'):payload.body);
+      if(Array.isArray(rows))return rows;
+     }catch{}
+    }
+    await delay(200);
+   }
+   return null;
+  }
+  const [announcementRows,tournamentRows]=await Promise.all([
+   directoryRows('/rest/v1/plato_temp_upcoming_announcements',req=>req.visible==='eq.true'&&req.select?.split(',').includes('id')),
+   directoryRows('/rest/v1/tournaments',req=>['id','status','game_type','starts_at'].every(field=>req.select?.split(',').includes(field)))
+  ]);
+  const expectedAnnouncements=announcementRows?.map(row=>String(row.id)).sort();
+  const expectedFootball=tournamentRows?.filter(row=>row.status==='published'&&
+   /فوتبال|football|soccer/i.test(row.game_type||'')&&Date.parse(row.starts_at)>Date.now()).map(row=>String(row.id)).sort();
+  let activeFootball=[];
+  const footballDeadline=Date.now()+10000;
+  while(Date.now()<footballDeadline){
+   activeFootball=await evaluate(`(()=>[...document.querySelectorAll('#temporary-active .tournament-directory__card a[href]')].map(a=>new URL(a.href).searchParams.get('tournament')).filter(Boolean))()`);
+   if(expectedFootball&&expectedFootball.every(id=>activeFootball.includes(id)))break;
+   await delay(200);
+  }
+  report.checks.push({name:'published future football tournaments remain visible in the active directory',
+   pass:Array.isArray(expectedFootball)&&expectedFootball.every(id=>activeFootball.includes(id)),
+   detail:{expected:expectedFootball?.length??null,visible:expectedFootball?.filter(id=>activeFootball.includes(id)).length??null}});
+  await evaluate(`(()=>document.querySelector('#temporary-tab-upcoming')?.click())()`);
+  let actualAnnouncements=[], upcomingSelected=false, emptyState=false;
+  const announcementsDeadline=Date.now()+10000;
+  while(Date.now()<announcementsDeadline){
+   actualAnnouncements=await evaluate(`(()=>[...document.querySelectorAll('#temporary-upcoming .tournament-directory__card a[href]')].map(a=>new URL(a.href).searchParams.get('upcoming')).filter(Boolean).sort())()`);
+   upcomingSelected=await evaluate(`document.querySelector('#temporary-tab-upcoming')?.getAttribute('aria-selected')==='true'&&!document.querySelector('#temporary-upcoming')?.hidden`);
+   emptyState=await evaluate(`document.querySelector('#temporary-upcoming')?.innerText.includes('فعلاً مسابقه‌ای برای این بخش اعلام نشده است.')`);
+   if(upcomingSelected&&expectedAnnouncements&&JSON.stringify(actualAnnouncements)===JSON.stringify(expectedAnnouncements)&&(expectedAnnouncements.length>0||emptyState))break;
+   await delay(200);
+  }
+  report.upcomingAnnouncements=actualAnnouncements;
+  report.checks.push({name:'upcoming announcement cards match the visible public announcement records',
+   pass:upcomingSelected&&Array.isArray(expectedAnnouncements)&&JSON.stringify(actualAnnouncements)===JSON.stringify(expectedAnnouncements)&&(expectedAnnouncements.length>0||emptyState),
+   detail:{expected:expectedAnnouncements?.length??null,visible:actualAnnouncements.length}});
   await evaluate(`(()=>document.querySelector('#temporary-tab-active')?.click())()`); await delay(300);
   await navigate(home.href); await delay(700);
  }

@@ -67,7 +67,8 @@ with sync_playwright() as playwright:
         diagram = page.locator(".r09-bracket")
 
         def refresh():
-            page.get_by_role("button", name="تازه‌سازی وضعیت").click()
+            with page.expect_response(lambda response: response.url.endswith("/rpc/tournament_public_experience")):
+                page.evaluate('window.dispatchEvent(new Event("focus"))')
             expect(page).to_have_url(url)
 
         expect(state).to_have_text("ثبت‌نام باز")
