@@ -47,7 +47,7 @@ export default function TournamentPublicationPage(){
     return()=>abort.abort();
   },[id]);
   return <><PublicSiteHeader current="tournaments"/><main className="p06-page" dir="rtl">
-    {id&&<a href="/tournament-publication">فهرست مسابقات</a>}
+    {id&&<a href={detail?.status==='completed'||detail?.status==='cancelled'?'/#temporary-archive':'/#temporary-active'}>بازگشت به مسابقات</a>}
     <h1>{detail?.title||'مسابقات منتشرشده'}</h1>
     {detail&&import.meta.env.VITE_P07_PREDICTIONS==="true"&&<a href={"/universal-prediction?id="+encodeURIComponent(detail.id)}>پیش‌بینی مسابقه</a>}
     {error&&<p role="alert">{error}</p>}

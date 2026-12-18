@@ -27,6 +27,14 @@ export type PublishedTournament = {
   podium?: { placement:number; entrants:PublicEntrant[] }[];
 };
 export const publicationPage = (id:string) => '/tournament-publication?id='+encodeURIComponent(id);
+// The safe publication index is joined by tournament ID only, never by title.
+export function publicPublicationIds(value: unknown): Set<string> {
+  const ids = new Set<string>();
+  if (Array.isArray(value)) for (const row of value) {
+    if (row && typeof row.id === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(row.id)) ids.add(row.id);
+  }
+  return ids;
+}
 export const telegramTemplates = ['overview','schedule','results','knockout'] as const;
 export type TelegramTemplate = typeof telegramTemplates[number];
 export const stageLabel = (stage: string) => ({

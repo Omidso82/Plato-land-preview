@@ -140,6 +140,7 @@ jobs:
       - run: node --test tests/tournament-knockout-manager-refresh.test.mjs
 
       - uses: denoland/setup-deno@v2
+      - run: deno test tests/p08-cm49-public-directory.test.ts
       - run: deno test tests/exact-score.test.ts
       - run: deno test tests/series4-telegram-knockout-report.test.ts
       - run: deno test tests/tournament-knockout.test.ts
