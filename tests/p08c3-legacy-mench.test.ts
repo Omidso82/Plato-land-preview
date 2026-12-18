@@ -14,7 +14,7 @@ Deno.test('P07 bridges only enabled, visible and scheduled legacy Mench matches 
   try{
     await owner.query("select set_config('request.jwt.claim.sub',$1,false)",[id(90)]);
     await owner.query("update public.tournaments set registration_open=false,platform_settings=platform_settings||'{\"publicBracket\":true}' where id=$1",[event]);
-    await owner.query("insert into public.plato_land_league_series values (fi(52),'official_mench',1,'started',null,null)");
+    await owner.query("insert into private.p02_external_series(id,league_code,series_number,series_name,lifecycle_status) values (fi(52),'official_mench',1,'Mench fixture','started')");
     await owner.query('select public.tournament_knockout_create_draw($1)',[event]);
     await owner.query('select public.p02_link_legacy_tournament($1,$2)',[event,id(52)]);
     assertEquals((await call(admin)).status,404);

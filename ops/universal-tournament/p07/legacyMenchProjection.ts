@@ -16,7 +16,7 @@ export async function readLegacyMenchPrediction(
       from jsonb_array_elements(d.draw->'matches') m where m->>'scheduled_at' is not null),'{}') as schedule
     from private.p07_legacy_mench_event enabled
     join private.p02_legacy_tournament_link l using (tournament_id)
-    join public.plato_land_league_series s on s.id=l.series_id
+    join private.p02_external_series s on s.id=l.external_series_id and s.lifecycle_status<>'cancelled'
     join private.p02_league_game g on g.league_code=s.league_code and g.game_code='mench'
     join public.tournaments t on t.id=l.tournament_id
     join public.tournament_knockout_draws d on d.tournament_id=t.id

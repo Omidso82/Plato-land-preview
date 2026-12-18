@@ -73,11 +73,28 @@ insert into private.p02_league_game(league_code,game_code,game_label,game_aliase
 alter table private.p02_league_game enable row level security;
 revoke all on private.p02_league_game from public, anon, authenticated, service_role;
 
+-- Independent official identity for non-backgammon events. No changes to the
+-- old league table, numbering, suspension policy, registrations or lifecycle.
+-- Provisioning is intentionally offline/owner-approved; no runtime write grant.
+create table private.p02_external_series (
+  id uuid primary key default gen_random_uuid(),
+  league_code text not null references private.p02_league_game(league_code)
+    check (league_code in ('official_mench','official_football')),
+  series_number integer not null check (series_number > 0),
+  series_name text not null check (length(btrim(series_name)) between 1 and 160),
+  lifecycle_status text not null check (lifecycle_status in ('planned','started','completed','archived','cancelled')),
+  unique (league_code,series_number)
+);
+alter table private.p02_external_series enable row level security;
+revoke all on private.p02_external_series from public, anon, authenticated, service_role;
+
 -- An inventory link is deliberately separate from activation. Existing readers,
 -- writers, registrations, draws, results and history continue on their original path.
 create table private.p02_legacy_tournament_link (
   tournament_id uuid primary key references public.tournaments(id),
-  series_id uuid not null unique references public.plato_land_league_series(id),
+  series_id uuid unique references public.plato_land_league_series(id),
+  external_series_id uuid unique references private.p02_external_series(id),
+  check (num_nonnulls(series_id,external_series_id)=1),
   linked_by uuid not null,
   linked_at timestamptz not null default clock_timestamp()
 );
@@ -137,17 +154,29 @@ returns void language plpgsql security definer set search_path = '' as $$
 declare
   t public.tournaments%rowtype;
   mapping private.p02_league_game%rowtype;
+  is_external boolean:=false;
 begin
   if auth.uid() is null or not private.has_role(array['owner']::text[]) then
     raise exception 'Owner required' using errcode = '42501';
   end if;
   select * into t from public.tournaments where id=p_tournament_id for update;
   if not found then raise exception 'Tournament not found' using errcode = '55000'; end if;
+  if exists(select from public.plato_land_league_series where id=p_series_id)
+     and exists(select from private.p02_external_series where id=p_series_id) then
+    raise exception 'Ambiguous series identity' using errcode='55000';
+  end if;
   select m.* into mapping from public.plato_land_league_series s
     join private.p02_league_game m on m.league_code=s.league_code
     where s.id=p_series_id and s.lifecycle_status<>'cancelled'
       and s.registration_source_table is null and s.registration_source_key is null
     for update of s;
+  if not found then
+    select m.* into mapping from private.p02_external_series s
+      join private.p02_league_game m on m.league_code=s.league_code
+      where s.id=p_series_id and s.lifecycle_status<>'cancelled'
+      for update of s;
+    is_external:=found;
+  end if;
   if not found or t.status not in ('published','ongoing','completed')
     or not private.p02_game_matches(t.game_type,mapping)
     or exists(select 1 from private.p02_registration_config where tournament_id=p_tournament_id or series_id=p_series_id)
@@ -157,8 +186,13 @@ begin
          or exists(select 1 from public.tournament_results where tournament_id=p_tournament_id)) then
     raise exception 'Legacy tournament or official series cannot be linked' using errcode = '55000';
   end if;
-  insert into private.p02_legacy_tournament_link(tournament_id,series_id,linked_by)
-  values(p_tournament_id,p_series_id,auth.uid());
+  if is_external then
+    insert into private.p02_legacy_tournament_link(tournament_id,external_series_id,linked_by)
+    values(p_tournament_id,p_series_id,auth.uid());
+  else
+    insert into private.p02_legacy_tournament_link(tournament_id,series_id,linked_by)
+    values(p_tournament_id,p_series_id,auth.uid());
+  end if;
 end;
 $$;
 revoke all on function private.p02_game_matches(text,private.p02_league_game) from public, anon, authenticated, service_role;

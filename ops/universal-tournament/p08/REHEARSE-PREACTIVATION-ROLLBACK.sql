@@ -58,6 +58,7 @@ lock table public.tournaments, public.registrations, public.registration_members
   private.p03_group_stage,
   private.p02_registration_config,
   private.p02_legacy_tournament_link,
+  private.p02_external_series,
   private.p02_league_game in access exclusive mode;
 do $guard$
 begin
@@ -105,6 +106,9 @@ begin
   end if;
   if exists (select from private.p02_registration_config) then
     raise exception 'Refuse rollback: private.p02_registration_config contains data';
+  end if;
+  if exists (select from private.p02_external_series) then
+    raise exception 'Refuse rollback: private.p02_external_series contains data';
   end if;
   if exists (select from private.p02_legacy_tournament_link) then
     raise exception 'Refuse rollback: private.p02_legacy_tournament_link contains data';
@@ -177,6 +181,7 @@ drop table private.p07_registry_revision,
   private.p03_group_stage,
   private.p02_registration_config,
   private.p02_legacy_tournament_link,
+  private.p02_external_series,
   private.p02_league_game restrict;
 -- The registration config CHECK depends on p02_rules_valid; remove it only
 -- after its owning table is gone. Keep RESTRICT for all objects.

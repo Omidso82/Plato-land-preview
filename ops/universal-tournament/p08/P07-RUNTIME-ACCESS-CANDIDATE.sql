@@ -18,7 +18,7 @@ language sql volatile security definer set search_path='' as $legacy$
     from jsonb_array_elements(d.draw->'matches') m where m->>'scheduled_at' is not null),'{}')
  from private.p07_legacy_mench_event enabled
  join private.p02_legacy_tournament_link l using (tournament_id)
- join public.plato_land_league_series s on s.id=l.series_id
+ join private.p02_external_series s on s.id=l.external_series_id and s.lifecycle_status<>'cancelled'
  join private.p02_league_game g on g.league_code=s.league_code and g.game_code='mench'
  join public.tournaments t on t.id=l.tournament_id
  join public.tournament_knockout_draws d on d.tournament_id=t.id
@@ -34,7 +34,7 @@ returns boolean language sql stable security definer set search_path='' as $visi
    where c.tournament_id=event_id and c.roster_locked_at is not null and p.active and private.is_tournament_public(event_id))
  or exists(select from private.p07_legacy_mench_event e
    join private.p02_legacy_tournament_link l using(tournament_id)
-   join public.plato_land_league_series s on s.id=l.series_id
+   join private.p02_external_series s on s.id=l.external_series_id and s.lifecycle_status<>'cancelled'
    join private.p02_league_game g on g.league_code=s.league_code and g.game_code='mench'
    join public.tournaments t on t.id=l.tournament_id
    join public.tournament_knockout_draws d on d.tournament_id=t.id

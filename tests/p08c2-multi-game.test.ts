@@ -12,8 +12,8 @@ Deno.test('mapped sports share admin, publication, Telegram, and prediction path
     const prediction=createPredictionServer(async()=>await pool.connect() as unknown as GroupPgConnection,fixtureAuth);
     await pool.query(`insert into public.plato_land_league_series values
       (fi(50),'official_mench',3,'planned',null,null),
-      (fi(51),'official_football',3,'planned',null,null),
-      (fi(52),'official_mench',1,'started',null,null)`);
+      (fi(51),'official_football',3,'planned',null,null)`);
+    await pool.query(`insert into private.p02_external_series(id,league_code,series_number,series_name,lifecycle_status) values (fi(52),'official_mench',1,'Mench fixture','started')`);
     const adminPath='/api/adaptive-tournament';
     const anonPath='/api/published-tournaments?id=';
     const createQuestion='/api/universal-prediction-admin?id=';
