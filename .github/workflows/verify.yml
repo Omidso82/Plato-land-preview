@@ -301,13 +301,13 @@ jobs:
           wait "$winner"
           grep -q 'P10_PREVIOUS_NOT_STARTED' /tmp/cm63-race-b.log
           psql --host 127.0.0.1 --username postgres --dbname plato_cm63_auto_series -v ON_ERROR_STOP=1 <<'SQL'
-          do $ begin
+          do $cm63$ begin
             if (select count(*) from private.p10_series_display where game_code='race')<>1
               or (select technical_number from private.p10_series_display where game_code='race')<>1
               or (select count(*) from private.p02_external_series where league_code='official_race')<>1 then
               raise exception 'Concurrent series uniqueness failed';
             end if;
-          end $;
+          end $cm63$;
           SQL
           echo CM63_CONCURRENT_ALLOCATION_PASS
 
