@@ -27,3 +27,16 @@ export function tournamentRulePreset(game: string): TournamentRulesV1 | undefine
       size:4,legs:1,qualifiers:2,points:{win:3,draw:football?1:0,loss:0},
       tie_breakers:['score_difference','score_for','head_to_head']}};
 }
+
+/** Owner-approved football goal-target rules. Keep the legacy generic preset unchanged. */
+export function withFootballGoalTargets(rules:TournamentRulesV1, regular:number, final:number):TournamentRulesV1|undefined {
+  if(rules.game_code!=='football'||![regular,final].every(n=>Number.isSafeInteger(n)&&n>=1&&n<=999))return undefined;
+  const score=decisive(regular), last=decisive(final);
+  return {...rules,knockout:{...rules.knockout,score,stage_scores:{...rules.knockout.stage_scores,preliminary:score,round:score,final:last,third_place:last}},
+    ...(rules.group?{group:{...rules.group,score:{...score,allow_draw:rules.group.score.allow_draw}}}:{})};
+}
+
+export function footballTournamentRulePreset(regular=3,final=5):TournamentRulesV1|undefined {
+  const base=tournamentRulePreset('football');
+  return base?withFootballGoalTargets(base,regular,final):undefined;
+}

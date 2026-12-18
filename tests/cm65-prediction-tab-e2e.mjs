@@ -29,11 +29,17 @@ window.fetch=async (input,init)=>{
   if(url.origin===location.origin)return nativeFetch(input,init);
   throw Error('External requests forbidden');
  }
- requests.push({endpoint,id,method:init?.method??'GET',authorization:new Headers(init?.headers).get('Authorization')});
- if(init?.method==='POST')throw Error('Unexpected mutation');
+ const body=init?.method==='POST'?JSON.parse(String(init.body)):undefined;
+ requests.push({endpoint,id,method:init?.method??'GET',authorization:new Headers(init?.headers).get('Authorization'),body});
  const response=(body:any,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
+ if(init?.method==='POST'){
+  if(mode==='football'&&endpoint==='adaptive-tournament'&&body?.kind==='define'){
+   events.push({id:'synthetic-football',title:body.title,status:'draft'});return response({id:'synthetic-football'});
+  }
+  throw Error('Unexpected mutation');
+ }
  if(endpoint==='adaptive-tournament'){
-  if(!id)return response({events,owner,readOnly,series:[]});
+  if(!id)return response({events,owner,readOnly,series:[],...(mode==='football'?{games:[{game_code:'football',game_label:'فوتبال',league_code:'football'},{game_code:'monster',game_label:'مانستر',league_code:'monster'}]}:{})});
   return response({event:events.find(e=>e.id===id),owner,permissions:['registrations'],rules:{format:'knockout_only',rules_revision:1},registrationOpen:id==='unlocked',rosterLocked:id!=='unlocked',publicBracket:false});
  }
  if(endpoint==='published-tournaments')return id==='unpublished'?response({error:'not published'},404):response({groupMatches:[],knockoutMatches:[]});
@@ -82,6 +88,49 @@ try{
  await navigate('?standalone=1&id=locked-a');await waitFor('document.body.innerText.includes("Question locked-a")');
  assert.equal(await ev('document.querySelector("h1").textContent'),'پیش‌بینی مسابقه');
  console.log('CM65_PREDICTION_TAB_E2E_PASS: unlocked, two isolated event IDs, unpublished, delegate, read-only, standalone public; no writes');
+
+ // CM66: reproduce the exact mobile draft form with a closed advanced disclosure.
+ await navigate('?mode=football');
+ await waitFor('!!document.querySelector("select[name=series]")');
+ await ev('document.querySelector(".p05-card > summary").click()');
+ const fill=(selector,value)=>ev('(()=>{const e=document.querySelector('+JSON.stringify(selector)+');const proto=e instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:e instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(e,'+JSON.stringify(value)+');e.dispatchEvent(new Event(e instanceof HTMLSelectElement?"change":"input",{bubbles:true}));})()');
+ await fill('input[name=title]','Synthetic Football S1');
+ await fill('select[name=series]','football');await waitFor('!!document.querySelector("input[name=footballRegularGoals]")');
+ assert.equal(await ev('document.querySelector("input[name=footballRegularGoals]").value'),'3');
+ assert.equal(await ev('document.querySelector("input[name=footballFinalGoals]").value'),'5');
+ await fill('textarea[name=publicRules]','Synthetic football rules');
+ await fill('input[name=prize]','Synthetic prize');
+ await fill('input[name=registrationStartDate]','1405/09/28');
+ await fill('input[name=registrationStartTime]','22:00');
+ await fill('input[name=registrationEndDate]','1405/10/02');
+ await fill('input[name=registrationEndTime]','22:00');
+ await fill('input[name=startDate]','1405/10/05');
+ await fill('input[name=startTime]','21:00');
+ const advanced='form.p05-form details textarea';
+ assert.equal(await ev('document.querySelector('+JSON.stringify(advanced)+').required'),false);
+ assert.equal(await ev('document.querySelector('+JSON.stringify(advanced)+').closest("details").open'),false);
+ // Empty advanced JSON used to fail silently. It must now show a visible alert and send no request.
+ await fill(advanced,'');
+ await ev('document.querySelector("form.p05-form button.gold-button").click()');
+ await waitFor('document.querySelector("form.p05-form [role=alert]")?.textContent.includes("قوانین موتور هنوز تکمیل نشده")');
+ assert.equal(await ev('window.__cm65Requests.filter(r=>r.method==="POST").length'),0);
+ assert.equal(await ev('document.querySelector("input[name=title]").value'),'Synthetic Football S1');
+ assert.equal(await ev('document.querySelector("textarea[name=publicRules]").value'),'Synthetic football rules');
+ await fill('select[name=series]','monster');await waitFor('!document.querySelector("input[name=footballRegularGoals]")');
+ await fill('select[name=series]','football');await waitFor('!!document.querySelector("input[name=footballRegularGoals]")');
+ assert.equal(await ev('document.querySelector("form.p05-form").checkValidity()'),true);
+ await ev('document.querySelector("form.p05-form button.gold-button").click()');
+ await waitFor('window.__cm65Requests.some(r=>r.body?.kind==="define")');
+ const body=await ev('window.__cm65Requests.find(r=>r.body?.kind==="define").body');
+ assert.equal(body.title,'Synthetic Football S1');assert.equal(body.gameCode,'football');assert.equal(body.capacity,32);
+ assert.equal(body.rules.seeding,'ranked');assert.equal(body.rules.group.size,4);assert.equal(body.rules.group.qualifiers,2);
+ assert.deepEqual(body.rules.group.points,{win:3,draw:1,loss:0});assert.equal(body.rules.group.score.allow_draw,true);
+ assert.equal(body.rules.group.score.winner_min,3);assert.equal(body.rules.group.score.max,3);assert.equal(body.rules.group.score.loser_max,2);
+ assert.equal(body.rules.knockout.score.winner_min,3);assert.equal(body.rules.knockout.stage_scores.final.winner_min,5);assert.equal(body.rules.knockout.stage_scores.final.max,5);
+ assert.equal(body.rules.knockout.stage_scores.third_place.winner_min,5);assert.equal(body.rules.knockout.stage_scores.third_place.loser_max,4);
+ assert.equal(body.details.registrationStartsAt,'2026-12-19T18:30:00.000Z');assert.equal(body.details.publicRules,'Synthetic football rules');assert.equal(body.details.prize,'Synthetic prize');
+ await waitFor('document.querySelector("form.p05-form [role=status]")?.textContent.includes("پیش‌نویس مسابقه ساخته شد")');
+ console.log('CM66_FOOTBALL_DRAFT_E2E_PASS: original closed JSON field, visible validation, exact 3/5 winner targets, ranked 4x2 group rules, Persian dates, one synthetic define, no production requests');
 }finally{
  chrome?.kill();await server?.close();if(createdHtml)await rm(html,{force:true});if(createdFixture)await rm(fixture,{force:true});await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});
 }
