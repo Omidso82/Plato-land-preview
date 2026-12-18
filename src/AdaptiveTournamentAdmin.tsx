@@ -11,7 +11,7 @@ import './adaptiveTournamentAdmin.css';
 
 const statuses: Record<string,string> = {draft:'پیش‌نویس',published:'منتشرشده',ongoing:'در جریان',completed:'پایان‌یافته'};
 const stages: Record<string,string> = {preliminary:'مقدماتی',final:'فینال',third_place:'رده‌بندی'};
-type Listing = {events:AdminEvent[]; owner:boolean; series:AdminSeries[]};
+type Listing = {events:AdminEvent[]; owner:boolean; series:AdminSeries[]; readOnly?:boolean};
 type Submit = (command:AdminCommand)=>Promise<void>;
 async function sessionToken() {
   const result = await supabase?.auth.getSession();
@@ -116,10 +116,12 @@ function TeamResultForm({ teams, phase, matchId, revision, stageRevision, busy, 
 
 export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToken?:()=>Promise<string>}) {
   const [listing,setListing]=useState<Listing>(),[id,setId]=useState(''),[data,setData]=useState<AdaptiveSnapshot>();
-  const [view,setView]=useState('overview'),[error,setError]=useState(''),[busy,setBusy]=useState(false),[version,reload]=useState(0);
+  const [view,setView]=useState('overview'),[error,setError]=useState(''),[submitting,setBusy]=useState(false),[version,reload]=useState(0);
   const [notice,setNotice]=useState(''),[seedOrder,setSeedOrder]=useState<string[]>([]),[format,setFormat]=useState('groups_knockout');
   const [teamMode,setTeamMode]=useState(false);
   const [seriesId,setSeriesId]=useState(''),[rulesText,setRulesText]=useState('');
+  const readOnly=listing?.readOnly===true||(import.meta.env.VITE_P08_API_TRANSPORT==='supabase'&&listing?.readOnly!==false);
+  const busy=submitting||readOnly;
   const selectedSeries=listing?.series.find(series=>series.id===seriesId);
   async function fetchAdmin<T>(eventId:string, command?:AdminCommand, signal?:AbortSignal):Promise<T> {
     const token=await getToken();
@@ -134,7 +136,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   useEffect(()=>{
     const abort=new AbortController();
     void fetchAdmin<Listing>('',undefined,abort.signal).then(result=>{
-      if(!abort.signal.aborted){setListing(result);setId(old=>old||result.events[0]?.id||'');}
+      if(!abort.signal.aborted){setListing(result);setId(old=>result.readOnly?'':old||result.events[0]?.id||'');}
     }).catch(e=>{if(!abort.signal.aborted)setError(e.message)});
     return ()=>abort.abort();
   },[version,getToken]);
@@ -213,11 +215,12 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   return <main className="p05-admin" dir="rtl">
     <header><h1>مدیریت تطبیقی مسابقات</h1><p>ثبت‌نام، مراحل مسابقه و نتایج رسمی</p></header>
     {error&&<p role="alert" className="p05-error">{error}</p>}{notice&&<p role="status">{notice}</p>}
+    {listing?.readOnly&&listing.owner&&<p role="status">هویت مالک تأیید شد. این مرحله فقط خواندنی است؛ عملیات ثبت و تغییر مسابقات غیرفعال است.</p>}
     {listing&&<div className="p05-toolbar">
       <label>انتخاب مسابقه<select value={id} disabled={busy} onChange={event=>{setId(event.target.value);setView('overview');setError('');}}>
         <option value="">انتخاب کنید</option>{listing.events.map(event=><option key={event.id} value={event.id}>{event.title}</option>)}
       </select></label>
-      <button type="button" className="outline-button" disabled={busy} onClick={()=>reload(old=>old+1)}>تازه‌سازی</button>
+      <button type="button" className="outline-button" disabled={submitting} onClick={()=>reload(old=>old+1)}>تازه‌سازی</button>
     </div>}
     {listing?.owner&&<details className="p05-card"><summary>تعریف مسابقه و قوانین</summary>
       <form className="p05-form" onSubmit={define}>
