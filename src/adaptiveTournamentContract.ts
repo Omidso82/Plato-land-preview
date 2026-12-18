@@ -15,6 +15,7 @@ export type AdminRosterRow = {
 export type AdaptiveSnapshot = {
   event: AdminEvent;
   details?: TournamentDraftDetails;
+  publicRulesEdit?: { text:string; revision:number; canEdit:boolean; history:{revision:number;before:string;after:string;reason:string;changedAt:string;notified:number}[] };
   capacityManagement?: { capacity:number; occupied:number; reserves:number; canEdit:boolean; canWithdraw:boolean };
   rules: TournamentRulesV1;
   owner: boolean;
@@ -48,6 +49,7 @@ export type TournamentDraftDetails = {
 export type AdminCommand =
   | { kind: 'define'; title: string; capacity: number; seriesId?: string; gameCode?: string; rules: TournamentRulesV1; details?: TournamentDraftDetails }
   | { kind: 'edit-details'; title: string; details: TournamentDraftDetails }
+  | { kind: 'edit-public-rules'; expectedRevision:number; text:string; reason:string }
   | { kind: 'resize-capacity'; expectedCapacity:number; capacity:number }
   | { kind: 'record-withdrawal'; registrationId:string }
   | { kind: 'publish' | 'close' | 'lock' | 'start' | 'finish' | 'archive' }
