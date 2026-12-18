@@ -71,6 +71,8 @@ insert into public.plato_land_league_series(id,league_code,series_number,lifecyc
  (fi(27503),'official_backgammon',5,'planned','Legacy 5');
 insert into public.plato_land_suspension_records(id,plato_id,source_series_id,record_status,created_by,reason)
  values(fi(27504),'LegacyPlayer',fi(27501),'active',fi(90),'Legacy case');
+-- Legacy issued-target history must be populated as on the real legacy path.
+insert into public.plato_land_suspension_target_assignments values(fi(27504),fi(27502),1),(fi(27504),fi(27503),2);
 insert into public.plato_land_temp_players values(fi(27601)),(fi(27602));
 insert into public.plato_land_temp_player_id_history values(fi(27601),'ExactMate'),(fi(27602),'LegacyPlayer');
 select set_config('fixture.uid',fi(91)::text,true),set_config('fixture.role','manager',true);
@@ -116,6 +118,7 @@ begin
    or private.p02_external_suspension_status(fi(27002),'ExactMate') is distinct from 'eligible'
    or private.p02_external_suspension_status(fi(27004),'ExactMate') is distinct from 'eligible'
    or private.p02_external_suspension_status(fi(27006),'Captain') is distinct from 'eligible'
+   or private.p02_external_suspension_status(fi(27006),'exactmate') is distinct from 'eligible'
    or private.plato_land_check_suspension(fi(27502),'ExactMate')->>'status' is distinct from 'eligible'
    or private.plato_land_check_suspension(fi(27502),'LegacyPlayer')->>'status' is distinct from 'suspended'
    then raise exception 'eligibility or isolation mismatch'; end if;
