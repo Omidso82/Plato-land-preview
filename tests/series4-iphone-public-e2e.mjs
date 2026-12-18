@@ -37,11 +37,44 @@ try {
  report.screenshots.push(await screenshot('series3-iphone-390x844'));
  report.series3={title:s3State?.title,visibleText:s3State?.text?.slice(0,1500)};
  const home=new URL('/#temporary-competition-entry',base); await navigate(home.href);
- let manch=null;
+ // Compare rendered cards with the actual public, read-only GET responses.
+ // An empty announcements table is valid; a failed GET or missing card is not.
+ async function directoryRows(path, matchesQuery){
+  const deadline=Date.now()+15000;
+  while(Date.now()<deadline){
+   const hits=events.filter(event=>event.method==='Network.responseReceived'&&
+    requestUrls.get(event.params.requestId)?.path===path&&requestUrls.get(event.params.requestId)?.method==='GET'&&matchesQuery(requestUrls.get(event.params.requestId))&&event.params.response.status===200);
+   for(const hit of hits.reverse()){
+    if(!events.some(event=>event.method==='Network.loadingFinished'&&event.params.requestId===hit.params.requestId))continue;
+    try{
+     const payload=await cdp('Network.getResponseBody',{requestId:hit.params.requestId},sessionId);
+     const rows=JSON.parse(payload.base64Encoded?Buffer.from(payload.body,'base64').toString('utf8'):payload.body);
+     if(Array.isArray(rows))return rows;
+    }catch{}
+   }
+   await delay(200);
+  }
+  return null;
+ }
+ const sourceTournamentRows=await directoryRows('/rest/v1/tournaments',req=>['id','status','game_type','starts_at'].every(field=>req.select?.split(',').includes(field)));
+ const menchId='d0c00d7d-c544-42d7-9bc6-a49163f3d430';
+ const manchRecord=sourceTournamentRows?.find(row=>row.id===menchId);
+ const expectedMenchTab=manchRecord?.status==='completed'?'archive':
+  ['published','ongoing'].includes(manchRecord?.status)?'active':null;
+ const expectedMenchStates=manchRecord?.status==='completed'?['archive']:
+  manchRecord?.status==='ongoing'?['active']:manchRecord?.status==='published'?['published','registration']:[];
+ if(expectedMenchTab) await evaluate(`(()=>document.querySelector('#temporary-tab-${expectedMenchTab}')?.click())()`);
+ let manch=null, menchCards=[];
  const manchDeadline=Date.now()+15000;
- while(!manch&&Date.now()<manchDeadline){
-  manch=await evaluate(`(()=>{const card=[...document.querySelectorAll('#temporary-active .tournament-directory__card')].find(x=>x.querySelector('a[href]')?.getAttribute('href')?.includes('tournament=d0c00d7d-c544-42d7-9bc6-a49163f3d430'));return card?{text:card.innerText,href:card.querySelector('a[href]').getAttribute('href'),status:card.querySelector('.tournament-directory__status')?.innerText}:null})()`);
-  if(!manch)await delay(200);
+ while(Date.now()<manchDeadline){
+  menchCards=await evaluate(`(()=>[...document.querySelectorAll('.tournament-directory__card')].flatMap(card=>{
+   const a=[...card.querySelectorAll('a[href]')].find(a=>new URL(a.href).searchParams.get('tournament')==='${menchId}');
+   return a?[{text:card.innerText,href:a.getAttribute('href'),status:card.querySelector('.tournament-directory__status')?.innerText,
+    state:card.dataset.state,tab:card.closest('[role=tabpanel]')?.id,visible:!card.closest('[role=tabpanel]')?.hidden}]:[];
+  }))()`);
+  manch=menchCards.length===1&&menchCards[0].tab==='temporary-'+expectedMenchTab&&menchCards[0].visible&&expectedMenchStates.includes(menchCards[0].state)?menchCards[0]:null;
+  if(manch||!expectedMenchTab)break;
+  await delay(200);
  }
  report.manchPublishedCard=manch;
  const seriesOneBackgammon=await evaluate(`(()=>{
@@ -55,7 +88,7 @@ try {
   }).map(card=>card.querySelector('h3')?.innerText);
  })()`);
  report.checks.push({name:'Series One backgammon is excluded from the active public tournament list',pass:seriesOneBackgammon.length===0,detail:{unexpectedCards:seriesOneBackgammon}});
- report.checks.push({name:'published Mench has a distinct active directory card',pass:!!manch});
+ report.checks.push({name:'Mench has exactly one visible card in the tab matching its real public lifecycle',pass:!!manch,detail:{sourceStatus:manchRecord?.status??null,expectedTab:expectedMenchTab,actual:menchCards.map(c=>({tab:c.tab,state:c.state,visible:c.visible}))}});
  if(manch){
   await navigate(new URL(manch.href,base).href);
   const detailDeadline=Date.now()+15000;
@@ -77,30 +110,12 @@ try {
    ? displayedTime('شروع ثبت‌نام: ',experience.registration_starts_at)
    : !manchDetails.text.includes('شروع ثبت‌نام: ');
   report.manchDetails=manchDetails;
-  report.checks.push({name:'published Manch detail has Tehran schedule and preserved rules with registration unavailable',
-   pass:experience?.registration_available===false&&displayedTime('شروع مسابقه: ',experience.starts_at)&&registrationMatches&&manchDetails.text.includes('ستاره خاموش')&&!manchDetails.registerAction,
+  report.checks.push({name:'Mench detail matches public lifecycle, Tehran schedule and preserved rules with registration unavailable',
+   pass:experience?.status===manchRecord?.status&&experience?.registration_available===false&&displayedTime('شروع مسابقه: ',experience.starts_at)&&registrationMatches&&manchDetails.text.includes('ستاره خاموش')&&!manchDetails.registerAction,
    detail:{upcoming:experience?.registration_upcoming,available:experience?.registration_available,text:manchDetails.text.slice(0,1200)}});
-  await navigate(home.href);
-  // Compare rendered cards with the actual public, read-only GET responses.
-  // An empty announcements table is valid; a failed GET or missing card is not.
-  async function directoryRows(path, matchesQuery){
-   const deadline=Date.now()+15000;
-   while(Date.now()<deadline){
-    const hits=events.filter(event=>event.method==='Network.responseReceived'&&
-     requestUrls.get(event.params.requestId)?.path===path&&requestUrls.get(event.params.requestId)?.method==='GET'&&matchesQuery(requestUrls.get(event.params.requestId))&&event.params.response.status===200);
-    for(const hit of hits.reverse()){
-     if(!events.some(event=>event.method==='Network.loadingFinished'&&event.params.requestId===hit.params.requestId))continue;
-     try{
-      const payload=await cdp('Network.getResponseBody',{requestId:hit.params.requestId},sessionId);
-      const rows=JSON.parse(payload.base64Encoded?Buffer.from(payload.body,'base64').toString('utf8'):payload.body);
-      if(Array.isArray(rows))return rows;
-     }catch{}
-    }
-    await delay(200);
-   }
-   return null;
-  }
-  const [announcementRows,tournamentRows]=await Promise.all([
+ }
+ await navigate(home.href);
+ const [announcementRows,tournamentRows]=await Promise.all([
    directoryRows('/rest/v1/plato_temp_upcoming_announcements',req=>req.visible==='eq.true'&&req.select?.split(',').includes('id')),
    directoryRows('/rest/v1/tournaments',req=>['id','status','game_type','starts_at'].every(field=>req.select?.split(',').includes(field)))
   ]);
@@ -133,7 +148,6 @@ try {
    detail:{expected:expectedAnnouncements?.length??null,visible:actualAnnouncements.length}});
   await evaluate(`(()=>document.querySelector('#temporary-tab-active')?.click())()`); await delay(300);
   await navigate(home.href); await delay(700);
- }
  let link=null;const homeDeadline=Date.now()+20000;while(Date.now()<homeDeadline){link=await evaluate(`(()=>{const card=[...document.querySelectorAll('.tournament-directory__card')].find(x=>/سری چهارم/.test(x.innerText));const a=card?.querySelector('a[href]');return a?{text:a.innerText.trim(),href:a.getAttribute('href')}:null})()`);if(link)break;await delay(250);}
  report.activeCard=link;
  if(!link) report.checks.push({name:'home active series 4 card',pass:false,detail:'No visible Series 4 card in guest home'});
