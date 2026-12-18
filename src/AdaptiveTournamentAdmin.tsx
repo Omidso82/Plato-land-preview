@@ -221,7 +221,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     {listing?.owner&&<details className="p05-card"><summary>تعریف مسابقه و قوانین</summary>
       <form className="p05-form" onSubmit={define}>
         <label>عنوان<input name="title" required maxLength={120}/></label>
-        <label>لیگ و سری رسمی<select name="series" required value={selectedSeries?.id??''} onChange={event=>selectSeries(event.target.value)}><option value="">انتخاب کنید</option>{listing.series.map(series=><option key={series.id} value={series.id}>{series.game_label} · {series.league_code} · سری {series.series_number.toLocaleString('fa-IR')}</option>)}</select></label>
+        <label>لیگ و سری رسمی<select name="series" required value={selectedSeries?.id??''} onChange={event=>selectSeries(event.target.value)}><option value="">انتخاب کنید</option>{listing.series.map(series=><option key={series.id} value={series.id}>{series.game_label} · {series.league_code} · سری {series.series_number.toLocaleString('fa-IR')}{series.policyPending?' (فقط پیش‌نویس)':''}</option>)}</select></label>
         <div className="p05-fields"><label>قالب<select value={format} onChange={event=>{
           const next=event.target.value;setFormat(next);
           setDraftPreset(next,teamMode);
@@ -245,7 +245,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
         {data.rules.team&&<p>تیمی · {data.rules.team.size} عضو در هر تیم · {data.rules.team.mode==='member_matrix'?'نتیجهٔ ترکیبی اعضا':'بازی مشترک تیم‌ها'}</p>}
         <p>ثبت‌نام {data.registrationOpen?'باز است':'بسته است'}. فهرست {data.rosterLocked?'تأیید شده است':'هنوز تأیید نشده است'}.</p>
         {data.owner&&<>
-          {data.event.status==='draft'&&act('آغاز ثبت‌نام',{kind:'publish'})}
+          {data.event.status==='draft'&&act('آغاز ثبت‌نام',{kind:'publish'},data.registrationPolicyPending?'سیاست صلاحیت این رشته هنوز تأیید نشده است.':undefined)}
           {data.registrationOpen&&act('بستن ثبت‌نام',{kind:'close'})}
           {!data.rosterLocked&&!closed&&act('تأیید و قفل فهرست',{kind:'lock'},data.event.status==='draft'?'ابتدا ثبت‌نام را آغاز کنید.':data.registrationOpen?'ابتدا ثبت‌نام را ببندید.':data.pendingMain?'درخواست‌های اصلی را بررسی کنید.':undefined)}
           {data.knockout&&act(data.publicBracket?'پنهان‌کردن براکت':'نمایش عمومی براکت',{kind:'visibility',visible:!data.publicBracket})}

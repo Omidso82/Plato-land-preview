@@ -109,43 +109,76 @@ $$;
 
 create table private.p02_registration_config (
   tournament_id uuid primary key references public.tournaments(id),
-  series_id uuid not null unique references public.plato_land_league_series(id),
+  series_id uuid unique references public.plato_land_league_series(id),
+  external_series_id uuid unique references private.p02_external_series(id),
+  check (num_nonnulls(series_id,external_series_id)=1),
   rules jsonb not null check (private.p02_rules_valid(rules)),
   roster_locked_at timestamptz
 );
 alter table private.p02_registration_config enable row level security;
 revoke all on private.p02_registration_config from public, anon, authenticated, service_role;
 
+-- Return only owner-facing draft metadata; no direct runtime table grant.
+create function private.p02_external_draft_series()
+returns table(id uuid,series_number integer,league_code text,game_code text,game_label text)
+language sql stable security definer set search_path='' as $catalog$
+ select s.id,s.series_number,s.league_code,m.game_code,m.game_label
+ from private.p02_external_series s join private.p02_league_game m using(league_code)
+ where auth.uid() is not null and private.has_role(array['owner'])
+   and s.lifecycle_status='planned'
+   and not exists(select from public.plato_land_league_series old where old.id=s.id)
+   and not exists(select from private.p02_registration_config c where c.external_series_id=s.id)
+   and not exists(select from private.p02_legacy_tournament_link l where l.external_series_id=s.id)
+$catalog$;
+revoke all on function private.p02_external_draft_series() from public,anon,authenticated,service_role;
+
 create function public.p02_activate_registration(p_tournament_id uuid, p_series_id uuid, p_rules jsonb)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
   t public.tournaments%rowtype;
   mapping private.p02_league_game%rowtype;
+  is_external boolean:=false;
 begin
   if auth.uid() is null or not private.has_role(array['owner']::text[]) then
     raise exception 'Owner required' using errcode = '42501';
   end if;
   select * into t from public.tournaments where id = p_tournament_id for update;
   if not found then raise exception 'Tournament not found' using errcode = '55000'; end if;
+  if exists(select from public.plato_land_league_series where id=p_series_id)
+     and exists(select from private.p02_external_series where id=p_series_id) then
+    raise exception 'Ambiguous series identity' using errcode='55000';
+  end if;
   select m.* into mapping from public.plato_land_league_series s
     join private.p02_league_game m on m.league_code=s.league_code
     where s.id=p_series_id and s.series_number>=3 and s.lifecycle_status='planned'
       and s.registration_source_table is null and s.registration_source_key is null
     for update of s;
+  if not found then
+    select m.* into mapping from private.p02_external_series s
+      join private.p02_league_game m on m.league_code=s.league_code
+      where s.id=p_series_id and s.lifecycle_status='planned'
+      for update of s;
+    is_external:=found;
+  end if;
   if not found or t.status <> 'draft' or t.registration_open
      or exists (select 1 from public.registrations where tournament_id = p_tournament_id)
      or exists (select 1 from public.tournament_knockout_draws where tournament_id = p_tournament_id)
      or exists (select 1 from public.matches where tournament_id=p_tournament_id)
      or exists (select 1 from public.tournament_results where tournament_id=p_tournament_id)
-     or exists (select 1 from private.p02_legacy_tournament_link where tournament_id=p_tournament_id or series_id=p_series_id)
+     or exists (select 1 from private.p02_legacy_tournament_link where tournament_id=p_tournament_id or series_id=p_series_id or external_series_id=p_series_id)
      or p_rules->>'game_code' is distinct from mapping.game_code
      or p_rules->>'capacity_unit' is distinct from coalesce(t.platform_settings->>'capacity_unit','players')
      or p_rules->>'format' is distinct from t.platform_settings->>'progression'
      or not private.p02_game_matches(t.game_type,mapping) then
     raise exception 'Tournament or official series cannot opt in' using errcode = '55000';
   end if;
-  insert into private.p02_registration_config(tournament_id,series_id,rules)
-  values (p_tournament_id,p_series_id,p_rules);
+  if is_external then
+    insert into private.p02_registration_config(tournament_id,external_series_id,rules)
+    values (p_tournament_id,p_series_id,p_rules);
+  else
+    insert into private.p02_registration_config(tournament_id,series_id,rules)
+    values (p_tournament_id,p_series_id,p_rules);
+  end if;
 end;
 $$;
 
@@ -179,7 +212,7 @@ begin
   end if;
   if not found or t.status not in ('published','ongoing','completed')
     or not private.p02_game_matches(t.game_type,mapping)
-    or exists(select 1 from private.p02_registration_config where tournament_id=p_tournament_id or series_id=p_series_id)
+    or exists(select 1 from private.p02_registration_config where tournament_id=p_tournament_id or series_id=p_series_id or external_series_id=p_series_id)
     or not (exists(select 1 from public.registrations where tournament_id=p_tournament_id)
          or exists(select 1 from public.tournament_knockout_draws where tournament_id=p_tournament_id)
          or exists(select 1 from public.matches where tournament_id=p_tournament_id)
@@ -406,6 +439,12 @@ declare
 begin
   select * into config from private.p02_registration_config where tournament_id = old.id;
   if not found then return new; end if;
+  -- Draft configuration is permitted; unknown eligibility policy must never
+  -- become live admission or publication (including writes outside the API).
+  if config.external_series_id is not null
+     and (new.registration_open or new.status not in ('draft','cancelled')) then
+    raise exception 'External registration eligibility policy not approved' using errcode='55000';
+  end if;
   if (config.roster_locked_at is not null and new.registration_open)
      or new.capacity is distinct from old.capacity
      or new.game_type is distinct from old.game_type

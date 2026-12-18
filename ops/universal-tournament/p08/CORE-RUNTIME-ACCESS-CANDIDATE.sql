@@ -38,6 +38,7 @@ grant execute on function private.p08_core_managed(uuid,text[]) to p08_ir_servic
 
 -- Config predicate does not call p08_core_managed (avoid recursive RLS).
 grant select on private.p02_registration_config,private.p02_league_game,private.p02_legacy_tournament_link to p08_ir_service;
+grant execute on function private.p02_external_draft_series() to p08_ir_service;
 create policy p08_core_config_read on private.p02_registration_config for select to p08_ir_service
  using (auth.uid() is not null and (select private.has_role(array['owner']) or private.can_manage_tournament(tournament_id)));
 create policy p08_core_game_read on private.p02_league_game for select to p08_ir_service using (auth.uid() is not null);

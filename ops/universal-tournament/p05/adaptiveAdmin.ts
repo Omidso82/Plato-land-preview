@@ -9,7 +9,7 @@ import { applyOwnerTieDecision, confirmGroupResults, prepareGroupPlayoff, prepar
 type User = { id: string };
 type Session = { auth: { getUser(): Promise<{ data: { user: User | null }; error: unknown }> } };
 type Query = GroupPgConnection['query'];
-type EventRow = AdminEvent & { registration_open: boolean; roster_locked_at: string | null; rules: unknown; series_id: string; public_bracket: boolean };
+type EventRow = AdminEvent & { registration_open: boolean; roster_locked_at: string | null; rules: unknown; series_id: string | null; external_series_id: string | null; public_bracket: boolean };
 const sections: AdminPermission[] = ['registrations','groups','schedule','results'];
 const uuid = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
 class AdminError extends Error {
@@ -36,7 +36,7 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
 
   async function access(query: Query, id: string, lock = false) {
     const event = (await query<EventRow>(`select t.id,t.title,t.status,t.registration_open,
-      c.rules,c.series_id,c.roster_locked_at,t.platform_settings->>'publicBracket' = 'true' as public_bracket
+      c.rules,c.series_id,c.external_series_id,c.roster_locked_at,t.platform_settings->>'publicBracket' = 'true' as public_bracket
       from private.p02_registration_config c join public.tournaments t on t.id=c.tournament_id
       where t.id=$1 ${lock ? 'for update of t' : ''}`, [id])).rows[0];
     const permissions = (await query<{ permission: AdminPermission }>(`select permission from unnest($2::text[]) permission
@@ -85,7 +85,7 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
       from public.registrations r where r.tournament_id=$1 and (r.status in ('approved','registered') or $2)`,
       [id,permissions.includes('registrations')])).rows : undefined;
     return { teams, event:{id:eventId,title,status}, rules, owner, permissions, roster,
-      pendingMain, seedCandidates, registrationOpen:event.registration_open, rosterLocked:Boolean(event.roster_locked_at),
+      pendingMain, seedCandidates, registrationOpen:event.registration_open, registrationPolicyPending:Boolean(event.external_series_id), rosterLocked:Boolean(event.roster_locked_at),
       publicBracket:Boolean(event.public_bracket), schedule, group:stageAccess ? group : undefined, knockout:stageAccess && plan && draw ? {plan,revision:draw.revision} : undefined };
   }
 
@@ -96,10 +96,11 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
         !uuid(command.seriesId) || !Number.isInteger(command.capacity) || command.capacity < 2 || command.capacity > 128) {
       throw new AdminError(400,'عنوان، سری رسمی، ظرفیت یا قوانین معتبر نیست.');
     }
-    const series = (await query<AdminSeries>(`select s.id,s.series_number,s.league_code,m.game_code,m.game_label
+    const series = (await query<AdminSeries>(`select s.id,s.series_number,s.league_code,m.game_code,m.game_label,false as "policyPending"
       from public.plato_land_league_series s join private.p02_league_game m on m.league_code=s.league_code
       where s.id=$1 and s.series_number>=3 and s.lifecycle_status='planned'
-        and s.registration_source_table is null and s.registration_source_key is null`,[command.seriesId])).rows[0];
+        and s.registration_source_table is null and s.registration_source_key is null
+      union all select e.*,true from private.p02_external_draft_series() e where e.id=$1`,[command.seriesId])).rows[0];
     if (!series || rules.game_code!==series.game_code) throw new AdminError(400,'بازی با لیگ رسمی انتخاب‌شده سازگار نیست.');
     const settings = { progression:rules.format, capacity_unit:rules.capacity_unit, reserve_enabled:true,
       participation:rules.team?'team':'individual', teamSize:rules.team?.size, teamEntry:'preformed', require_profile_screenshot:false, publicBracket:false };
@@ -138,6 +139,7 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
           [id,command.registrationId,command.previousId,command.nextId,command.name,command.reason]);
         return;
       case 'publish':
+        if (event.external_series_id) throw conflict('سیاست محرومیت و صلاحیت ثبت‌نام این رشته هنوز تأیید نشده است.');
         if (event.status !== 'draft') throw conflict('فقط پیش‌نویس آمادهٔ ثبت‌نام می‌شود.');
         await query("update public.tournaments set status='published',registration_open=true where id=$1",[id]);
         return;
@@ -188,13 +190,14 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
             where coalesce(t.platform_settings->>'p05_archived','false')<>'true'
               and exists(select from unnest($1::text[]) p where private.can_manage_tournament_section(t.id,p))
             order by t.title`,[sections])).rows;
-          const series = owner ? (await query<AdminSeries>(`select s.id,s.series_number,s.league_code,m.game_code,m.game_label
+          const series = owner ? (await query<AdminSeries>(`select s.id,s.series_number,s.league_code,m.game_code,m.game_label,false as "policyPending"
             from public.plato_land_league_series s join private.p02_league_game m on m.league_code=s.league_code
             where s.lifecycle_status='planned' and s.registration_source_table is null and s.registration_source_key is null
               and s.series_number>=3
               and not exists(select 1 from private.p02_registration_config c where c.series_id=s.id)
               and not exists(select 1 from private.p02_legacy_tournament_link l where l.series_id=s.id)
-            order by m.game_label,s.league_code,s.series_number`)).rows : [];
+            union all select e.*,true from private.p02_external_draft_series() e
+            order by game_label,league_code,series_number`)).rows : [];
           return {events, owner, series};
         }));
       }

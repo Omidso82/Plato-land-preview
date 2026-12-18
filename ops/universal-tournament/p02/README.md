@@ -66,3 +66,7 @@ full-schema integration or a production-compatibility certification.
 ## CM24: external legacy series identity
 
 The production legacy series table is backgammon-only and globally unique by series number. Do not remove or widen its constraints. The separate private external-series identity is unique by (league_code, series_number), and the legacy link accepts exactly one FK path. Only an explicitly provisioned external series can be linked; no runtime write grant or automatic provisioning. Legacy Mench projection uses the external identity and existing explicit event allowlist. Modern registration for non-backgammon remains blocked by the old series/central-suspension contract; a separate approved discipline eligibility decision is required before that admission path may be enabled. Existing synthetic multi-game tests do not certify that production admission path.
+
+## CM25: independent modern drafts, admission remains closed
+
+An external planned series can now be paired with an empty modern draft via the existing owner API, including series 1 and 2. A dedicated owner-only projected catalogue exposes unused planned external identities without granting direct runtime table access. A database guard and the owner API prohibit publishing/opening external drafts until the discipline's admission/suspension policy is approved and implemented. The existing backgammon path and central suspension data/function are unchanged. This is draft support, not live registration readiness.

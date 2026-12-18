@@ -4,7 +4,7 @@ import type { GroupResultInput, GroupStage } from './tournamentGroupStage';
 import type { KnockoutDecision, KnockoutPlan } from './tournamentKnockout';
 
 export type AdminPermission = 'registrations' | 'groups' | 'schedule' | 'results';
-export type AdminSeries = { id:string; series_number:number; league_code:string; game_code:string; game_label:string };
+export type AdminSeries = { id:string; series_number:number; league_code:string; game_code:string; game_label:string; policyPending?:boolean };
 export type AdminEvent = { id: string; title: string; status: string };
 export type AdminRosterRow = {
   id: string; player_id: string; display_name: string; plato_id: string; status: string;
@@ -16,6 +16,7 @@ export type AdaptiveSnapshot = {
   owner: boolean;
   permissions: AdminPermission[];
   registrationOpen: boolean;
+  registrationPolicyPending?: boolean;
   rosterLocked: boolean;
   pendingMain?: boolean;
   publicBracket: boolean;
