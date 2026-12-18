@@ -7,7 +7,7 @@ import UniversalPredictionPage from './UniversalPredictionPage';
 import { readGroupStage } from './tournamentGroupStage';
 import { knockoutRankings, resolveKnockoutSlot } from './tournamentKnockout';
 import type { TeamLeg } from './teamMatch';
-import { tournamentRulePreset } from './tournamentRulePresets';
+import { footballTournamentRulePreset, tournamentRulePreset, withFootballGoalTargets } from './tournamentRulePresets';
 import { readTournamentRules } from './tournamentRules';
 import type { AdaptiveSnapshot, AdminCommand, AdminEvent, AdminGame, AdminSeries, TournamentDraftDetails } from './adaptiveTournamentContract';
 import './adaptiveTournamentAdmin.css';
@@ -148,6 +148,8 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   const [notice,setNotice]=useState(''),[seedOrder,setSeedOrder]=useState<string[]>([]),[format,setFormat]=useState('groups_knockout');
   const [teamMode,setTeamMode]=useState(false);
   const [seriesId,setSeriesId]=useState(''),[rulesText,setRulesText]=useState('');
+  const [defineError,setDefineError]=useState(''),[defineNotice,setDefineNotice]=useState('');
+  const [footballRegular,setFootballRegular]=useState('3'),[footballFinal,setFootballFinal]=useState('5');
   const readOnly=listing?.readOnly===true||(import.meta.env.VITE_P08_API_TRANSPORT==='supabase'&&listing?.readOnly!==false);
   const busy=submitting||readOnly;
   const autoSeries=listing?.games!==undefined;
@@ -182,9 +184,10 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   const submit:Submit = async command=>{
     if(busy)return;
     setBusy(true);setError('');setNotice('');
+    if(command.kind==='define'){setDefineError('');setDefineNotice('');}
     try {
       if(command.kind==='define'){
-        const result=await fetchAdmin<{id:string}>('',command);setId(result.id);setView('overview');reload(old=>old+1);
+        const result=await fetchAdmin<{id:string}>('',command);setId(result.id);setView('overview');reload(old=>old+1);setDefineNotice('پیش‌نویس مسابقه ساخته شد.');
       }else{
         const result=await fetchAdmin<AdaptiveSnapshot>(id,command);
         if(result.event.id===id)setData(result);
@@ -192,18 +195,19 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
         if(command.kind==='archive'){setId('');reload(old=>old+1);}
       }
       setNotice('عملیات ثبت شد.');
-    }catch(e){setError(e instanceof Error?e.message:'درخواست انجام نشد.')}
+    }catch(e){const message=e instanceof Error?e.message:'درخواست انجام نشد.';setError(message);if(command.kind==='define')setDefineError(message);}
     finally{setBusy(false)}
   };
   function define(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+    event.preventDefault();setDefineError('');setDefineNotice('');
     const fields=new FormData(event.currentTarget);
     try {
+      if(!rulesText.trim())throw new Error('قوانین موتور هنوز تکمیل نشده‌اند؛ تنظیمات مسابقه را بررسی کنید.');
       const rules=readTournamentRules(JSON.parse(rulesText));
       if(!rules||rules.format!==format||rules.game_code!==selectedSeries?.game_code||rules.capacity_unit!==(teamMode?'teams':'players'))throw new Error('قوانین با قالب انتخاب‌شده سازگار نیستند.');
       void submit({kind:'define',rules,title:String(fields.get('title')),...(autoSeries?{gameCode:selectedSeries?.game_code}:{seriesId:String(fields.get('series'))}),capacity:Number(fields.get('capacity')),
         details:readDetailsForm(fields)});
-    }catch(e){setError(e instanceof SyntaxError?'متن تنظیمات JSON معتبر نیست.':String((e as Error).message))}
+    }catch(e){setDefineError(e instanceof SyntaxError?'متن تنظیمات JSON معتبر نیست.':String((e as Error).message))}
   }
   const allowed=(permission:string)=>data?.permissions.includes(permission as AdaptiveSnapshot['permissions'][number]);
   const closed=data?.event.status==='completed';
@@ -221,9 +225,9 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   const visibleView=sections.some(([key])=>key===view)?view:'overview';
   const act=(label:string,command:AdminCommand,reason?:string)=><Action label={label} reason={reason} busy={busy} onClick={()=>void submit(command)}/>;
   function selectSeries(id:string) {
-    setSeriesId(id);
+    setSeriesId(id);setDefineError('');setDefineNotice('');setFootballRegular('3');setFootballFinal('5');
     const game=gameOptions.find(series=>series.id===id)?.game_code;
-    const preset=game&&game!=='football'?tournamentRulePreset(game):undefined;
+    const preset=game==='football'?footballTournamentRulePreset():game?tournamentRulePreset(game):undefined;
     setFormat(preset?.format??'groups_knockout');
     setTeamMode(false);
     setRulesText(preset?JSON.stringify({...preset,seeding:preset.format==='groups_knockout'?'ranked':preset.seeding},null,2):'');
@@ -233,10 +237,26 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     try { rules=readTournamentRules(JSON.parse(rulesText)); } catch { return; }
     if (!rules) return;
     const {group,team,...rest}=rules;
-    const nextGroup=group??(rules.game_code!=='football'?tournamentRulePreset(rules.game_code)?.group:undefined);
+    const nextGroup=group??(rules.game_code==='football'?footballTournamentRulePreset(rules.knockout.score.max,rules.knockout.stage_scores.final?.max??5)?.group:tournamentRulePreset(rules.game_code)?.group);
     setRulesText(JSON.stringify({...rest,format:nextFormat,seeding:nextFormat!==rules.format?(nextFormat==='groups_knockout'?'ranked':'random'):rules.seeding,capacity_unit:teams?'teams':'players',
       ...(nextFormat==='groups_knockout'?{group:nextGroup}:{}),
       ...(teams?{team:team??{size:2,mode:'shared',roster_changes:'locked'}}:{})},null,2));
+  }
+  function changeFootballTargets(regular:string,final:string) {
+    setFootballRegular(regular);setFootballFinal(final);setDefineError('');setDefineNotice('');
+    if(!regular||!final||!draftRules)return;
+    const rules=withFootballGoalTargets(draftRules,Number(regular),Number(final));
+    if(rules)setRulesText(JSON.stringify(rules,null,2));
+  }
+  function editAdvancedRules(text:string) {
+    setRulesText(text);setDefineError('');setDefineNotice('');
+    if(selectedSeries?.game_code==='football')try {
+      const parsed=readTournamentRules(JSON.parse(text));
+      if(parsed?.game_code==='football'){
+        setFootballRegular(String(parsed.knockout.score.max));
+        setFootballFinal(String(parsed.knockout.stage_scores.final?.max??parsed.knockout.score.max));
+      }
+    }catch{/* Invalid text remains editable and is rejected with a visible message on submit. */}
   }
   let draftRules:ReturnType<typeof readTournamentRules>;
   try { draftRules=readTournamentRules(JSON.parse(rulesText)); } catch { draftRules=undefined; }
@@ -259,7 +279,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
       <button type="button" className="outline-button" disabled={submitting} onClick={()=>reload(old=>old+1)}>تازه‌سازی</button>
     </div>}
     {listing?.owner&&<details className="p05-card"><summary>تعریف مسابقه و قوانین</summary>
-      <form className="p05-form" onSubmit={define}>
+      <form className="p05-form" onSubmit={define} onInvalidCapture={()=>{setDefineError('فیلدهای الزامی و مقادیر فرم را بررسی کنید.');setDefineNotice('');}}>
         <label>عنوان<input name="title" required maxLength={120}/></label>
         <label>{autoSeries?'بازی':'لیگ و سری رسمی'}<select name="series" required value={selectedSeries?.id??''} onChange={event=>selectSeries(event.target.value)}><option value="">انتخاب کنید</option>{gameOptions.map(series=><option key={series.id} value={series.id}>{series.game_label}{'series_number' in series?` · سری ${series.series_number.toLocaleString('fa-IR')}`:''}</option>)}</select></label>
         {autoSeries&&selectedSeries&&<small>شمارهٔ سری هنگام ساخت پیش‌نویس بر اساس بازی و قالب به‌طور خودکار ثبت می‌شود.</small>}
@@ -271,12 +291,21 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
           const teams=event.target.value==='teams';setTeamMode(teams);setDraftPreset(format,teams);
         }}><option value="players">بازیکن</option><option value="teams">تیم</option></select></label>
         <label>ظرفیت {teamMode?'تیم':'بازیکن'}<input type="number" name="capacity" defaultValue={32} min={2} max={128} required/></label></div>
-        {selectedSeries?.game_code==='football'&&<small>قواعد نسخه‌دار مصوب همین مسابقه را وارد کنید؛ برای گل، پاس و مرحلهٔ نهایی الگوی پیش‌فرض اعمال نمی‌شود.</small>}
+        {selectedSeries?.game_code==='football'&&<fieldset>
+          <legend>قوانین امتیاز فوتبال</legend>
+          <div className="p05-fields">
+            <label>گل لازم برای برد در بازی‌های عادی<input name="footballRegularGoals" type="number" inputMode="numeric" min={1} max={999} required value={footballRegular} onChange={event=>changeFootballTargets(event.target.value,footballFinal)}/></label>
+            <label>گل لازم برای برد در فینال و رده‌بندی<input name="footballFinalGoals" type="number" inputMode="numeric" min={1} max={999} required value={footballFinal} onChange={event=>changeFootballTargets(footballRegular,event.target.value)}/></label>
+          </div>
+          <small>الگوی مصوب: برنده باید دقیقاً به تعداد گل تعیین‌شده برسد؛ تنظیمات پاس و تاکتیکی در قوانین قابل نمایش ثبت می‌شوند.</small>
+          {format==='groups_knockout'&&draftRules?.group&&<small>گروه‌های {draftRules.group.size.toLocaleString('fa-IR')} نفره، صعود {draftRules.group.qualifiers.toLocaleString('fa-IR')} نفر؛ برد {draftRules.group.points.win.toLocaleString('fa-IR')}، مساوی {draftRules.group.points.draw.toLocaleString('fa-IR')}، باخت {draftRules.group.points.loss.toLocaleString('fa-IR')} امتیاز.</small>}
+        </fieldset>}
         {format==='groups_knockout'&&<label>روش قرعه‌کشی<select disabled={!draftRules||busy} value={draftRules?.seeding??'random'} onChange={event=>{
           if(draftRules)setRulesText(JSON.stringify({...draftRules,seeding:event.target.value},null,2));
         }}><option value="ranked">سیدبندی بر اساس آمار بازیکنان</option><option value="random">قرعه‌کشی تصادفی</option></select></label>}
         <DraftDetailsFields/>
-        <details><summary>تنظیمات پیشرفته قوانین موتور</summary><label>قوانین نسخه‌دار (JSON)<textarea dir="ltr" rows={8} value={rulesText} onChange={event=>setRulesText(event.target.value)} required/></label></details>
+        <details><summary>تنظیمات پیشرفته قوانین موتور</summary><label>قوانین نسخه‌دار (JSON)<textarea dir="ltr" rows={8} value={rulesText} onChange={event=>editAdvancedRules(event.target.value)}/></label></details>
+        {defineError&&<p role="alert" className="p05-error">{defineError}</p>}{defineNotice&&<p role="status">{defineNotice}</p>}
         <button className="gold-button" disabled={busy||!selectedSeries}>ساخت پیش‌نویس</button>
         {!gameOptions.length&&<small>بازی رسمیِ قابل انتخاب وجود ندارد.</small>}
       </form>
