@@ -150,7 +150,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   const readOnly=listing?.readOnly===true||(import.meta.env.VITE_P08_API_TRANSPORT==='supabase'&&listing?.readOnly!==false);
   const busy=submitting||readOnly;
   const autoSeries=listing?.games!==undefined;
-  const gameOptions=listing?.games?.map(game=>({...game,id:game.game_code}))??listing?.series??[];
+  const gameOptions:(AdminSeries|(AdminGame&{id:string}))[]=listing?.games?.map(game=>({...game,id:game.game_code}))??listing?.series??[];
   const selectedSeries=gameOptions.find(series=>series.id===seriesId);
   async function fetchAdmin<T>(eventId:string, command?:AdminCommand, signal?:AbortSignal):Promise<T> {
     const token=await getToken();

@@ -44,7 +44,7 @@ declare
  sid uuid;
  candidate record;
 begin
- if auth.uid() is null or not private.has_role(array['owner']::text[]) then
+ if auth.uid() is null or not coalesce(private.has_role(array['owner']::text[]),false) then
    raise exception 'Owner required' using errcode='42501';
  end if;
  if not coalesce(private.p02_rules_valid(p_rules),false) then

@@ -11,7 +11,7 @@ create function public.cm63_rules(game text,fmt text default 'knockout_only') re
   ||case when fmt='groups_knockout' then '{"group":{"size":4,"qualifiers":2,"legs":1,"points":{"win":3,"draw":1,"loss":0},"tie_breakers":["head_to_head"],"unresolved_tie":"hold","score":{"min":0,"max":7,"winner_min":1,"loser_max":6,"allow_draw":true,"winner_method":"score","no_show":"forfeit"}}}'::jsonb else '{}'::jsonb end
 $$;
 insert into private.p02_league_game(league_code,game_code,game_label) values
- ('official_monster','monster','Monster'),('official_fixture','fixture','Fixture'),('official_rollback','rollback','Rollback');
+ ('official_monster','monster','Monster'),('official_fixture','fixture','Fixture'),('official_rollback','rollback','Rollback'),('official_race','race','Race');
 insert into public.plato_land_league_series(id,league_code,series_number,lifecycle_status,registration_source_table,registration_source_key,series_name) values
  (fi(3),'official_backgammon',3,'archived','legacy','3','3'),(fi(4),'official_backgammon',4,'started','legacy','4','4'),
  (fi(5),'official_backgammon',5,'planned',null,null,'5');
@@ -27,7 +27,9 @@ insert into public.tournaments(id,game_type,status,platform_settings) values
  (fi(50),'backgammon','draft','{"progression":"groups_knockout","capacity_unit":"players"}'),
  (fi(60),'fixture','draft','{"progression":"knockout_only","capacity_unit":"players"}'),
  (fi(70),'rollback','published','{"progression":"knockout_only","capacity_unit":"players"}'),
- (fi(71),'rollback','draft','{"progression":"knockout_only","capacity_unit":"players"}');
+ (fi(71),'rollback','draft','{"progression":"knockout_only","capacity_unit":"players"}'),
+ (fi(80),'race','draft','{"progression":"knockout_only","capacity_unit":"players"}'),
+ (fi(81),'race','draft','{"progression":"knockout_only","capacity_unit":"players"}');
 insert into private.p02_registration_config(tournament_id,external_series_id,rules) values(fi(20),fi(20),cm63_rules('monster'));
 \ir ../ops/universal-tournament/p08/CM63-AUTO-SERIES-CANDIDATE.sql
 \ir ../ops/universal-tournament/p08/CM63-AUTO-SERIES-ROLLBACK.sql
