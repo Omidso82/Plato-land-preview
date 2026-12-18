@@ -1,5 +1,5 @@
 import { fetchTournamentApi } from './tournamentApi';
-import { iranJalaliDateTimeToIso } from './iranDate';
+import { iranJalaliDateTimeToIso, formatIranJalaliDateInput, formatIranClockInput } from './iranDate';
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from './supabase';
 import { readGroupStage } from './tournamentGroupStage';
@@ -7,7 +7,7 @@ import { knockoutRankings, resolveKnockoutSlot } from './tournamentKnockout';
 import type { TeamLeg } from './teamMatch';
 import { tournamentRulePreset } from './tournamentRulePresets';
 import { readTournamentRules } from './tournamentRules';
-import type { AdaptiveSnapshot, AdminCommand, AdminEvent, AdminSeries } from './adaptiveTournamentContract';
+import type { AdaptiveSnapshot, AdminCommand, AdminEvent, AdminSeries, TournamentDraftDetails } from './adaptiveTournamentContract';
 import './adaptiveTournamentAdmin.css';
 
 const statuses: Record<string,string> = {draft:'پیش‌نویس',published:'منتشرشده',ongoing:'در جریان',completed:'پایان‌یافته'};
@@ -115,6 +115,31 @@ function TeamResultForm({ teams, phase, matchId, revision, stageRevision, busy, 
   </form>;
 }
 
+function readDetailsForm(fields:FormData):TournamentDraftDetails {
+  const dateTime=(key:string)=>{
+    const date=String(fields.get(key+'Date')??'').trim(), time=String(fields.get(key+'Time')??'').trim();
+    if(!date&&!time)return null;
+    const iso=iranJalaliDateTimeToIso(date,time);
+    if(!iso)throw new Error('تاریخ و ساعت را کامل و معتبر وارد کنید.');
+    return iso;
+  };
+  return {description:String(fields.get('description')??''),publicRules:String(fields.get('publicRules')??''),prize:String(fields.get('prize')??''),
+    registrationStartsAt:dateTime('registrationStart'),registrationEndsAt:dateTime('registrationEnd'),startsAt:dateTime('start'),
+    requireProfileScreenshot:fields.get('requireProfileScreenshot')==='on'};
+}
+function DraftDetailsFields({details}:{details?:TournamentDraftDetails}) {
+  return <>
+    <label>توضیحات مسابقه<textarea name="description" rows={3} maxLength={4000} defaultValue={details?.description}/></label>
+    <label>قوانین قابل نمایش به بازیکنان<textarea name="publicRules" rows={4} maxLength={8000} defaultValue={details?.publicRules}/></label>
+    <label>جوایز<input name="prize" maxLength={2000} defaultValue={details?.prize}/></label>
+    {([['registrationStart','آغاز ثبت‌نام',details?.registrationStartsAt],['registrationEnd','پایان ثبت‌نام',details?.registrationEndsAt],['start','آغاز مسابقه',details?.startsAt]] as const).map(([key,label,instant])=><div className="p05-fields" key={key}>
+      <label>{label} (شمسی)<input name={key+'Date'} placeholder="۱۴۰۵/۱۰/۰۳" dir="ltr" maxLength={10} defaultValue={instant?formatIranJalaliDateInput(instant):''}/></label>
+      <label>ساعت تهران<input name={key+'Time'} type="time" dir="ltr" defaultValue={instant?formatIranClockInput(instant):''}/></label>
+    </div>)}
+    <label><input type="checkbox" name="requireProfileScreenshot" defaultChecked={details?.requireProfileScreenshot}/> دریافت تصویر پروفایل هنگام ثبت‌نام</label>
+  </>;
+}
+
 export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToken?:()=>Promise<string>}) {
   const [listing,setListing]=useState<Listing>(),[id,setId]=useState(''),[data,setData]=useState<AdaptiveSnapshot>();
   const [view,setView]=useState('overview'),[error,setError]=useState(''),[submitting,setBusy]=useState(false),[version,reload]=useState(0);
@@ -159,6 +184,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
       }else{
         const result=await fetchAdmin<AdaptiveSnapshot>(id,command);
         if(result.event.id===id)setData(result);
+        if(command.kind==='edit-details')setListing(old=>old?{...old,events:old.events.map(entry=>entry.id===result.event.id?result.event:entry)}:old);
         if(command.kind==='archive'){setId('');reload(old=>old+1);}
       }
       setNotice('عملیات ثبت شد.');
@@ -171,17 +197,8 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     try {
       const rules=readTournamentRules(JSON.parse(rulesText));
       if(!rules||rules.format!==format||rules.game_code!==selectedSeries?.game_code||rules.capacity_unit!==(teamMode?'teams':'players'))throw new Error('قوانین با قالب انتخاب‌شده سازگار نیستند.');
-      const dateTime=(key:string)=>{
-        const date=String(fields.get(key+'Date')??'').trim(), time=String(fields.get(key+'Time')??'').trim();
-        if(!date&&!time)return null;
-        const iso=iranJalaliDateTimeToIso(date,time);
-        if(!iso)throw new Error('تاریخ و ساعت را کامل و معتبر وارد کنید.');
-        return iso;
-      };
       void submit({kind:'define',rules,title:String(fields.get('title')),seriesId:String(fields.get('series')),capacity:Number(fields.get('capacity')),
-        details:{description:String(fields.get('description')??''),publicRules:String(fields.get('publicRules')??''),prize:String(fields.get('prize')??''),
-          registrationStartsAt:dateTime('registrationStart'),registrationEndsAt:dateTime('registrationEnd'),startsAt:dateTime('start'),
-          requireProfileScreenshot:fields.get('requireProfileScreenshot')==='on'}});
+        details:readDetailsForm(fields)});
     }catch(e){setError(e instanceof SyntaxError?'متن تنظیمات JSON معتبر نیست.':String((e as Error).message))}
   }
   const allowed=(permission:string)=>data?.permissions.includes(permission as AdaptiveSnapshot['permissions'][number]);
@@ -246,14 +263,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
         }}><option value="players">بازیکن</option><option value="teams">تیم</option></select></label>
         <label>ظرفیت {teamMode?'تیم':'بازیکن'}<input type="number" name="capacity" defaultValue={32} min={2} max={128} required/></label></div>
         {selectedSeries?.game_code==='football'&&<small>قواعد نسخه‌دار مصوب همین مسابقه را وارد کنید؛ برای گل، پاس و مرحلهٔ نهایی الگوی پیش‌فرض اعمال نمی‌شود.</small>}
-        <label>توضیحات مسابقه<textarea name="description" rows={3} maxLength={4000}/></label>
-        <label>قوانین قابل نمایش به بازیکنان<textarea name="publicRules" rows={4} maxLength={8000}/></label>
-        <label>جوایز<input name="prize" maxLength={2000}/></label>
-        {([['registrationStart','آغاز ثبت‌نام'],['registrationEnd','پایان ثبت‌نام'],['start','آغاز مسابقه']] as const).map(([key,label])=><div className="p05-fields" key={key}>
-          <label>{label} (شمسی)<input name={key+'Date'} placeholder="۱۴۰۵/۱۰/۰۳" dir="ltr" maxLength={10}/></label>
-          <label>ساعت تهران<input name={key+'Time'} type="time" dir="ltr"/></label>
-        </div>)}
-        <label><input type="checkbox" name="requireProfileScreenshot"/> دریافت تصویر پروفایل هنگام ثبت‌نام</label>
+        <DraftDetailsFields/>
         <details><summary>تنظیمات پیشرفته قوانین موتور</summary><label>قوانین نسخه‌دار (JSON)<textarea dir="ltr" rows={8} value={rulesText} onChange={event=>setRulesText(event.target.value)} required/></label></details>
         <button className="gold-button" disabled={busy||!selectedSeries}>ساخت پیش‌نویس</button>
         {!listing.series.length&&<small>سری رسمیِ قابل اتصال وجود ندارد.</small>}
@@ -268,6 +278,21 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
         {data.rules.team&&<p>تیمی · {data.rules.team.size} عضو در هر تیم · {data.rules.team.mode==='member_matrix'?'نتیجهٔ ترکیبی اعضا':'بازی مشترک تیم‌ها'}</p>}
         <p>ثبت‌نام {data.registrationOpen?'باز است':'بسته است'}. فهرست {data.rosterLocked?'تأیید شده است':'هنوز تأیید نشده است'}.</p>
         {data.owner&&<>
+          {data.event.status==='draft'&&data.details&&!data.registrationOpen&&<details className="p05-card" key={data.event.id}>
+            <summary>ویرایش اطلاعات پیش‌نویس</summary>
+            <form className="p05-form" onSubmit={event=>{
+              event.preventDefault();const fields=new FormData(event.currentTarget);
+              try { void submit({kind:'edit-details',title:String(fields.get('title')),details:readDetailsForm(fields)}); }
+              catch(e){setError(e instanceof Error?e.message:'جزئیات معتبر نیست.');}
+            }}>
+              <fieldset disabled={busy}>
+                <label>عنوان<input name="title" required maxLength={120} defaultValue={data.event.title}/></label>
+                <DraftDetailsFields details={data.details}/>
+                <small>لیگ، ظرفیت و قوانین نسخه‌دار موتور پس از ساخت پیش‌نویس در این فرم تغییر نمی‌کنند.</small>
+                <button className="gold-button">ذخیره تغییرات پیش‌نویس</button>
+              </fieldset>
+            </form>
+          </details>}
           {data.event.status==='draft'&&act('آغاز ثبت‌نام',{kind:'publish'},data.registrationPolicyPending?'سیاست صلاحیت این رشته هنوز تأیید نشده است.':undefined)}
           {data.registrationOpen&&act('بستن ثبت‌نام',{kind:'close'})}
           {!data.rosterLocked&&!closed&&act('تأیید و قفل فهرست',{kind:'lock'},data.event.status==='draft'?'ابتدا ثبت‌نام را آغاز کنید.':data.registrationOpen?'ابتدا ثبت‌نام را ببندید.':data.pendingMain?'درخواست‌های اصلی را بررسی کنید.':undefined)}

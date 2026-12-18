@@ -95,7 +95,16 @@ Deno.test('adaptive API scopes roles and completes group and direct team tournam
       assertEquals(saved.starts_at.toISOString(),details.startsAt);
       assertEquals(saved.status,'draft');assertEquals(saved.registration_open,false);
       assertEquals((await call(91,event,{kind:'publish'})).status,403);
+      const edited={...details,description:'ویرایش شده',requireProfileScreenshot:true};
+      const edit={kind:'edit-details',title:'عنوان اصلاح شده',details:edited} as const;
+      assertEquals((await call(91,event,edit)).status,403);
+      assertEquals((await call(90,event,{...edit,details:{startsAt:'invalid'}})).status,400);
+      const updated=await execute(90,event,edit);
+      assertEquals(updated.details,edited);
+      assertEquals(updated.event.title,edit.title);
+      await execute(90,event,{...edit,details});
       await execute(90,event,{kind:'publish'});
+      assertEquals((await call(90,event,edit)).status,409);
       if(mode==='groups_knockout'){
         await pool.query('insert into private.fixture_suspensions values($1,$2)',[id(series),'SuspendedMate']);
         await assertRejects(()=>register(event,offset+99,'SuspendedMate'));

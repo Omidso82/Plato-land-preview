@@ -12,6 +12,7 @@ export type AdminRosterRow = {
 };
 export type AdaptiveSnapshot = {
   event: AdminEvent;
+  details?: TournamentDraftDetails;
   rules: TournamentRulesV1;
   owner: boolean;
   permissions: AdminPermission[];
@@ -42,6 +43,7 @@ export type TournamentDraftDetails = {
 };
 export type AdminCommand =
   | { kind: 'define'; title: string; capacity: number; seriesId: string; rules: TournamentRulesV1; details?: TournamentDraftDetails }
+  | { kind: 'edit-details'; title: string; details: TournamentDraftDetails }
   | { kind: 'publish' | 'close' | 'lock' | 'start' | 'finish' | 'archive' }
   | { kind: 'visibility'; visible: boolean }
   | { kind: 'review'; registrationId: string; approved: boolean }
