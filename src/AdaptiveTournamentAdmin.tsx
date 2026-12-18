@@ -3,6 +3,7 @@ import { iranJalaliDateTimeToIso, formatIranJalaliDateInput, formatIranClockInpu
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from './supabase';
 import { GroupSeedingEditor } from './GroupSeedingEditor';
+import UniversalPredictionPage from './UniversalPredictionPage';
 import { readGroupStage } from './tournamentGroupStage';
 import { knockoutRankings, resolveKnockoutSlot } from './tournamentKnockout';
 import type { TeamLeg } from './teamMatch';
@@ -211,10 +212,12 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   const officialResultAllowed=!data?.officialStartRequired||data.event.status==='ongoing';
   const groups=data?.group?readGroupStage(data.group):[];
   const pendingGroup=groups.some(group=>!group.complete||group.unresolvedTie);
+  const predictionAccess=Boolean(import.meta.env.VITE_P07_PREDICTIONS==='true'&&listing?.owner&&data?.owner&&data.event.id===id&&!readOnly);
   const sections=[['overview','وضعیت'],...(allowed('registrations')?[['roster','ثبت‌نام و ذخیره']]:[]),
     ...(grouped&&(allowed('groups')||allowed('results'))?[['groups','مرحلهٔ گروهی']]:[]),
     ...(resultAccess||allowed('groups')&&allowed('schedule')?[['knockout','حذفی، فینال و رده‌بندی']]:[]),
-    ...(data?.schedule?[['schedule','زمان‌بندی']]:[])];
+    ...(data?.schedule?[['schedule','زمان‌بندی']]:[]),
+    ...(predictionAccess?[['predictions','پیش‌بینی‌ها']]:[])];
   const visibleView=sections.some(([key])=>key===view)?view:'overview';
   const act=(label:string,command:AdminCommand,reason?:string)=><Action label={label} reason={reason} busy={busy} onClick={()=>void submit(command)}/>;
   function selectSeries(id:string) {
@@ -283,6 +286,9 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     {data&&<section className="p05-card">
       <h2>{data.event.title}</h2><p>{data.event.seriesNumber!=null&&<>سری {data.event.seriesNumber.toLocaleString('fa-IR')} · </>}{statuses[data.event.status]??data.event.status} · {grouped?'گروهی و حذفی':'حذفی مستقیم'} · نسخهٔ قوانین {data.rules.rules_revision.toLocaleString('fa-IR')}</p>
       <nav aria-label="بخش‌های مدیریت" className="p05-tabs">{sections.map(([key,label])=><button type="button" key={key} className="outline-button" aria-pressed={visibleView===key} onClick={()=>setView(key)}>{label}</button>)}</nav>
+      {visibleView==='predictions'&&predictionAccess&&(data.rosterLocked?
+        <UniversalPredictionPage key={data.event.id} managedEventId={data.event.id} getToken={getToken}/>:
+        <p role="status">برای مدیریت پیش‌بینی‌ها، ابتدا ثبت‌نام را ببندید و فهرست شرکت‌کنندگان را تأیید و قفل کنید. سپس نسخهٔ عمومی مسابقه را در مرکز اطلاع‌رسانی منتشر کنید.</p>)}
       {visibleView==='overview'&&<div className="p05-actions">
         {data.rules.team&&<p>تیمی · {data.rules.team.size} عضو در هر تیم · {data.rules.team.mode==='member_matrix'?'نتیجهٔ ترکیبی اعضا':'بازی مشترک تیم‌ها'}</p>}
         <p>ثبت‌نام {data.registrationOpen?'باز است':'بسته است'}. فهرست {data.rosterLocked?'تأیید شده است':'هنوز تأیید نشده است'}.</p>
