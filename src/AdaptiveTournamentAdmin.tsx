@@ -278,6 +278,22 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
         {data.rules.team&&<p>تیمی · {data.rules.team.size} عضو در هر تیم · {data.rules.team.mode==='member_matrix'?'نتیجهٔ ترکیبی اعضا':'بازی مشترک تیم‌ها'}</p>}
         <p>ثبت‌نام {data.registrationOpen?'باز است':'بسته است'}. فهرست {data.rosterLocked?'تأیید شده است':'هنوز تأیید نشده است'}.</p>
         {data.owner&&<>
+          {data.capacityManagement&&<div className="p05-card">
+            <h3>ظرفیت و صف ذخیره</h3>
+            <p>ظرفیت: {data.capacityManagement.capacity?.toLocaleString('fa-IR')} · فهرست اصلی: {data.capacityManagement.occupied.toLocaleString('fa-IR')} · ذخیره: {data.capacityManagement.reserves.toLocaleString('fa-IR')}</p>
+            {data.capacityManagement.canEdit?<form key={data.capacityManagement.capacity} className="p05-form" onSubmit={event=>{
+              event.preventDefault();
+              const capacity=Number(new FormData(event.currentTarget).get('capacity'));
+              const current=data.capacityManagement!;
+              if(!Number.isInteger(capacity)||capacity<Math.max(2,current.occupied)||capacity>128){setError('ظرفیت نمی‌تواند کمتر از فهرست اصلی یا خارج از محدوده مجاز باشد.');return;}
+              if(capacity===current.capacity)return;
+              if(window.confirm('ظرفیت از '+current.capacity+' به '+capacity+' تغییر کند؟ افزایش ظرفیت، ذخیره‌های واجد شرایط را به ترتیب صف ارتقا می‌دهد.'))void submit({kind:'resize-capacity',expectedCapacity:current.capacity,capacity});
+            }}>
+              <label>ظرفیت {data.rules.capacity_unit==='teams'?'تیم':'بازیکن'}<input type="number" inputMode="numeric" name="capacity" min={Math.max(2,data.capacityManagement.occupied)} max={128} defaultValue={data.capacityManagement.capacity} required disabled={busy}/></label>
+              <small>کاهش ظرفیت، بازیکنان اصلی را حذف یا به ذخیره منتقل نمی‌کند.</small>
+              <button className="gold-button" disabled={busy}>ذخیره ظرفیت</button>
+            </form>:<small>مهلت تغییر ظرفیت به پایان رسیده است.</small>}
+          </div>}
           {data.event.status==='draft'&&data.details&&!data.registrationOpen&&<details className="p05-card" key={data.event.id}>
             <summary>ویرایش اطلاعات پیش‌نویس</summary>
             <form className="p05-form" onSubmit={event=>{
@@ -288,7 +304,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
               <fieldset disabled={busy}>
                 <label>عنوان<input name="title" required maxLength={120} defaultValue={data.event.title}/></label>
                 <DraftDetailsFields details={data.details}/>
-                <small>لیگ، ظرفیت و قوانین نسخه‌دار موتور پس از ساخت پیش‌نویس در این فرم تغییر نمی‌کنند.</small>
+                <small>لیگ و قوانین نسخه‌دار پس از ساخت در این فرم تغییر نمی‌کنند؛ ظرفیت در بخش مستقل ظرفیت و صف ذخیره قابل ویرایش است.</small>
                 <button className="gold-button">ذخیره تغییرات پیش‌نویس</button>
               </fieldset>
             </form>
@@ -316,11 +332,15 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
             }}><label>شناسهٔ عضو جدید<input name="nextId" required/></label><label>نام عضو جدید<input name="name" required/></label>
               <label>دلیل جایگزینی<input name="reason" required/></label><button className="outline-button" disabled={busy}>ثبت جایگزینی</button></form></details>}
         </div>)}
-        <p>{row.is_reserve?'ذخیرهٔ '+row.reserve_position:'فهرست اصلی'} · {row.eligible?'واجد شرایط':'فاقد صلاحیت طبق محرومیت مرکزی'} · {({pending:'در انتظار',approved:'تأیید',rejected:'رد شده',registered:'ثبت‌شده'})[row.status]||row.status}</p>
+        <p>{row.is_reserve?'ذخیرهٔ '+row.reserve_position:'فهرست اصلی'} · {row.eligible?'واجد شرایط':'فاقد صلاحیت طبق محرومیت مرکزی'} · {({pending:'در انتظار',approved:'تأیید',rejected:'رد شده',registered:'ثبت‌شده',withdrawn:'انصراف داده'})[row.status]||row.status}</p>
         {row.status==='pending'&&!data.rosterLocked&&<div className="p05-actions">
           {act('تأیید درخواست',{kind:'review',registrationId:row.id,approved:true},row.is_reserve?'ابتدا متقاضی باید از صف ارتقا یابد.':!row.eligible?'متقاضی واجد شرایط نیست.':undefined)}
           {act('رد درخواست',{kind:'review',registrationId:row.id,approved:false})}
         </div>}
+        {data.owner&&data.capacityManagement?.canWithdraw&&['pending','approved','registered'].includes(row.status)&&
+          <button type="button" className="outline-button" disabled={busy} onClick={()=>{
+            if(window.confirm('آیا انصراف این شرکت‌کننده قطعی است؟ سابقه باقی می‌ماند و در صورت خالی شدن ظرفیت، ذخیره واجد شرایط ارتقا می‌یابد.'))void submit({kind:'record-withdrawal',registrationId:row.id});
+          }}>ثبت انصراف</button>}
       </article>)}</div>}
       {visibleView==='groups'&&<>
         {!data.group&&allowed('groups')&&<>
