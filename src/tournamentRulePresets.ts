@@ -8,6 +8,10 @@ const decisive = (target: number): ScoreRule => ({
 export function tournamentRulePreset(game: string): TournamentRulesV1 | undefined {
   const base = { schema_version:1, rules_revision:1, game_code:game,
     capacity_unit:'players', seeding:'random' } as const;
+  if (game==='monster') {
+    return {...base,format:'knockout_only',knockout:{third_place:false,allow_bye:true,
+      score:decisive(1),stage_scores:{}}};
+  }
   if (game==='mench') {
     return {...base,format:'knockout_only',knockout:{third_place:true,allow_bye:true,
       score:decisive(2),stage_scores:{final:decisive(4),third_place:decisive(4)}}};

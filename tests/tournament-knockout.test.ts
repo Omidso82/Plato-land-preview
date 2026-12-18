@@ -1,4 +1,6 @@
-import { planKnockout, resolveKnockoutSlot, knockoutRankings, type KnockoutEntrant } from '../src/tournamentKnockout.ts';
+import { applyKnockoutDecision, planKnockout, resolveKnockoutSlot, knockoutRankings, type KnockoutEntrant } from '../src/tournamentKnockout.ts';
+import { tournamentRulePreset } from '../src/tournamentRulePresets.ts';
+import { readTournamentRules } from '../src/tournamentRules.ts';
 import { publicTournamentStatus } from '../src/publicTournamentStatus.ts';
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -129,4 +131,26 @@ Deno.test('public tournament status distinguishes open, not-started, ended and c
   assert(publicTournamentStatus({ ...base, registrationStartsAt: new Date(now + 60000).toISOString() }, now) === 'ثبت‌نام هنوز آغاز نشده', 'future registration should be labeled not started');
   assert(publicTournamentStatus({ ...base, registrationEndsAt: new Date(now - 60000).toISOString() }, now) === 'ثبت‌نام پایان یافته', 'expired registration should be labeled ended');
   assert(publicTournamentStatus({ ...base, registrationEnabled: false }, now) === 'ثبت‌نام بسته', 'manually closed registration should be labeled closed');
+});
+
+Deno.test('Monster draft defaults to direct elimination and one decisive win', () => {
+  const rules = readTournamentRules(tournamentRulePreset('monster'));
+  assert(rules?.game_code === 'monster' && rules.format === 'knockout_only' && rules.capacity_unit === 'players', 'valid Monster rules');
+  assert(rules.group === undefined && !rules.knockout.third_place, 'no extra group or third-place match');
+  const roster = Array.from({length:32}, (_, i) => ({registrationId:'monster-'+i,displayName:'Player '+i,platoId:'Player'+i}));
+  const plan = planKnockout(roster, seededRandom, rules.knockout.third_place);
+  assert(plan.matches.length===31 && plan.byeCount===0, '32 players require 31 knockout matches');
+  const first = plan.matches[0];
+  const a = resolveKnockoutSlot(first.slotOne, plan.matches);
+  const b = resolveKnockoutSlot(first.slotTwo, plan.matches);
+  assert(a && b, 'resolved starting players');
+  for (const [scores,winner] of [[[1,0],a],[[0,1],b]] as const) {
+    const updated = applyKnockoutDecision(plan,first.id,rules,{kind:'score',scores});
+    assert(updated.matches.find(match=>match.id===first.id)?.winnerRegistrationId===winner.registrationId,'winner must advance');
+  }
+  for (const scores of [[0,0],[1,1],[2,0]] as const) {
+    let rejected = false;
+    try { applyKnockoutDecision(plan,first.id,rules,{kind:'score',scores}); } catch { rejected=true; }
+    assert(rejected,'invalid Monster score must be rejected');
+  }
 });
