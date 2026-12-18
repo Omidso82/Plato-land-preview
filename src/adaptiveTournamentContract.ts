@@ -6,7 +6,8 @@ import type { KnockoutDecision, KnockoutPlan } from './tournamentKnockout';
 
 export type AdminPermission = 'registrations' | 'groups' | 'schedule' | 'results';
 export type AdminSeries = { id:string; series_number:number; league_code:string; game_code:string; game_label:string; policyPending?:boolean };
-export type AdminEvent = { id: string; title: string; status: string };
+export type AdminGame = { game_code:string; game_label:string; league_code:string };
+export type AdminEvent = { id: string; title: string; status: string; seriesNumber?: number | null };
 export type AdminRosterRow = {
   id: string; player_id: string; display_name: string; plato_id: string; status: string;
   is_reserve: boolean; reserve_position: number | null; eligible: boolean;
@@ -45,7 +46,7 @@ export type TournamentDraftDetails = {
   requireProfileScreenshot?: boolean;
 };
 export type AdminCommand =
-  | { kind: 'define'; title: string; capacity: number; seriesId: string; rules: TournamentRulesV1; details?: TournamentDraftDetails }
+  | { kind: 'define'; title: string; capacity: number; seriesId?: string; gameCode?: string; rules: TournamentRulesV1; details?: TournamentDraftDetails }
   | { kind: 'edit-details'; title: string; details: TournamentDraftDetails }
   | { kind: 'resize-capacity'; expectedCapacity:number; capacity:number }
   | { kind: 'record-withdrawal'; registrationId:string }

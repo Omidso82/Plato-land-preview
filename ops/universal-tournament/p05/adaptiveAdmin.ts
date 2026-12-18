@@ -1,6 +1,6 @@
 import { aggregateTeamMatch } from '../../../src/teamMatch.ts';
 import { resolveKnockoutSlot } from '../../../src/tournamentKnockout.ts';
-import type { AdminCommand, AdminEvent, AdminPermission, AdminRosterRow, AdminSeries, AdaptiveSnapshot } from '../../../src/adaptiveTournamentContract.ts';
+import type { AdminCommand, AdminEvent, AdminGame, AdminPermission, AdminRosterRow, AdminSeries, AdaptiveSnapshot } from '../../../src/adaptiveTournamentContract.ts';
 import { validSeedMetric, validSeedStats, validSeedOrder, type SeedSnapshot } from '../../../src/tournamentSeeding.ts';
 import { readTournamentRules } from '../../../src/tournamentRules.ts';
 import { readTournamentDraftDetails } from '../../../src/tournamentDraftDetails.ts';
@@ -38,6 +38,7 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
 
   async function access(query: Query, id: string, lock = false) {
     const event = (await query<EventRow>(`select t.id,t.title,t.status,t.registration_open,
+      private.p10_read_display_series(t.id) as "seriesNumber",
       c.rules,c.series_id,c.external_series_id,c.roster_locked_at,t.platform_settings->>'publicBracket' = 'true' as public_bracket
       from private.p02_registration_config c join public.tournaments t on t.id=c.tournament_id
       where t.id=$1 ${lock ? 'for update of t' : ''}`, [id])).rows[0];
@@ -110,7 +111,7 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
         and not exists(select from public.tournament_knockout_draws where tournament_id=t.id)
         and not exists(select from private.p03_group_stage where tournament_id=t.id)) as "canWithdraw"
        from public.tournaments t join private.p02_registration_config c on c.tournament_id=t.id where t.id=$1`,[id])).rows[0] : undefined;
-    return { teams, details, capacityManagement, event:{id:eventId,title,status}, rules, owner, permissions, roster,
+    return { teams, details, capacityManagement, event:{id:eventId,title,status,seriesNumber:event.seriesNumber}, rules, owner, permissions, roster,
       pendingMain, seedCandidates, groupSeeding, registrationOpen:event.registration_open, registrationPolicyPending:false, officialStartRequired:Boolean(event.external_series_id), rosterLocked:Boolean(event.roster_locked_at),
       publicBracket:Boolean(event.public_bracket), schedule, group:stageAccess ? group : undefined, knockout:stageAccess && plan && draw ? {plan,revision:draw.revision} : undefined };
   }
@@ -119,10 +120,15 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
     const rules = readTournamentRules(command.rules);
     const title = typeof command.title === 'string' ? command.title.trim() : '';
     if (!title || title.length > 120 || !rules || (rules.capacity_unit === 'teams' && !rules.team) ||
-        !uuid(command.seriesId) || !Number.isInteger(command.capacity) || command.capacity < 2 || command.capacity > 128) {
+        (Boolean(command.seriesId)===Boolean(command.gameCode)) ||
+        (command.seriesId!==undefined&&!uuid(command.seriesId)) ||
+        (command.gameCode!==undefined&&(!/^[a-z][a-z0-9_]{0,31}$/.test(command.gameCode)||command.gameCode!==rules.game_code)) ||
+        !Number.isInteger(command.capacity) || command.capacity < 2 || command.capacity > 128) {
       throw new AdminError(400,'عنوان، سری رسمی، ظرفیت یا قوانین معتبر نیست.');
     }
-    const series = (await query<AdminSeries>(`select s.id,s.series_number,s.league_code,m.game_code,m.game_label,false as "policyPending"
+    const series = command.gameCode ? (await query<AdminGame>(`select league_code,game_code,game_label
+      from private.p02_league_game where game_code=$1`,[command.gameCode])).rows[0] :
+      (await query<AdminSeries>(`select s.id,s.series_number,s.league_code,m.game_code,m.game_label,false as "policyPending"
       from public.plato_land_league_series s join private.p02_league_game m on m.league_code=s.league_code
       where s.id=$1 and s.series_number>=3 and s.lifecycle_status='planned'
         and s.registration_source_table is null and s.registration_source_key is null
@@ -142,7 +148,7 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
       [...base,details.description||null,details.publicRules||null,JSON.stringify({text:details.prize}),details.registrationStartsAt,details.registrationEndsAt,details.startsAt]);
     else await query(`insert into public.tournaments(id,title,game_type,status,registration_open,capacity,platform_settings,created_by)
       values($1,$2,$3,'draft',false,$4,$5,$6)`,base);
-    await query('select public.p02_activate_registration($1,$2,$3)',[id,command.seriesId,JSON.stringify(rules)]);
+    await query('select private.p10_activate_auto_series($1,$2::jsonb,$3::uuid)',[id,JSON.stringify(rules),command.seriesId??null]);
     return id;
   }
 
@@ -265,7 +271,7 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
       if (request.method === 'GET') {
         return Response.json(await transaction(user, async (query,owner)=>{
           if (id) return snapshot(query,owner,id);
-          const events = (await query<AdminEvent>(`select t.id,t.title,t.status from public.tournaments t
+          const events = (await query<AdminEvent>(`select t.id,t.title,t.status,private.p10_read_display_series(t.id) as "seriesNumber" from public.tournaments t
             join private.p02_registration_config c on c.tournament_id=t.id
             where coalesce(t.platform_settings->>'p05_archived','false')<>'true'
               and exists(select from unnest($1::text[]) p where private.can_manage_tournament_section(t.id,p))
@@ -278,7 +284,8 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
               and not exists(select 1 from private.p02_legacy_tournament_link l where l.series_id=s.id)
             union all select e.*,false from private.p02_external_draft_series() e
             order by game_label,league_code,series_number`)).rows : [];
-          return {events, owner, series};
+          const games=owner?(await query<AdminGame>('select league_code,game_code,game_label from private.p02_league_game order by game_label')).rows:[];
+          return {events, owner, series,games};
         }));
       }
       if (request.method !== 'POST') throw new AdminError(405,'روش درخواست پشتیبانی نمی‌شود.');
@@ -372,6 +379,8 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
       const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
       const message = error instanceof Error ? error.message : '';
       if (code==='42501' || /permission required|Owner permission/.test(message)) return Response.json({error:'نشست یا مجوز لازم برای این عملیات معتبر نیست.'},{status:403});
+      if (message.includes('P10_PREVIOUS_NOT_STARTED')) return Response.json({error:'ابتدا مسابقهٔ قبلی همین بازی را به شروع رسمی برسانید؛ شمارهٔ سری قابل رد کردن نیست.'},{status:409});
+      if (/P10_(?:HISTORY_RECONCILIATION_REQUIRED|CANCELLED_SERIES_REQUIRES_POLICY|SERIES_GAP|SERIES_SELECTION_CHANGED)/.test(message)) return Response.json({error:'ترتیب سری‌های رسمی نیاز به بررسی دارد؛ هیچ سری یا پیش‌نویسی ثبت نشد.'},{status:409});
       if (error instanceof SyntaxError) return Response.json({error:'محتوای درخواست معتبر نیست.'},{status:400});
       return Response.json({error:'عملیات با وضعیت فعلی مسابقه، قوانین یا نسخهٔ نتیجه سازگار نیست. اطلاعات را تازه کنید.'},{status:409});
     }

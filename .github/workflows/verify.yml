@@ -266,6 +266,51 @@ jobs:
           createdb --host 127.0.0.1 --username postgres plato_cm62_seeding
           psql --host 127.0.0.1 --username postgres --dbname plato_cm62_seeding -v ON_ERROR_STOP=1 -f tests/p08-cm62-seeding.sql
 
+      - name: Test CM63 automatic official series allocation
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb --host 127.0.0.1 --username postgres plato_cm63_auto_series
+          sed -E '/^create role (anon|authenticated|service_role);$/d' tests/p02-registration-bootstrap.sql | psql --host 127.0.0.1 --username postgres --dbname plato_cm63_auto_series -v ON_ERROR_STOP=1
+          psql --host 127.0.0.1 --username postgres --dbname plato_cm63_auto_series -v ON_ERROR_STOP=1 -c 'create table public.matches(tournament_id uuid); create table public.tournament_results(tournament_id uuid);'
+          psql --host 127.0.0.1 --username postgres --dbname plato_cm63_auto_series -v ON_ERROR_STOP=1 -f ops/universal-tournament/p02/20261216010000_tournament_registration_candidate.sql
+          psql --host 127.0.0.1 --username postgres --dbname plato_cm63_auto_series -v ON_ERROR_STOP=1 -f tests/p08-cm63-auto-series.sql
+          # Two independent sessions contend on one game mapping; the loser must
+          # fail closed after the winning transaction commits, not skip a number.
+          psql --host 127.0.0.1 --username postgres --dbname plato_cm63_auto_series -v ON_ERROR_STOP=1 > /tmp/cm63-race-a.log 2>&1 <<'SQL' &
+          begin;
+          set role p08_ir_service;
+          select set_config('fixture.uid',fi(90)::text,false),set_config('fixture.role','owner',false);
+          select private.p10_activate_auto_series(fi(80),cm63_rules('race'));
+          select pg_sleep(3);
+          commit;
+          SQL
+          winner=$!
+          sleep 1
+          if psql --host 127.0.0.1 --username postgres --dbname plato_cm63_auto_series -v ON_ERROR_STOP=1 > /tmp/cm63-race-b.log 2>&1 <<'SQL'
+          begin;
+          set role p08_ir_service;
+          select set_config('fixture.uid',fi(90)::text,false),set_config('fixture.role','owner',false);
+          select private.p10_activate_auto_series(fi(81),cm63_rules('race'));
+          commit;
+          SQL
+          then
+            echo "Concurrent allocation incorrectly succeeded"; exit 1
+          fi
+          wait "$winner"
+          grep -q 'P10_PREVIOUS_NOT_STARTED' /tmp/cm63-race-b.log
+          psql --host 127.0.0.1 --username postgres --dbname plato_cm63_auto_series -v ON_ERROR_STOP=1 <<'SQL'
+          do $cm63$ begin
+            if (select count(*) from private.p10_series_display where game_code='race')<>1
+              or (select technical_number from private.p10_series_display where game_code='race')<>1
+              or (select count(*) from private.p02_external_series where league_code='official_race')<>1 then
+              raise exception 'Concurrent series uniqueness failed';
+            end if;
+          end $cm63$;
+          SQL
+          echo CM63_CONCURRENT_ALLOCATION_PASS
+
       - name: Test P08 default suspension policy for a future game
         if: github.head_ref == 'feature/universal-tournament-p08'
         env:
