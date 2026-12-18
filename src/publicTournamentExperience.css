@@ -1,4 +1,4 @@
-.r09-page { max-width: 1080px; margin: auto; padding: 16px; color: #f5e8cb; }
+.r09-page { box-sizing: border-box; width: calc(100% - 28px); max-width: 920px; min-width: 0; margin-inline: auto; padding-block: 4px 20px; color: #f5e8cb; }
 .r09-page > article, .r09-bracket { background: #171615; border: 1px solid #6b5229; border-radius: 14px; padding: 14px; }
 .r09-page h1, .r09-bracket h2 { color: #f1d596; margin: 4px 0; }
 .r09-page .r09-state { color: #f1d596; font-weight: 700; }
@@ -32,10 +32,15 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  min-width: 0;
   gap: 10px;
   padding: 20px;
 }
+.r09-page > article > :is(a, h1, p, details) { min-width: 0; max-width: 100%; }
+.r09-page > .pkd, .r09-page > form { min-width: 0; max-width: 100%; }
+.r09-page > .pkd { margin-top: 16px; }
 .r09-page > article > a {
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -89,7 +94,7 @@
 .r09-page > .form-panel { gap: 16px; }
 .r09-page .r09-bracket h2 { font-size: 22px; line-height: 1.5; }
 @media (max-width: 680px) {
-  .r09-page { padding: 12px; }
+  .r09-page { padding-block: 4px 20px; }
   .r09-page > article, .r09-page > .r09-bracket { padding: 14px; }
   .r09-page > article { gap: 8px; }
   .r09-page > article > a { font-size: 14px; }
