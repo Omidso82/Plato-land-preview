@@ -194,7 +194,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
         if(command.kind==='edit-details')setListing(old=>old?{...old,events:old.events.map(entry=>entry.id===result.event.id?result.event:entry)}:old);
         if(command.kind==='archive'){setId('');reload(old=>old+1);}
       }
-      setNotice('عملیات ثبت شد.');
+      setNotice(command.kind==='edit-public-rules'?'متن قوانین و تاریخچه ذخیره شد؛ اعلان برای ثبت‌نام‌کنندگان ثبت شد.':'عملیات ثبت شد.');
     }catch(e){const message=e instanceof Error?e.message:'درخواست انجام نشد.';setError(message);if(command.kind==='define')setDefineError(message);}
     finally{setBusy(false)}
   };
@@ -352,6 +352,30 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
                 <button className="gold-button">ذخیره تغییرات پیش‌نویس</button>
               </fieldset>
             </form>
+          </details>}
+          {data.publicRulesEdit&&<details className="p05-card" key={'rules:'+data.event.id} open>
+            <summary>ویرایش متن قوانین مسابقه</summary>
+            {data.publicRulesEdit.canEdit?<form key={data.event.id+':'+data.publicRulesEdit.revision} className="p05-form" onSubmit={event=>{
+              event.preventDefault();const fields=new FormData(event.currentTarget);
+              const text=String(fields.get('publicRules')).trim(),reason=String(fields.get('reason')).trim();
+              if(!text||!reason){setError('متن و دلیل اصلاح را وارد کنید.');return;}
+              if(text===data.publicRulesEdit!.text){setError('متن قوانین تغییری نکرده است.');return;}
+              if(window.confirm('متن جدید در صفحه عمومی منتشر و اصلاحیه به بازیکنان ثبت‌نام‌شده اطلاع داده شود؟'))void submit({kind:'edit-public-rules',expectedRevision:data.publicRulesEdit!.revision,text,reason});
+            }}>
+              <fieldset disabled={busy}>
+                <label>قوانین قابل نمایش به بازیکنان<textarea name="publicRules" rows={8} required maxLength={8000} defaultValue={data.publicRulesEdit.text}/></label>
+                <label>دلیل اصلاح (قابل نمایش در اعلان)<textarea name="reason" rows={2} maxLength={500} required/></label>
+                <small>فقط متن عمومی تغییر می‌کند؛ ثبت‌نام، جدول، قوانین فنی و امتیازدهی تغییر نمی‌کنند.</small>
+                <button className="gold-button">ذخیره و اطلاع‌رسانی اصلاح قوانین</button>
+              </fieldset>
+            </form>:<p>ویرایش متن پس از شروع رسمی مجاز نیست.</p>}
+            {data.publicRulesEdit.history.length>0&&<div className="p05-list"><h4>تاریخچه اصلاح قوانین</h4>
+              {data.publicRulesEdit.history.map(entry=><details key={entry.revision}>
+                <summary>اصلاحیه {entry.revision.toLocaleString('fa-IR')} · {new Date(entry.changedAt).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})}</summary>
+                <p>دلیل: {entry.reason} · اعلان: {entry.notified.toLocaleString('fa-IR')} حساب</p>
+                <label>متن پیشین<textarea readOnly rows={5} value={entry.before}/></label>
+                <label>متن اصلاح‌شده<textarea readOnly rows={5} value={entry.after}/></label>
+              </details>)}</div>}
           </details>}
           {data.event.status==='draft'&&act('آغاز ثبت‌نام',{kind:'publish'},data.registrationPolicyPending?'سیاست صلاحیت این رشته هنوز تأیید نشده است.':undefined)}
           {data.registrationOpen&&act('بستن ثبت‌نام',{kind:'close'})}

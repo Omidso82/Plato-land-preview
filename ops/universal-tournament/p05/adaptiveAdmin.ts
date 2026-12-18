@@ -111,7 +111,8 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
         and not exists(select from public.tournament_knockout_draws where tournament_id=t.id)
         and not exists(select from private.p03_group_stage where tournament_id=t.id)) as "canWithdraw"
        from public.tournaments t join private.p02_registration_config c on c.tournament_id=t.id where t.id=$1`,[id])).rows[0] : undefined;
-    return { teams, details, capacityManagement, event:{id:eventId,title,status,seriesNumber:event.seriesNumber}, rules, owner, permissions, roster,
+    const publicRulesEdit = owner && status!=='draft' ? (await query<{state:NonNullable<AdaptiveSnapshot['publicRulesEdit']>}>('select private.p11_read_public_rules($1) as state',[id])).rows[0]?.state : undefined;
+    return { teams, details, publicRulesEdit, capacityManagement, event:{id:eventId,title,status,seriesNumber:event.seriesNumber}, rules, owner, permissions, roster,
       pendingMain, seedCandidates, groupSeeding, registrationOpen:event.registration_open, registrationPolicyPending:false, officialStartRequired:Boolean(event.external_series_id), rosterLocked:Boolean(event.roster_locked_at),
       publicBracket:Boolean(event.public_bracket), schedule, group:stageAccess ? group : undefined, knockout:stageAccess && plan && draw ? {plan,revision:draw.revision} : undefined };
   }
@@ -196,6 +197,12 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
         if(!uuid(command.registrationId))throw new AdminError(400,'شناسه ثبت‌نام معتبر نیست.');
         await query('select private.p02_record_withdrawal($1,$2)',[id,command.registrationId]);
         return;
+      case 'edit-public-rules': {
+        if(event.status!=='published')throw conflict('اصلاح متن قوانین فقط پیش از شروع رسمی مجاز است.');
+        if(!Number.isSafeInteger(command.expectedRevision)||command.expectedRevision<0||typeof command.text!=='string'||!command.text.trim()||command.text.length>8000||typeof command.reason!=='string'||!command.reason.trim()||command.reason.length>500)throw new AdminError(400,'متن و دلیل اصلاح معتبر نیست.');
+        await query('select private.p11_edit_public_rules($1,$2,$3,$4)',[id,command.expectedRevision,command.text,command.reason]);
+        return;
+      }
       case 'edit-details': {
         if(event.status!=='draft'||event.registration_open)throw conflict('فقط اطلاعات پیش‌نویس بسته قابل ویرایش است.');
         const title=typeof command.title==='string'?command.title.trim():'';
@@ -379,6 +386,10 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
       const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
       const message = error instanceof Error ? error.message : '';
       if (code==='42501' || /permission required|Owner permission/.test(message)) return Response.json({error:'نشست یا مجوز لازم برای این عملیات معتبر نیست.'},{status:403});
+      if (message.includes('P11_RULES_STALE')) return Response.json({error:'متن قوانین قبلاً تغییر کرده؛ اطلاعات را تازه کنید.'},{status:409});
+      if (message.includes('P11_RULES_NOT_EDITABLE')) return Response.json({error:'اصلاح متن قوانین پس از شروع رسمی مجاز نیست.'},{status:409});
+      if (message.includes('P11_RULES_NO_CHANGE')) return Response.json({error:'متن قوانین تغییری نکرده است.'},{status:400});
+      if (message.includes('P11_RULES_INVALID')) return Response.json({error:'متن یا دلیل اصلاح معتبر نیست.'},{status:400});
       if (message.includes('P10_PREVIOUS_NOT_STARTED')) return Response.json({error:'ابتدا مسابقهٔ قبلی همین بازی را به شروع رسمی برسانید؛ شمارهٔ سری قابل رد کردن نیست.'},{status:409});
       if (/P10_(?:HISTORY_RECONCILIATION_REQUIRED|CANCELLED_SERIES_REQUIRES_POLICY|SERIES_GAP|SERIES_SELECTION_CHANGED)/.test(message)) return Response.json({error:'ترتیب سری‌های رسمی نیاز به بررسی دارد؛ هیچ سری یا پیش‌نویسی ثبت نشد.'},{status:409});
       if (error instanceof SyntaxError) return Response.json({error:'محتوای درخواست معتبر نیست.'},{status:400});
