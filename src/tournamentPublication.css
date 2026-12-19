@@ -1,0 +1,18 @@
+.p06-page{max-width:70rem;margin:auto;padding:1rem;font-family:Vazirmatn,Tahoma,sans-serif;color:var(--text-primary,#eee8df);overflow-wrap:anywhere}
+.p06-page :is(h1,h2,h3){color:var(--gold,#e5bf74)}
+.p06-page :is(article,fieldset,.p06-matches>li,.p06-roster>li){padding:.8rem;margin-block:.6rem;border:1px solid #625033;border-radius:.75rem;background:#18191c}
+.p06-page :is(ul,ol){padding-inline-start:1.2rem}
+.p06-page :is(.p06-matches,.p06-roster){list-style:none;padding:0}
+.p06-page .p06-roster{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.5rem}
+.p06-page .p06-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.p06-page .p06-pair>span{display:flex;justify-content:space-between;gap:.4rem;background:#101114;padding:.55rem;border-radius:.4rem}
+.p06-page table{width:100%;border-collapse:collapse;table-layout:fixed}
+.p06-page :is(th,td){text-align:right;padding:.3rem;border-bottom:1px solid #53452e}
+.p06-page select{background:#121316;color:inherit;padding:.45rem;margin-inline:.5rem;max-width:100%}
+.p06-page label{display:block;margin-block:.55rem}
+.p06-page .p06-toolbar{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-block:.75rem}
+.p06-page pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#151515;padding:1rem;font:inherit;border:1px solid #625033}
+
+.p07-page form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+.p07-page form label { display: grid; gap: .35rem; min-width: 0; max-width: 100%; }
+.p07-page form input, .p06-page form textarea, .p06-page form select { max-width: 100%; }

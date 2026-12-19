@@ -6,23 +6,16 @@ on:
     branches: [main, rewards/h19-integration]
 jobs:
   general-knockout-postgres-e2e:
-    if: contains(github.head_ref, 'general-knockout') || contains(github.ref_name, 'general-knockout')
+    if: contains(github.head_ref, 'general-knockout') || contains(github.ref_name, 'general-knockout') || startsWith(github.head_ref, 'work17/')
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_PASSWORD: knockout-test-only
-          POSTGRES_DB: plato_knockout_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d plato_knockout_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
+    env:
+      PGPORT: 55432
     steps:
       - uses: actions/checkout@v4
+      - name: Start isolated PostgreSQL 17 without Docker Hub
+        env:
+          PGPASSWORD: knockout-test-only
+        run: bash scripts/start-ci-postgres17.sh plato_knockout_test
       - name: Bootstrap isolated synthetic database
         env:
           PGPASSWORD: knockout-test-only
@@ -31,6 +24,10 @@ jobs:
         env:
           PGPASSWORD: knockout-test-only
         run: psql -h 127.0.0.1 -U postgres -d plato_knockout_test -v ON_ERROR_STOP=1 -f tests/general-knockout-db-integration.sql
+      - name: Test 14/16-player Mench public knockout recovery
+        env:
+          PGPASSWORD: knockout-test-only
+        run: psql -h 127.0.0.1 -U postgres -d plato_knockout_test -v ON_ERROR_STOP=1 -f tests/mench-public-knockout-integration.sql
   work9-r02-staging-edge-cors:
     runs-on: ubuntu-latest
     steps:
@@ -140,12 +137,21 @@ jobs:
       - run: npm run build
       - run: npm run test:auth-redirect
       - run: npm run test:auth-profile
+      - run: node --test tests/tournament-knockout-manager-refresh.test.mjs
 
       - uses: denoland/setup-deno@v2
+      - run: deno test tests/p08-cm49-public-directory.test.ts
+      - run: deno test tests/cm62-group-seeding.test.ts
       - run: deno test tests/exact-score.test.ts
       - run: deno test tests/series4-telegram-knockout-report.test.ts
       - run: deno test tests/tournament-knockout.test.ts
       - run: deno test tests/series4-group-scoring.test.ts
+      - run: deno test tests/series4-live-qualification.test.ts
+      - name: Test P08 explicit lifecycle adapter boundaries
+        if: github.head_ref == 'feature/universal-tournament-p08'
+        run: deno test tests/p08-cm30-official-lifecycle.test.ts
+      - name: Test P08 draft detail validation
+        run: deno test tests/p08-cm46-draft-details.test.ts
       - run: deno test supabase/functions/_shared/series2-qualification.test.ts
       - run: deno test supabase/functions/_shared/series3-third-place-qualification.test.ts
       - run: deno test supabase/functions/_shared/series3-knockout-bracket.test.ts
@@ -157,6 +163,7 @@ jobs:
       - run: deno test supabase/functions/_shared/plato-id-scanner-xlsx.test.ts
       - run: deno test supabase/functions/plato-land-series4-telegram/cors.test.ts
       - run: deno test supabase/functions/plato-land-predictions-submit/cors.test.ts
+      - run: deno check --no-lock --node-modules-dir=none --unstable-sloppy-imports supabase/functions/plato-land-tournament-engine/index.ts
       - run: deno check supabase/functions/plato-id-scanner-telegram-report/index.ts
       - run: deno check supabase/functions/plato-land-series3-telegram/index.ts
       - run: deno check supabase/functions/plato-land-series4-telegram/index.ts
@@ -164,6 +171,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Test CM65 prediction tab with synthetic owner and delegate
+        run: node tests/cm65-prediction-tab-e2e.mjs
       - name: Start local candidate build and run controlled iPhone guest e2e
         env:
           SERIES4_CANDIDATE_URL: http://127.0.0.1:4173
@@ -191,21 +200,14 @@ jobs:
 
   series4-postgres-rpc:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: plato_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d plato_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
+    env:
+      PGPORT: 55432
     steps:
       - uses: actions/checkout@v4
+      - name: Start isolated PostgreSQL 17 without Docker Hub
+        env:
+          PGPASSWORD: postgres
+        run: bash scripts/start-ci-postgres17.sh plato_test
       - name: Run Series 4 RPC tests in isolated PostgreSQL 17
         env:
           PGPASSWORD: postgres
@@ -240,3 +242,139 @@ jobs:
         run: |
           createdb --host 127.0.0.1 --username postgres plato_profile_comp_01
           psql --host 127.0.0.1 --username postgres --dbname plato_profile_comp_01 --set ON_ERROR_STOP=1 --file tests/profile-comp-01-identity-link.sql
+
+      - name: Test P08 draft metadata grants and rollback
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb --host 127.0.0.1 --username postgres plato_p08_cm47
+          sed -E '/^(begin|commit);$/d' ops/universal-tournament/p08/CM46-DRAFT-DETAILS-ACCESS-CANDIDATE.sql > /tmp/p08-cm47-grants.sql
+          psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm47 -v ON_ERROR_STOP=1 -f tests/p08-cm47-draft-access.sql
+
+      - name: Test CM60 capacity and reserve protection
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb --host 127.0.0.1 --username postgres plato_cm60_capacity
+          psql --host 127.0.0.1 --username postgres --dbname plato_cm60_capacity -v ON_ERROR_STOP=1 -f tests/p08-cm60-capacity.sql
+
+      - name: Test CM62 group seeding permissions, persistence and rollback
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb --host 127.0.0.1 --username postgres plato_cm62_seeding
+          psql --host 127.0.0.1 --username postgres --dbname plato_cm62_seeding -v ON_ERROR_STOP=1 -f tests/p08-cm62-seeding.sql
+
+      - name: Test CM63 automatic official series allocation
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb --host 127.0.0.1 --username postgres plato_cm63_auto_series
+          sed -E '/^create role (anon|authenticated|service_role);$/d' tests/p02-registration-bootstrap.sql | psql --host 127.0.0.1 --username postgres --dbname plato_cm63_auto_series -v ON_ERROR_STOP=1
+          psql --host 127.0.0.1 --username postgres --dbname plato_cm63_auto_series -v ON_ERROR_STOP=1 -c 'create table public.matches(tournament_id uuid); create table public.tournament_results(tournament_id uuid);'
+          psql --host 127.0.0.1 --username postgres --dbname plato_cm63_auto_series -v ON_ERROR_STOP=1 -f ops/universal-tournament/p02/20261216010000_tournament_registration_candidate.sql
+          psql --host 127.0.0.1 --username postgres --dbname plato_cm63_auto_series -v ON_ERROR_STOP=1 -f tests/p08-cm63-auto-series.sql
+          # Two independent sessions contend on one game mapping; the loser must
+          # fail closed after the winning transaction commits, not skip a number.
+          psql --host 127.0.0.1 --username postgres --dbname plato_cm63_auto_series -v ON_ERROR_STOP=1 > /tmp/cm63-race-a.log 2>&1 <<'SQL' &
+          begin;
+          set role p08_ir_service;
+          select set_config('fixture.uid',fi(90)::text,false),set_config('fixture.role','owner',false);
+          select private.p10_activate_auto_series(fi(80),cm63_rules('race'));
+          select pg_sleep(3);
+          commit;
+          SQL
+          winner=$!
+          sleep 1
+          if psql --host 127.0.0.1 --username postgres --dbname plato_cm63_auto_series -v ON_ERROR_STOP=1 > /tmp/cm63-race-b.log 2>&1 <<'SQL'
+          begin;
+          set role p08_ir_service;
+          select set_config('fixture.uid',fi(90)::text,false),set_config('fixture.role','owner',false);
+          select private.p10_activate_auto_series(fi(81),cm63_rules('race'));
+          commit;
+          SQL
+          then
+            echo "Concurrent allocation incorrectly succeeded"; exit 1
+          fi
+          wait "$winner"
+          grep -q 'P10_PREVIOUS_NOT_STARTED' /tmp/cm63-race-b.log
+          psql --host 127.0.0.1 --username postgres --dbname plato_cm63_auto_series -v ON_ERROR_STOP=1 <<'SQL'
+          do $cm63$ begin
+            if (select count(*) from private.p10_series_display where game_code='race')<>1
+              or (select technical_number from private.p10_series_display where game_code='race')<>1
+              or (select count(*) from private.p02_external_series where league_code='official_race')<>1 then
+              raise exception 'Concurrent series uniqueness failed';
+            end if;
+          end $cm63$;
+          SQL
+          echo CM63_CONCURRENT_ALLOCATION_PASS
+
+      - name: Test CM67 public rules amendment and notification isolation
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb --host 127.0.0.1 --username postgres plato_cm67_public_rules
+          psql --host 127.0.0.1 --username postgres --dbname plato_cm67_public_rules -v ON_ERROR_STOP=1 -f tests/p08-cm67-public-rules.sql
+
+      - name: Test P08 default suspension policy for a future game
+        if: github.head_ref == 'feature/universal-tournament-p08'
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb --host 127.0.0.1 --username postgres plato_p08_cm26
+          psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 <<'SQL'
+          DO $roles$ BEGIN
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon; END IF;
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated; END IF;
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role; END IF;
+          END $roles$;
+          SQL
+          sed -E '/^create role (anon|authenticated|service_role);$/d' tests/p02-registration-bootstrap.sql | psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1
+          psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -c 'create table public.matches(tournament_id uuid); create table public.tournament_results(tournament_id uuid);'
+          psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -f ops/universal-tournament/p02/20261216010000_tournament_registration_candidate.sql
+          psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -f tests/p08-cm26-default-suspension.sql
+      - name: Test P08 central case ledger for new games
+        if: github.head_ref == 'feature/universal-tournament-p08'
+        env:
+          PGPASSWORD: postgres
+        run: psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -f tests/p08-cm27-central-suspension.sql
+
+      - name: Test P08 central eligibility in existing registration paths
+        if: github.head_ref == 'feature/universal-tournament-p08'
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          python - <<'PY' > /tmp/cm28-existing-rpcs.sql
+          from pathlib import Path
+          import re
+          for path, pattern in [
+              ("supabase/migrations/20261211163330_tournament_lifecycle_registration_guards.sql", r"^CREATE OR REPLACE FUNCTION private.assign_registration_reserve\(\).*?^\$function\$;"),
+              ("supabase/migrations/20261101003738_add_scoped_tournament_manager_section_permissions.sql", r"^create or replace function public.review_tournament_registration\(.*?^\$function\$;"),
+          ]:
+              match = re.search(pattern, Path(path).read_text(), re.M | re.S)
+              assert match, path
+              print(match.group())
+          print("create trigger registrations_assign_reserve before insert on public.registrations for each row execute function private.assign_registration_reserve();")
+          PY
+          psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -f /tmp/cm28-existing-rpcs.sql
+          psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -f tests/p08-cm28-registration-eligibility.sql
+      - name: Test P08 explicit official lifecycle and suspension source alignment
+        if: github.head_ref == 'feature/universal-tournament-p08'
+        env:
+          PGPASSWORD: postgres
+        run: psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm26 -v ON_ERROR_STOP=1 -f tests/p08-cm30-official-lifecycle.sql
+
+      - name: Test P08 managed Auth boundary without schema grants
+        if: github.head_ref == 'feature/universal-tournament-p08'
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb --host 127.0.0.1 --username postgres plato_p08_cm34
+          psql --host 127.0.0.1 --username postgres --dbname plato_p08_cm34 -v ON_ERROR_STOP=1 -f tests/p08-cm34-managed-auth.sql

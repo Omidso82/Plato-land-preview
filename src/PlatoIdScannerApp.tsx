@@ -9,11 +9,13 @@ type AccessRow={user_id:string;email:string;status:'pending'|'approved'|'rejecte
 type ScanRow={id:string;operator_id:string;storage_path:string;file_name:string;content_type:string;file_size:number;status:string;ocr_result:any;created_at:string};
 const BUCKET='plato-id-scans', MAX_FILE_SIZE=15*1024*1024, ACCEPTED=['image/jpeg','image/png','image/webp'];
 
-async function loadScannerUploads(client:any):Promise<{data:ScanRow[]|null;error:any}>{
+async function loadScannerUploads(client:any,operatorId?:string):Promise<{data:ScanRow[]|null;error:any}>{
   const rows:ScanRow[]=[];
   const pageSize=500;
   for(let offset=0;;offset+=pageSize){
-    const {data,error}=await client.from('plato_id_scanner_uploads').select('*')
+    let query=client.from('plato_id_scanner_uploads').select('*');
+    if(operatorId)query=query.eq('operator_id',operatorId);
+    const {data,error}=await query
       .order('created_at',{ascending:false}).range(offset,offset+pageSize-1);
     if(error)return {data:null,error};
     const page=(data||[]) as ScanRow[];
@@ -134,7 +136,7 @@ export default function PlatoIdScannerApp({ownerMode=false,embedded=false}:{owne
    if(!row){const created=await supabase.from('plato_id_scanner_access').insert({user_id:u.id,email:u.email||''}).select('user_id,email,status,requested_at,reviewed_at').single();if(generation!==refreshGeneration.current)return;if(created.error){setMessage('ثبت درخواست دسترسی ناموفق بود: '+created.error.message);return;}row=created.data;}
    setAccess(row as AccessRow);
    if(row.status!=='approved'){setUploads([]);return;}
-   const {data:own,error:ownError}=await loadScannerUploads(supabase);
+   const {data:own,error:ownError}=await loadScannerUploads(supabase,u.id);
    if(generation!==refreshGeneration.current)return;
    if(ownError)setMessage('دریافت سوابق آپلود ناموفق بود: '+ownError.message);else setUploads(own||[]);
   }finally{if(generation===refreshGeneration.current)setLoading(false);}
@@ -171,7 +173,7 @@ export default function PlatoIdScannerApp({ownerMode=false,embedded=false}:{owne
   }finally{setFileChecking(false);}
  }
  async function deleteScan(row:ScanRow){
-  if(!supabase||!user||busy||(!owner&&access?.status!=='approved'))return;
+  if(!supabase||!user||busy||(!owner&&(access?.status!=='approved'||row.operator_id!==user.id)))return;
   if(!window.confirm('این تصویر و تمام اطلاعات وابسته به آن، شامل نتیجه OCR، سوابق بازبینی و تاریخچه پردازش، برای همیشه حذف شود؟ این کار قابل بازگشت نیست.'))return;
   setBusy(true);setMessage('');
   try{

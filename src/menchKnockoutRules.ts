@@ -1,0 +1,1 @@
+export const MENCH_SERIES_ONE_KNOCKOUT_ID = 'd0c00d7d-c544-42d7-9bc6-a49163f3d430';

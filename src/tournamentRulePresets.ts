@@ -1,0 +1,42 @@
+import type { ScoreRule, TournamentRulesV1 } from './tournamentRules.ts';
+
+const decisive = (target: number): ScoreRule => ({
+  min:0, max:target, winner_min:target, loser_max:target-1, allow_draw:false,
+  winner_method:'score', no_show:'manual_review',
+});
+
+export function tournamentRulePreset(game: string): TournamentRulesV1 | undefined {
+  const base = { schema_version:1, rules_revision:1, game_code:game,
+    capacity_unit:'players', seeding:'random' } as const;
+  if (game==='monster') {
+    return {...base,format:'knockout_only',knockout:{third_place:false,allow_bye:true,
+      score:decisive(1),stage_scores:{}}};
+  }
+  if (game==='mench') {
+    return {...base,format:'knockout_only',knockout:{third_place:true,allow_bye:true,
+      score:decisive(2),stage_scores:{final:decisive(4),third_place:decisive(4)}}};
+  }
+  if (game!=='backgammon' && game!=='football') return undefined;
+  const football = game==='football';
+  const score:ScoreRule = football
+    ? {...decisive(1),max:999,loser_max:998}
+    : {...decisive(5),max:7,no_show:'forfeit',forfeit_score:[5,0]};
+  return {...base,format:'groups_knockout',
+    knockout:{third_place:true,allow_bye:true,score,stage_scores:{}},
+    group:{score:{...score,allow_draw:football},unresolved_tie:football?'hold':'owner_review',
+      size:4,legs:1,qualifiers:2,points:{win:3,draw:football?1:0,loss:0},
+      tie_breakers:['score_difference','score_for','head_to_head']}};
+}
+
+/** Owner-approved football goal-target rules. Keep the legacy generic preset unchanged. */
+export function withFootballGoalTargets(rules:TournamentRulesV1, regular:number, final:number):TournamentRulesV1|undefined {
+  if(rules.game_code!=='football'||![regular,final].every(n=>Number.isSafeInteger(n)&&n>=1&&n<=999))return undefined;
+  const score=decisive(regular), last=decisive(final);
+  return {...rules,knockout:{...rules.knockout,score,stage_scores:{...rules.knockout.stage_scores,preliminary:score,round:score,final:last,third_place:last}},
+    ...(rules.group?{group:{...rules.group,score:{...score,allow_draw:rules.group.score.allow_draw}}}:{})};
+}
+
+export function footballTournamentRulePreset(regular=3,final=5):TournamentRulesV1|undefined {
+  const base=tournamentRulePreset('football');
+  return base?withFootballGoalTargets(base,regular,final):undefined;
+}

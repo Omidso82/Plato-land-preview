@@ -22,6 +22,10 @@ import PublicRequestStatus from './PublicRequestStatus';
 const root=createRoot(document.getElementById('root')!);
 const Series2SlidesManager=React.lazy(()=>import('./Series2SlidesManager'));
 const Series4PublicDashboard=React.lazy(()=>import('./Series4PublicDashboard'));
+const AdaptiveTournamentAdmin=React.lazy(()=>import('./AdaptiveTournamentAdmin'));
+const TournamentPublicationPage=React.lazy(()=>import('./TournamentPublicationPage'));
+const TournamentAnnouncements=React.lazy(()=>import('./TournamentAnnouncements'));
+const UniversalPredictionPage=React.lazy(()=>import('./UniversalPredictionPage'));
 const path=window.location.pathname.replace(/\/+$/,'')||'/';
 const retiredPaths=new Set([
   '/series2-results-manager',
@@ -54,7 +58,20 @@ function RoutedPage(){
   return()=>{window.removeEventListener('popstate',update);document.removeEventListener('click',click)};
  },[]);
  const path=currentPath();
- const page=new URLSearchParams(window.location.search).get('page');
+ if(import.meta.env.VITE_P07_PREDICTIONS==='true'&&['/universal-prediction','/universal-prediction-admin'].includes(path)){
+  return <React.Suspense fallback={<p role="status">در حال بارگذاری…</p>}><UniversalPredictionPage/></React.Suspense>;
+ }
+ if(import.meta.env.VITE_P06_PUBLICATION==='true'&&(path==='/tournament-publication'||path==='/tournament-announcements')){
+  return <React.Suspense fallback={<p role="status">در حال بارگذاری…</p>}>{path==='/tournament-publication'?<TournamentPublicationPage/>:<TournamentAnnouncements/>}</React.Suspense>;
+ }
+
+ if(import.meta.env.VITE_P05_ADAPTIVE_ADMIN==='true'&&path==='/adaptive-tournament-admin'){
+  return <React.Suspense fallback={<p role="status">در حال بارگذاری پنل…</p>}><AdaptiveTournamentAdmin/></React.Suspense>;
+ }
+
+ const query=new URLSearchParams(window.location.search);
+ const page=query.get('page');
+ const tournamentId=query.get('tournament');
  const retiredResultsQuery=(path==='/'||path==='/index.html')&&page==='series2-results-manager';
  const redirectAccountPage=path==='/account'&&!!page&&['home','tournaments','news','guide','about'].includes(page);
  const unsupported=!(path==='/account'||path==='/'||path==='/index.html'||path==='/series2-archive'||path==='/series1-archive'||path==='/series4-archive'||path==='/predictions'||/^\/series[1-9][0-9]*-predictions$/.test(path)||path==='/series3'||path==='/series4'||path==='/series3-registration'||path==='/series4-registration'||path==='/series2-slides-manager'||retiredPaths.has(path)||retiredResultsQuery);
@@ -72,6 +89,7 @@ function RoutedPage(){
  if(path==='/series2-slides-manager')return <TemporaryAdminEntry/>;
  if((path==='/'||path==='/index.html')&&(page==='news'||page==='guide'||page==='about'))return <React.StrictMode><main className="public-site-content" dir="rtl"><PublicSiteHeader current={page}/>{page==='news'?<NewsCenter/>:<SitePages slug={page}/>}<PublicSiteFooter/></main></React.StrictMode>;
  if(redirectAccountPage)return null;
+ if((path==='/'||path==='/index.html')&&tournamentId&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(tournamentId))return <React.StrictMode><App key={tournamentId} tournamentPageId={tournamentId}/></React.StrictMode>;
  if(path==='/account')return <React.StrictMode><App publicAccountEntry/></React.StrictMode>;
  if(path==='/'||path==='/index.html'||retiredPaths.has(path)||retiredResultsQuery){if(retiredPaths.has(path)||retiredResultsQuery)window.history.replaceState(null,'','/');return <React.StrictMode><Series3Home/></React.StrictMode>}
  return null;

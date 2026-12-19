@@ -75,3 +75,43 @@ export function calculateSeries4GroupStandings(rows: Series4GroupScoreRow[], gro
   }
   return standings;
 }
+
+
+/** Only uniquely fixed first/second ranks, across every legal remaining outcome. */
+export function fixedSeries4TopTwo(rows: Series4GroupScoreRow[], group: string): Map<number,string> {
+  const games = rows.filter(r => r.group_name === group).map(r => ({...r}));
+  const ids = new Set(games.flatMap(r => [r.player_a_plato_id,r.player_b_plato_id]));
+  const pairs = new Set(games.map(r => JSON.stringify([r.player_a_plato_id,r.player_b_plato_id].sort())));
+  const fixed = new Map<number,string>();
+  if (games.length !== 6 || ids.size !== 4 || pairs.size !== 6 || games.some(r => !r.player_a_plato_id || !r.player_b_plato_id || r.player_a_plato_id === r.player_b_plato_id || (r.result_status === 'completed' && !parseSeries4GroupScore(String(r.score_a),String(r.score_b)).valid))) return fixed;
+  const pending = games.filter(r => r.result_status === 'pending');
+  // With fewer than three completed fixtures no exact top-two slot is guaranteed.
+  // Conservatively defer larger searches to avoid blocking the mobile UI.
+  if (pending.length > 3) return fixed;
+  let first = true;
+  function visit(i:number) {
+    if (!first && fixed.size === 0) return;
+    if (i === pending.length) {
+      const standings = calculateSeries4GroupStandings(games,group);
+      for (const rank of [1,2]) {
+        const matches = standings.filter(p => p.rank === rank);
+        const id = matches.length === 1 ? matches[0].plato_id : undefined;
+        if (first && id) fixed.set(rank,id);
+        else if (fixed.get(rank) !== id) fixed.delete(rank);
+      }
+      first = false;
+      return;
+    }
+    const row = pending[i];
+    row.result_status = 'double_no_show'; row.score_a = null; row.score_b = null;
+    visit(i+1);
+    row.result_status = 'completed';
+    for (let win=5;win<=7;win++) for(let lose=0;lose<=4;lose++) {
+      row.score_a=win;row.score_b=lose;visit(i+1);
+      row.score_a=lose;row.score_b=win;visit(i+1);
+    }
+    row.result_status='pending';row.score_a=null;row.score_b=null;
+  }
+  visit(0);
+  return fixed;
+}

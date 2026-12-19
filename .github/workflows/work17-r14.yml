@@ -1,0 +1,31 @@
+name: Work 17 R14 responsive bracket
+on:
+  pull_request:
+    paths:
+      - 'src/PublicKnockoutDiagram.tsx'
+      - 'src/publicKnockoutDiagram.css'
+      - 'tests/r14/**'
+      - '.github/workflows/work17-r14.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false playwright@1.55.0
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/r14/browser.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r14-visual-screenshots
+          path: r14-screenshots/
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0

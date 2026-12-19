@@ -1,0 +1,19 @@
+.p05-admin{font-family:Vazirmatn,sans-serif;max-width:70rem;margin:auto;padding:1rem;color:#f5efe3;background:#101114;min-height:100vh}
+.p05-admin h1,.p05-admin h2,.p05-admin h3,.p05-admin summary{color:#eac67e}
+.p05-admin .p05-card,.p05-admin article,.p05-admin details{border:1px solid #625033;border-radius:.75rem;padding:.85rem;margin:.75rem 0;background:#191a1d}
+.p05-admin .p05-card details{background:#121316}
+.p05-admin summary{cursor:pointer;overflow-wrap:anywhere;line-height:1.75}
+.p05-admin .p05-toolbar,.p05-admin .p05-tabs,.p05-admin .p05-actions,.p05-admin .p05-fields{display:flex;flex-wrap:wrap;gap:.65rem;align-items:end}
+.p05-admin .p05-toolbar label,.p05-admin .p05-fields label{flex:1;min-width:8rem}
+.p05-admin label{display:grid;gap:.35rem}
+.p05-admin :is(input,textarea,select){width:100%;min-width:0;padding:.6rem;background:#111217;color:inherit;border:1px solid #746041;border-radius:.4rem;font:inherit}
+.p05-admin .p05-form,.p05-admin .p05-result fieldset{display:grid;gap:.7rem;margin-block:1rem}
+.p05-admin fieldset{min-width:0;border:1px solid #625033;border-radius:.5rem;padding:.65rem}
+.p05-admin button{min-height:44px}
+.p05-admin button[aria-pressed=true]{color:#111;background:#eac67e}
+.p05-admin small{display:block;color:#dbcbac}
+.p05-admin .p05-error{color:#ffb4a9}
+.p05-admin table{width:100%;border-collapse:collapse;font-size:.92rem}
+.p05-admin :is(td,th){border-bottom:1px solid #574831;padding:.35rem;text-align:right;overflow-wrap:anywhere}
+
+.p05-seed-editor{display:grid;gap:.75rem;min-width:0}.p05-seed-row h4{margin:.25rem 0;color:#eac67e}.p05-seed-row strong,.p05-seed-row small{overflow-wrap:anywhere}.p05-seed-row .p05-fields label{min-width:6.5rem}.p05-seed-editor>label select{max-width:100%}

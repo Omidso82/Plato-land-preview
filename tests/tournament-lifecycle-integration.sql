@@ -248,6 +248,52 @@ BEGIN
 END $r01$;
 RESET ROLE;
 
+-- Football S1 uses scheduled, uncapped individual registration with no evidence.
+INSERT INTO public.tournaments(id,title,game_type,series_name,rules,status,registration_open,capacity,registration_starts_at,registration_ends_at,starts_at,platform_settings)
+VALUES ('30000000-0000-4000-8000-000000000006','Football R01 fixture','فوتبال','سری اول','Synthetic rules','published',true,NULL,
+ now()+interval '1 hour',now()+interval '4 days',now()+interval '7 days',
+ '{"lifecycle_status":"بسته","participation":"individual","progression":"groups_knockout","require_profile_screenshot":false,"reserve_enabled":false}');
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
+DO $football_before$
+BEGIN
+ BEGIN
+  PERFORM public.submit_tournament_registration('30000000-0000-4000-8000-000000000006',NULL,'{}','Player 2','P2','Synthetic rules','individual',NULL,'[]');
+  RAISE EXCEPTION 'scheduled football registration opened early';
+ EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
+ END;
+END $football_before$;
+RESET ROLE;
+
+UPDATE public.tournaments SET registration_starts_at=now() WHERE id='30000000-0000-4000-8000-000000000006';
+SET ROLE authenticated;
+SELECT set_config('test.football_registration_id',
+ public.submit_tournament_registration('30000000-0000-4000-8000-000000000006',NULL,'{}','Player 2','P2','Synthetic rules','individual',NULL,'[]')::text,true);
+RESET ROLE;
+DO $football_open$
+DECLARE registration_id uuid := current_setting('test.football_registration_id')::uuid;
+BEGIN
+ IF NOT EXISTS (
+  SELECT 1 FROM public.registrations r WHERE r.id=registration_id
+   AND r.tournament_id='30000000-0000-4000-8000-000000000006'
+   AND r.player_id='10000000-0000-4000-8000-000000000003' AND r.status='pending'
+   AND r.registration_type='individual' AND r.slot_count=1 AND NOT r.is_reserve AND r.evidence_path IS NULL
+ ) THEN RAISE EXCEPTION 'football registration did not create an individual pending entry'; END IF;
+END $football_open$;
+
+UPDATE public.tournaments SET registration_starts_at=now()-interval '4 days',registration_ends_at=now() WHERE id='30000000-0000-4000-8000-000000000006';
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',true);
+DO $football_closed$
+BEGIN
+ BEGIN
+  PERFORM public.submit_tournament_registration('30000000-0000-4000-8000-000000000006',NULL,'{}','Player 3','P3','Synthetic rules','individual',NULL,'[]');
+  RAISE EXCEPTION 'football registration accepted a request at the end boundary';
+ EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
+ END;
+END $football_closed$;
+RESET ROLE;
+
 ROLLBACK;
 DO $$
 BEGIN

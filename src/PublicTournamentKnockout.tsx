@@ -3,9 +3,10 @@ import { supabase } from './supabase';
 import { ChevronDown, ChevronUp, Trophy } from 'lucide-react';
 import { knockoutRankings, type KnockoutPlan, type KnockoutSlot } from './tournamentKnockout';
 
-type PublicMatch = { key: string; round: number; stage: string; player_one: { display_name?: string; plato_id?: string } | null; player_two: { display_name?: string; plato_id?: string } | null; score_one: number | null; score_two: number | null; winner_plato_id: string | null };
-type PublicBracket = { entrant_count: number; main_round_size: number; preliminary_count: number; bye_count: number; bye_entrants: Array<{ display_name: string; plato_id: string }>; matches: PublicMatch[] };
-const stageNames: Record<string, string> = { preliminary: 'مقدماتی', R128: 'مرحلهٔ ۱۲۸ نفره', R64: 'مرحلهٔ ۶۴ نفره', R32: 'مرحلهٔ ۳۲ نفره', R16: 'یک‌هشتم نهایی', R8: 'یک‌چهارم نهایی', R4: 'نیمه‌نهایی', final: 'فینال' };
+import type { PublicBracket, PublicMatch } from './publicTournamentReadAdapter';
+export type { PublicBracket, PublicMatch } from './publicTournamentReadAdapter';
+
+const stageNames: Record<string, string> = { preliminary: 'مقدماتی', R128: 'مرحلهٔ ۱۲۸ نفره', R64: 'مرحلهٔ ۶۴ نفره', R32: 'مرحلهٔ ۳۲ نفره', R16: 'یک‌هشتم نهایی', R8: 'یک‌چهارم نهایی', R4: 'نیمه‌نهایی', final: 'فینال', third_place: 'رده‌بندی' };
 function playerName(player: PublicMatch['player_one']) { return player?.display_name || player?.plato_id || 'در انتظار صعود'; }
 
 export default function PublicTournamentKnockout({ tournamentId, title }: { tournamentId: string; title: string }) {
@@ -49,7 +50,7 @@ export default function PublicTournamentKnockout({ tournamentId, title }: { tour
       <span><Trophy size={15}/> مشاهدهٔ جدول مرحلهٔ حذفی</span>{open ? <ChevronUp size={16}/> : <ChevronDown size={16}/>}
     </button>
     {open && <div className="public-knockout__body" aria-label={`جدول حذفی ${title}`}>
-      {error && <p role="status">{error}</p>}
+      {error && <><p role="status">{error}</p><button type="button" className="outline-button" onClick={() => { setError(''); setLoaded(false); }}>تلاش دوباره</button></>}
       {!error && !bracket && <p role="status">در حال دریافت جدول…</p>}
       {bracket && <>
         <p className="public-knockout__summary">{bracket.entrant_count} بازیکن · {bracket.preliminary_count} مسابقهٔ مقدماتی · {bracket.bye_count} BYE · مرحلهٔ اصلی {bracket.main_round_size} نفره</p>

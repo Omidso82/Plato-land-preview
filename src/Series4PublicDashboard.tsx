@@ -1,3 +1,5 @@
+import { adaptSeries4Knockout } from './series4TournamentReadAdapter';
+import type { TournamentSlot } from './tournamentReadModel';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import TemporaryPageHeader from './TemporaryPageHeader';
 import {supabase} from './supabase';
@@ -76,41 +78,13 @@ export default function Series4PublicDashboard(){
  const fixtures=useMemo(()=>[...(data?.fixtures||[])].sort((a,b)=>a.match_date.localeCompare(b.match_date)||a.group_name.localeCompare(b.group_name)||a.match_no-b.match_no),[data]);
  const standings=useMemo(()=>data?groupsOrder.map(group=>({group,players:calculateStandings(group,data.groups.find(g=>g.name===group)?.players||[],fixtures)})):[],[data,fixtures]);
  const groupDates=useMemo(()=>[...new Set(fixtures.map(x=>x.match_date))].sort(),[fixtures]);
- const groupStageComplete=fixtures.length===48&&fixtures.every(x=>x.result_status!=='pending');
- const qualifierBySlot=useMemo(()=>{
-  const map=new Map<string,string>();
-  if(!groupStageComplete)return map;
-  for(const {group,players} of standings)for(const player of players)if(player.rank===1||player.rank===2)map.set(group+player.rank,player.plato_id);
-  return map;
- },[groupStageComplete,standings]);
- const resolvedQualifiers=data?.bracket?.resolvedSlots;
- const slots=useMemo(()=>{
-  const map=new Map<string,string>();
-  if(resolvedQualifiers){for(const [key,value] of Object.entries(resolvedQualifiers))map.set(key,value);}
-  else for(const [key,value] of qualifierBySlot)map.set(key,value);
-  return map;
- },[resolvedQualifiers,qualifierBySlot]);
- const knockout=useMemo(()=>{
-  if(!data?.bracket)return [];
-  const playersByMatch=new Map<string,[string|null,string|null]>();
-  const scores=new Map(data.scores.map(score=>[score.match_id,score]));
-  for(const match of data.bracket.firstRound){playersByMatch.set(match.id,[slots.get(match.a.group+match.a.rank)||null,slots.get(match.b.group+match.b.rank)||null]);}
-  const winner=(id:string,loser=false):string|null=>{
-   const players=playersByMatch.get(id),score=scores.get(id);
-   if(!players||!score||!players[0]||!players[1]||score.score_a===score.score_b)return null;
-   return players[(score.score_a>score.score_b)!==loser?0:1];
-  };
-  const rows:{id:string;stage:string;a:string|null;b:string|null;sourceA?:string;sourceB?:string;score?:Score}[]=[];
-  for(const match of data.bracket.firstRound){const [a,b]=playersByMatch.get(match.id)!;rows.push({id:match.id,stage:'R16',a,b,score:scores.get(match.id)});}
-  for(const round of data.bracket.laterRounds)for(const match of round){const a=winner(match.fromA),b=winner(match.fromB);playersByMatch.set(match.id,[a,b]);rows.push({id:match.id,stage:stageFromId(match.id),a,b,sourceA:match.fromA,sourceB:match.fromB,score:scores.get(match.id)});}
-  const third=data.bracket.thirdPlace;
-  if(third){const a=winner(third.fromA,true),b=winner(third.fromB,true);rows.push({id:third.id,stage:'THIRD',a,b,sourceA:third.fromA,sourceB:third.fromB,score:scores.get(third.id)});}
-  return rows;
- },[data,slots]);
+ const knockout=useMemo(()=>data?.bracket?adaptSeries4Knockout(data.bracket,data.scores,fixtures,data.schedule?.dates).matches:[],[data,fixtures]);
  const tabs:[typeof tab,string][]=[['groups','گروه‌ها و جدول‌ها'],['schedule','برنامه و نتایج'],['bracket','مسیر تا قهرمانی']];
- function slotLabel(matchId:string,side:'a'|'b',player:string|null,source?:string){
+ function slotLabel(matchId:string,slot:TournamentSlot){
+  const player=slot.entrant?.publicId;
   if(player)return player;
-  if(matchId.startsWith('R16-')){const first=data?.bracket?.firstRound.find(x=>x.id===matchId);const slot=first?.[side];return slot?`نفر ${slot.rank===1?'اول':slot.rank===2?'دوم':fa(slot.rank)} گروه ${slot.group}`:'جایگاه صعود';}
+  if(matchId.startsWith('R16-'))return slot.kind==='group_rank'? `نفر ${slot.rank===1?'اول':slot.rank===2?'دوم':fa(slot.rank)} گروه ${slot.groupId}`:'جایگاه صعود';
+  const source=slot.kind==='winner'||slot.kind==='loser'?slot.matchId:undefined;
   if(matchId==='THIRD-1')return `بازندهٔ بازی ${source||'نیمه‌نهایی'}`;
   return `برندهٔ بازی ${source||'مرحلهٔ قبل'}`;
  }
@@ -123,11 +97,11 @@ export default function Series4PublicDashboard(){
    {!loading&&!failed&&data&&<>
     {tab==='groups'&&<div className="series4-section-list">{standings.map(({group,players})=><section key={group} style={card}><h2>{`گروه ${group}`}</h2><div className="series4-table-wrap"><table className="series4-standings"><colgroup><col style={{width:'8%'}}/><col style={{width:'28%'}}/><col style={{width:'10%'}}/><col style={{width:'9%'}}/><col style={{width:'13%'}}/><col style={{width:'16%'}}/><col style={{width:'16%'}}/></colgroup><thead><tr>{['رتبه','Plato ID','بازی','برد','امتیاز','ست برده','تفاضل'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{players.map((p,i)=><tr key={p.plato_id}><td>{fa(p.rank??i+1)}</td><td dir="ltr"><bdi>{p.plato_id}</bdi></td><td>{fa(p.played)}</td><td>{fa(p.wins)}</td><td>{fa(p.points)}</td><td>{fa(p.setsFor)}</td><td>{fa(p.diff)}</td></tr>)}</tbody></table></div></section>)}</div>}
     {tab==='schedule'&&<div className="series4-section-list">
-     {groupDates.map((date,index)=>{const daily=fixtures.filter(x=>x.match_date===date);return <section key={date} style={card}><button type="button" className="series4-round-heading" style={{width:"100%",background:"transparent",border:0,color:"inherit",textAlign:"right",cursor:"pointer",fontFamily:"inherit"}} aria-expanded={!!expandedDays[date]} aria-controls={`series4-day-${date}`} onClick={()=>setExpandedDays(old=>({...old,[date]:!old[date]}))}><span><strong>روز {fa(index+1)} مرحلهٔ گروهی</strong><br/><span>{dateLabel(date)}</span></span><b>{fa(daily.length)} مسابقه {expandedDays[date]?"▴":"▾"}</b></button><div id={`series4-day-${date}`} hidden={!expandedDays[date]}>{expandedDays[date]&&<div className="series4-fixture-grid">{daily.map(m=><article key={m.match_id} className="series4-fixture"><div><span>گروه {m.group_name} · دور {fa(m.round_no)} · بازی {fa(m.match_no)}</span><time dateTime={m.match_date}>{dateLabel(m.match_date)}</time></div><div className="series4-contestants"><bdi dir="ltr">{m.player_a_plato_id}</bdi><strong>{m.result_status==='completed'?`${fa(m.score_a??0)} : ${fa(m.score_b??0)}`:m.result_status==='double_no_show'?'عدم حضور دوطرفه':'VS'}</strong><bdi dir="ltr">{m.player_b_plato_id}</bdi></div></article>)}</div>}</div></section>})}
-     {data.bracket&&(['R16','R8','R4','THIRD','R2'] as const).map(stage=>{const rows=knockout.filter(m=>m.stage===stage);const scheduleDate=data.schedule?.dates?.[stage];return <section key={stage} style={card}><div className="series4-round-heading"><div><h2>{stageLabel[stage]}</h2><span>{dateLabel(scheduleDate)}</span></div><b>{fa(rows.length)} مسابقه</b></div><div className="series4-fixture-grid">{rows.map((m,i)=><article key={m.id} className="series4-fixture"><div><span>بازی {fa(i+1)} · {m.id}</span><time>{scheduleDate?dateLabel(scheduleDate):'برنامه‌ریزی نشده'}</time></div><div className="series4-contestants"><bdi>{slotLabel(m.id,'a',m.a,m.sourceA)}</bdi><strong>{m.score?`${fa(m.score.score_a)} : ${fa(m.score.score_b)}`:'VS'}</strong><bdi>{slotLabel(m.id,'b',m.b,m.sourceB)}</bdi></div></article>)}</div></section>})}
+     {groupDates.map((date,index)=>{const daily=fixtures.filter(x=>x.match_date===date);return <section key={date} style={card}><button type="button" className="series4-round-heading" style={{width:"100%",background:"transparent",border:0,color:"inherit",textAlign:"right",cursor:"pointer",fontFamily:"inherit"}} aria-expanded={!!expandedDays[date]} aria-controls={`series4-day-${date}`} onClick={()=>setExpandedDays(old=>({...old,[date]:!old[date]}))}><span><strong>روز {fa(index+1)} مرحلهٔ گروهی</strong><br/><span>{dateLabel(date)}</span></span><b>{fa(daily.length)} مسابقه {expandedDays[date]?"▴":"▾"}</b></button><div id={`series4-day-${date}`} hidden={!expandedDays[date]}>{expandedDays[date]&&<div className="series4-fixture-grid">{daily.map(m=><article key={m.match_id} className="series4-fixture"><div><span>گروه {m.group_name} · دور {fa(m.round_no)} · بازی {fa(m.match_no)}</span><time dateTime={m.match_date}>{dateLabel(m.match_date)}</time></div><div className="series4-contestants"><bdi dir="ltr">{m.player_a_plato_id}</bdi><strong dir="ltr" aria-label={m.result_status==='completed'?`${m.player_a_plato_id}: ${fa(m.score_a??0)}؛ ${m.player_b_plato_id}: ${fa(m.score_b??0)}`:undefined}>{m.result_status==='completed'?`${fa(m.score_b??0)} : ${fa(m.score_a??0)}`:m.result_status==='double_no_show'?'عدم حضور دوطرفه':'VS'}</strong><bdi dir="ltr">{m.player_b_plato_id}</bdi></div></article>)}</div>}</div></section>})}
+     {data.bracket&&(['R16','R8','R4','THIRD','R2'] as const).map(stage=>{const rows=knockout.filter(m=>m.stage===stage);const scheduleDate=data.schedule?.dates?.[stage];return <section key={stage} style={card}><div className="series4-round-heading"><div><h2>{stageLabel[stage]}</h2><span>{dateLabel(scheduleDate)}</span></div><b>{fa(rows.length)} مسابقه</b></div><div className="series4-fixture-grid">{rows.map((m,i)=><article key={m.matchId} className="series4-fixture"><div><span>بازی {fa(i+1)} · {m.matchId}</span><time>{scheduleDate?dateLabel(scheduleDate):'برنامه‌ریزی نشده'}</time></div><div className="series4-contestants"><bdi>{slotLabel(m.matchId,m.slots[0])}</bdi><strong>{m.result?`${fa(m.result.scores[0])} : ${fa(m.result.scores[1])}`:'VS'}</strong><bdi>{slotLabel(m.matchId,m.slots[1])}</bdi></div></article>)}</div></section>})}
     </div>}
     {tab==='bracket'&&<div className="series4-section-list">{!data.bracket&&<section style={card}><p style={muted}>براکت ذخیره‌شده هنوز برای نمایش در دسترس نیست.</p></section>}{data.bracket&&<>
-      {(['R16','R8','R4','THIRD','R2'] as const).map(stage=>{const rows=knockout.filter(m=>m.stage===stage);return <section key={stage} style={card}><div className="series4-round-heading"><div><h2>{stageLabel[stage]}</h2><span>{data.schedule?.dates?.[stage]?dateLabel(data.schedule.dates[stage]):'تاریخ تعیین نشده'}</span></div><b>{fa(rows.length)} مسابقه</b></div><div className="series4-knockout-list">{rows.map((m,i)=><article key={m.id}><span className="series4-match-number">{fa(i+1)}</span><div className="series4-side"><bdi>{slotLabel(m.id,'a',m.a,m.sourceA)}</bdi>{m.sourceA&&<small>از {m.sourceA}</small>}</div><strong className="series4-score">{m.score?`${fa(m.score.score_a)} : ${fa(m.score.score_b)}`:'VS'}</strong><div className="series4-side"><bdi>{slotLabel(m.id,'b',m.b,m.sourceB)}</bdi>{m.sourceB&&<small>از {m.sourceB}</small>}</div></article>)}</div></section>})}
+      {(['R16','R8','R4','THIRD','R2'] as const).map(stage=>{const rows=knockout.filter(m=>m.stage===stage);return <section key={stage} style={card}><div className="series4-round-heading"><div><h2>{stageLabel[stage]}</h2><span>{data.schedule?.dates?.[stage]?dateLabel(data.schedule.dates[stage]):'تاریخ تعیین نشده'}</span></div><b>{fa(rows.length)} مسابقه</b></div><div className="series4-knockout-list">{rows.map((m,i)=><article key={m.matchId}><span className="series4-match-number">{fa(i+1)}</span><div className="series4-side"><bdi>{slotLabel(m.matchId,m.slots[0])}</bdi></div><strong className="series4-score">{m.result?`${fa(m.result.scores[0])} : ${fa(m.result.scores[1])}`:'VS'}</strong><div className="series4-side"><bdi>{slotLabel(m.matchId,m.slots[1])}</bdi></div></article>)}</div></section>})}
      </>}</div>}
    </>}
   </section>

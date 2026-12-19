@@ -2,7 +2,9 @@ import React,{useState} from 'react';
 import {supabase} from './supabase';
 import {resolveCurrentPlatoIds} from './playerIdDisplay';
 import Series4PredictionReport from './Series4PredictionReport';
+import Series4PredictionAnnouncements from './Series4PredictionAnnouncements';
 import PredictionCampaignManager from './PredictionCampaignManager';
+import {formatSeries4TelegramScore} from './series4TelegramMatchScore.mjs';
 import {buildSeries4KnockoutReport,type Series4KnockoutReportStage} from './series4TelegramKnockoutReport';
 
 const HEADER='PLATO LAND | سری چهارم تخته‌نرد';
@@ -71,18 +73,9 @@ export default function Series4TelegramPreview(){
   const isGroupReport=kind==='schedule'||kind==='results';
   async function knockoutReport(stage?:Series4KnockoutReportStage,resultsOnly=false):Promise<{text:string;emptyReason?:'bracket_missing'|'results_missing'}> {
     if(!supabase)return {text:''};
-    const [draw,results,schedule]=await Promise.all([
-      supabase.from('plato_land_series4_knockout_draw').select('bracket').maybeSingle(),
-      supabase.from('plato_land_series4_knockout_scores').select('match_id,score_a,score_b'),
-      supabase.from('plato_land_series4_knockout_schedule').select('dates').maybeSingle(),
-    ]);
-    if(draw.error||results.error||schedule.error)throw Error('دریافت نتایج حذفی ناموفق بود.');
-    return buildSeries4KnockoutReport(
-      draw.data?.bracket as any,
-      (results.data??[]) as Array<{match_id:string;score_a:number;score_b:number}>,
-      (schedule.data?.dates??undefined) as Record<string,string>|undefined,
-      stage,resultsOnly,
-    );
+    const {data,error}=await supabase.rpc('plato_temp_public_series4_active');
+    if(error||!data?.active)throw Error('دریافت جدول رسمی سری چهارم ناموفق بود.');
+    return buildSeries4KnockoutReport(data.bracket, data.scores??[],data.schedule?.dates,stage,resultsOnly,data.fixtures??[]);
   }
   async function drawReport() {
     if(!supabase)return '';
@@ -206,9 +199,10 @@ export default function Series4TelegramPreview(){
         const playerA=currentIds.get(row.player_a_plato_id.trim().toLocaleLowerCase())||row.player_a_plato_id;
         const playerB=currentIds.get(row.player_b_plato_id.trim().toLocaleLowerCase())||row.player_b_plato_id;
         const players=playerA+' — '+playerB;
-        const result=row.result_status==='double_no_show'?' · عدم حضور دوطرفه':
-          ' · '+String(row.score_a)+'–'+String(row.score_b);
-        return 'گروه '+row.group_name+' · '+players+(kind==='results'?result:'');
+        const text=kind!=='results' ? players : row.result_status==='double_no_show'
+          ? players+' · عدم حضور دوطرفه'
+          : formatSeries4TelegramScore(playerA,playerB,row.score_a,row.score_b);
+        return 'گروه '+row.group_name+' · '+text;
       });
       const label=new Date(date+'T12:00:00').toLocaleDateString('fa-IR',{dateStyle:'long'});
       setPreview('PLATO LAND | سری چهارم تخته‌نرد\n'+(kind==='results'?'نتایج گروهی':'برنامه بازی‌های گروهی')+' · '+label+'\n\n'+lines.join('\n'));
@@ -323,6 +317,7 @@ export default function Series4TelegramPreview(){
         <summary>مدیریت پیش‌بینی‌های سری چهارم</summary>
         {showCampaigns&&<PredictionCampaignManager series4 />}
       </details>
+      <Series4PredictionAnnouncements />
       <Series4PredictionReport onDelivery={refreshHistory} />
       <details><summary>تاریخچه ارسال‌ها</summary>
         <button type="button" onClick={()=>void refreshHistory()}>تازه‌سازی تاریخچه</button>
@@ -333,3 +328,4 @@ export default function Series4TelegramPreview(){
     </div>
   </details>;
 }
+

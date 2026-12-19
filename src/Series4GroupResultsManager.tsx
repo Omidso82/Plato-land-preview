@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './supabase';
 import { resolveCurrentPlatoIds } from './playerIdDisplay';
 import { buildSeries4Knockout, selectSeries4Qualifiers, Series4PlayoffRequired, series4KnockoutStages, type Series4Playoff, type Series4Slot } from './series4Knockout';
-import { calculateSeries4GroupStandings, parseSeries4GroupScore } from './series4GroupScoring';
+import { calculateSeries4GroupStandings, parseSeries4GroupScore, fixedSeries4TopTwo } from './series4GroupScoring';
 type ResultStatus = 'pending' | 'completed' | 'double_no_show';
 type MatchResult = {
   match_id: string; match_date: string; round_no: number; group_name: string; match_no: number;
@@ -191,7 +191,7 @@ export default function Series4GroupResultsManager() {
   async function scoreKnockout(id:string) {
     if(!supabase||!locked||knockoutBusy)return;
     const value=scoreDrafts[id]?.trim()??'';
-    if(!/^(5-[0-4]|[0-4]-5)$/.test(value)){setKnockoutError('نتیجه را مانند ۵-۳ با اعداد انگلیسی وارد کن.');return;}
+    if(!/^([567]-[0-4]|[0-4]-[567])$/.test(value)){setKnockoutError('امتیاز برنده ۵، ۶ یا ۷ و بازنده ۰ تا ۴ است. نتیجه را با اعداد انگلیسی وارد کن.');return;}
     const [a,b]=value.split('-').map(Number);
     setKnockoutBusy(true);
     setKnockoutError('');
@@ -207,7 +207,8 @@ export default function Series4GroupResultsManager() {
     } finally {setKnockoutBusy(false);}
   }
   const participants=new Map<string,[string|undefined,string|undefined]>();
-  const slotPlayers=new Map(qualifiers.map(player=>[player.group+player.rank,player.plato_id]));
+  const slotPlayers=new Map<string,string>();
+  for(const group of groups) for(const [rank,id] of fixedSeries4TopTwo(rows,group)) slotPlayers.set(group+rank,id);
   for(const match of knockout?.firstRound??[]) participants.set(match.id,[
     knockout?.mode==='pre_draw_slots'?slotPlayers.get((match.a as Series4Slot).group+(match.a as Series4Slot).rank)|| (match.a as Series4Slot).label:match.a.plato_id,
     knockout?.mode==='pre_draw_slots'?slotPlayers.get((match.b as Series4Slot).group+(match.b as Series4Slot).rank)|| (match.b as Series4Slot).label:match.b.plato_id,
