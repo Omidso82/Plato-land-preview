@@ -37,7 +37,7 @@ function closed(tournament: Tournament | undefined) {
 }
 function stageLabel(stage: string) { return stageNames[stage] || `مرحلهٔ ${stage.slice(1)} نفره`; }
 
-export default function TournamentKnockoutManager({ active = true, registrationRevision = '' }: { active?: boolean; registrationRevision?: string }) {
+export default function TournamentKnockoutManager({ active = true, registrationRevision = '', legacyOnly = false }: { active?: boolean; registrationRevision?: string; legacyOnly?:boolean }) {
   const refreshSequence = useRef(0);
   const snapshotSequence = useRef(0);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
@@ -80,11 +80,11 @@ export default function TournamentKnockoutManager({ active = true, registrationR
     setLoading(true); setError('');
     try {
       const { data, error: queryError } = await supabase.from('tournaments')
-        .select('id,title,game_type,status,registration_open,registration_ends_at,starts_at')
+        .select('id,title,game_type,status,registration_open,registration_ends_at,starts_at,platform_settings')
         .in('status', ['published', 'ongoing', 'completed']).order('created_at', { ascending: false });
       if (sequence !== refreshSequence.current) return null;
       if (queryError) throw queryError;
-      const rows = (data || []) as Tournament[];
+      const rows = (data || []).filter((t:any)=>!legacyOnly||t.platform_settings?.p05_managed!==true) as Tournament[];
       setTournaments(rows);
       if (!selectedId && rows.length) setSelectedId(rows[0].id);
       if (selectedId && !rows.some(item => item.id === selectedId)) setSelectedId(rows[0]?.id || '');
@@ -95,7 +95,7 @@ export default function TournamentKnockoutManager({ active = true, registrationR
       setError(reason?.message || 'دریافت مسابقات ناموفق بود.');
       return null;
     } finally { if (sequence === refreshSequence.current) setLoading(false); }
-  }, [selectedId]);
+  }, [selectedId,legacyOnly]);
 
   const loadSnapshot = useCallback(async (tournamentId = selectedId) => {
     if (!supabase || !tournamentId) { setSnapshot(null); return; }

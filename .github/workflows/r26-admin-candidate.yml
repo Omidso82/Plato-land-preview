@@ -1,0 +1,140 @@
+name: R26 admin candidate (isolated UI)
+on:
+  push:
+    branches: [feature/r26-admin-14-cards]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: node --experimental-strip-types --test tests/r26/routes.test.mjs
+      - run: python -m pip install playwright==1.51.0
+      - name: Select runner Chromium or install supported binary
+        run: |
+          for browser in google-chrome-stable google-chrome chromium; do
+            if path=$(command -v "$browser") && "$path" --version; then
+              echo "CHROMIUM=$path" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          python -m playwright install --with-deps chromium
+      - name: Install WebKit for targeted CM77 regression
+        run: python -m playwright install --with-deps webkit
+      - name: Build synthetic candidate (no live endpoints)
+        env:
+          VITE_SUPABASE_LOCAL_TEST: 'true'
+          VITE_SUPABASE_URL: http://127.0.0.1:54321
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_r26_synthetic
+          VITE_P05_ADAPTIVE_ADMIN: 'true'
+          VITE_P06_PUBLICATION: 'true'
+          VITE_P07_PREDICTIONS: 'true'
+        run: npm run build
+      - name: Exercise dashboard without any real backend writes
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4177 --strictPort > /tmp/r26-vite.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4177/account/ >/dev/null && break; sleep 1; done
+          python tests/r26/browser.py
+          python tests/r26/iphone-return.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r26-candidate-visual-evidence
+          path: evidence/
+          retention-days: 7
+          if-no-files-found: warn
+  signed-role:
+    # Same disposable loopback Supabase/GoTrue fixture already used by the
+    # Work9 local CI job. Never a hosted project, persistent environment or live endpoint.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --no-audit --no-fund
+      - run: python -m pip install playwright==1.51.0
+      - name: Select existing Chromium
+        run: |
+          for browser in google-chrome-stable google-chrome chromium; do
+            if path=$(command -v "$browser") && "$path" --version; then
+              echo "CHROMIUM=$path" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          python -m playwright install --with-deps chromium
+      - name: Reuse existing disposable R02 local Supabase fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p /tmp/r26-signed-role-supabase
+          cd /tmp/r26-signed-role-supabase
+          npx --yes supabase init --force >/tmp/r26-local-init.log 2>&1
+          npx --yes supabase start --exclude studio,mailpit,logflare,vector >/tmp/r26-local-start.log 2>&1
+          npx --yes supabase status -o env > /tmp/r26-local.env
+          set -a
+          . /tmp/r26-local.env
+          set +a
+          test "$API_URL" = "http://127.0.0.1:54321"
+          echo "::add-mask::$ANON_KEY"
+          echo "::add-mask::$SERVICE_ROLE_KEY"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/tests/work9-r02-ui-bootstrap.sql"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/tests/r26/signed-role-local.sql"
+          {
+            echo "R26_AUTH_URL=$API_URL"
+            echo "R26_AUTH_ANON=$ANON_KEY"
+            echo "R26_AUTH_SERVICE=$SERVICE_ROLE_KEY"
+            echo "R02_FIXTURE_PATH=/tmp/r26-role-fixture-private.json"
+          } >> "$GITHUB_ENV"
+      - name: Provision only existing disposable R02 identities
+        run: SUPABASE_URL="$R26_AUTH_URL" SUPABASE_SERVICE_ROLE_KEY="$R26_AUTH_SERVICE" node tests/work9-r02-prepare-ui-fixture.mjs
+      - name: Build exact candidate against local Auth and PostgREST
+        env:
+          VITE_SUPABASE_LOCAL_TEST: 'true'
+          VITE_P05_ADAPTIVE_ADMIN: 'true'
+          VITE_P06_PUBLICATION: 'true'
+          VITE_P07_PREDICTIONS: 'true'
+        run: VITE_SUPABASE_URL="$R26_AUTH_URL" VITE_SUPABASE_PUBLISHABLE_KEY="$R26_AUTH_ANON" npm run build
+      - name: Actual signed JWT and browser role-boundary checks (localhost only)
+        run: |
+          set -euo pipefail
+          npx vite preview --host 127.0.0.1 --port 4177 --strictPort >/tmp/r26-signed-vite.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4177/account/ >/dev/null && break; sleep 1; done
+          python tests/r26/signed-role-local.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r26-real-local-signed-role-evidence
+          path: evidence/r26-signed-role-results.json
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Stop disposable fixture without backup
+        if: always()
+        shell: bash
+        run: |
+          if test -d /tmp/r26-signed-role-supabase; then
+            cd /tmp/r26-signed-role-supabase
+            npx --yes supabase stop --no-backup >/tmp/r26-local-stop.log 2>&1 || true
+          fi
+          rm -f /tmp/r26-local.env /tmp/r26-role-fixture-private.json

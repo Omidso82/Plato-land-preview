@@ -10,7 +10,7 @@ type Match={id:string;tournament_id:string;round_name:string|null;player_one_id:
 type Standing={id?:string;tournament_id:string;player_id:string;points:number;wins:number;losses:number;score_for:number;score_against:number;placement:number|null};
 const blankStanding=(tournament_id:string,player_id:string):Standing=>({tournament_id,player_id,points:0,wins:0,losses:0,score_for:0,score_against:0,placement:null});
 
-export default function TournamentManagerOperations({section,owner=false}:{section:Section;owner?:boolean}){
+export default function TournamentManagerOperations({section,owner=false,legacyOnly=false}:{section:Section;owner?:boolean;legacyOnly?:boolean}){
  const [tournaments,setTournaments]=useState<Tournament[]>([]);
  const [selectedId,setSelectedId]=useState('');
  const [participants,setParticipants]=useState<Participant[]>([]);
@@ -43,7 +43,7 @@ export default function TournamentManagerOperations({section,owner=false}:{secti
    if(owner){
     const {data,error:queryError}=await supabase.from('tournaments').select('id,title,platform_settings,game_type,series_name').order('created_at',{ascending:false});
     if(queryError)throw queryError;
-    next=(data||[]).map((t:any)=>({id:t.id,title:t.title,permissions:['registrations','groups','schedule','results'],participation:t.platform_settings?.participation||'individual'}));
+    next=(data||[]).filter((t:any)=>!legacyOnly||t.platform_settings?.p05_managed!==true).map((t:any)=>({id:t.id,title:t.title,permissions:['registrations','groups','schedule','results'],participation:t.platform_settings?.participation||'individual'}));
    }else{
     const {data:assigned,error:assignedError}=await supabase.from('tournament_manager_access').select('tournament_id,permissions_configured').eq('user_id',user.id);
     if(assignedError)throw assignedError;
@@ -56,7 +56,7 @@ export default function TournamentManagerOperations({section,owner=false}:{secti
     }
     const {data,error:queryError}=ids.length?await supabase.from('tournaments').select('id,title,platform_settings').in('id',ids):{data:[],error:null};
     if(queryError)throw queryError;
-    next=(data||[]).map((t:any)=>{
+    next=(data||[]).filter((t:any)=>!legacyOnly||t.platform_settings?.p05_managed!==true).map((t:any)=>{
      const assignment=(assigned||[]).find((a:any)=>a.tournament_id===t.id);
      return {id:t.id,title:t.title,participation:t.platform_settings?.participation||'individual',permissions:assignment?.permissions_configured?permissionRows.filter(p=>p.tournament_id===t.id).map(p=>p.permission_key):['registrations','groups','schedule','results']};
     }).filter(t=>t.permissions.includes(section));
@@ -66,7 +66,7 @@ export default function TournamentManagerOperations({section,owner=false}:{secti
    if(selectedId&&!next.some(t=>t.id===selectedId))setSelectedId(next[0]?.id||'');
   }catch(e:any){setError(e?.message||'دریافت فهرست مسابقات ناموفق بود.');}
   finally{setLoading(false);}
- },[owner,section,selectedId]);
+ },[owner,section,selectedId,legacyOnly]);
 
  useEffect(()=>{void loadTournaments();},[loadTournaments]);
 
