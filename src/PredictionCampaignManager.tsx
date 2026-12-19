@@ -3,7 +3,8 @@ import {supabase} from './supabase';
 import {scoreOptions,actualOption,validConfig,type ExactScore,walkoverResult} from './exactScore';
 import {isoToJalaliInput,jalaliInputToIso} from './predictionDateTime';
 import JalaliDateTimePicker from './JalaliDateTimePicker';
-import {resolveSeries4Matches,series4KnockoutStages} from './series4Knockout';
+import {series4KnockoutStages} from './series4Knockout';
+import {resolveSeries4PredictionParticipants,series4ExactScoringParticipants,series4PredictionParticipantId} from './series4PredictionParticipants';
 import {resolveLockedGroupPlacements,resolveSeries3BracketSlots} from './series3BracketProgression';
 import type {Series3GroupFixture,Series3KnockoutResult} from './series3BracketProgression';
 import {projectSeries4Knockout} from './series4KnockoutProjection';
@@ -80,7 +81,7 @@ export default function PredictionCampaignManager({series4=false,seriesNumber,se
      options:[match.player_a_plato_id,match.player_b_plato_id],
     }));
     if(draw.data?.bracket){
-     const {players}=resolveSeries4Matches(draw.data.bracket,scores.data??[]);
+     const players=resolveSeries4PredictionParticipants(draw.data.bracket,scores.data??[]);
      for(const [id,[a,b]] of players){
       if(!a||!b)continue;
       const stage=id.split('-')[0];
@@ -237,6 +238,7 @@ async function save(e:React.FormEvent){e.preventDefault();if(seriesArchived!==fa
     const entries=q.data||[];
     const keyResult=await supabase.rpc('plato_owner_prediction_answer_keys',{p_campaign_id:campaign.id});if(keyResult.error)throw keyResult.error;const answerKeys=(keyResult.data||{}) as Record<string,string>;
     const fixtureById=new Map<string,any>();
+    const series4SlotAliasToCurrentId=new Map<string,string>();
     if(campaign.campaign_type==='match_predictions'&&series4){
       const [fixtures,draw,scores]=await Promise.all([
         supabase.from('plato_land_series4_group_match_results').select('match_id,player_a_plato_id,player_b_plato_id,result_status,score_a,score_b').eq('event_key','series4'),
@@ -244,8 +246,19 @@ async function save(e:React.FormEvent){e.preventDefault();if(seriesArchived!==fa
         supabase.from('plato_land_series4_knockout_scores').select('match_id,score_a,score_b'),
       ]);
       const failure=fixtures.error||draw.error||scores.error;if(failure)throw failure;
-      for(const fixture of fixtures.data||[])fixtureById.set(String(fixture.match_id),fixture);
-      if(draw.data?.bracket){const {players}=resolveSeries4Matches(draw.data.bracket,scores.data||[]);for(const score of scores.data||[]){const pair=players.get(score.match_id);if(pair?.[0]&&pair?.[1]&&score.score_a!=null&&score.score_b!=null&&score.score_a!==score.score_b)fixtureById.set(String(score.match_id),{...score,player_a_plato_id:pair[0],player_b_plato_id:pair[1],result_status:'completed'});}}
+      const bracket=draw.data?.bracket;
+      const slotEntries=Object.entries((bracket?.resolvedSlots||{}) as Record<string,unknown>).filter((entry):entry is [string,string]=>typeof entry[1]==='string'&&Boolean(entry[1].trim()));
+      const resolvedPlayers=bracket?resolveSeries4PredictionParticipants(bracket,scores.data||[]):new Map<string,[string|null,string|null]>();
+      const allIds=[...(fixtures.data||[]).flatMap((fixture:any)=>[fixture.player_a_plato_id,fixture.player_b_plato_id]),...slotEntries.map(([,id])=>id),...[...resolvedPlayers.values()].flat()];
+      const currentIds=await resolveCurrentPlatoIds(supabase,allIds.filter((value):value is string=>typeof value==='string'&&Boolean(value.trim())));
+      const currentId=(value:string)=>currentIds.get(value.trim().toLowerCase())||value;
+      for(const [slot,id] of slotEntries)series4SlotAliasToCurrentId.set(slot.trim().toLowerCase(),currentId(id));
+      for(const fixture of fixtures.data||[])fixtureById.set(String(fixture.match_id),{...fixture,player_a_plato_id:currentId(String(fixture.player_a_plato_id||'')),player_b_plato_id:currentId(String(fixture.player_b_plato_id||''))});
+      for(const score of scores.data||[]){
+        const pair=resolvedPlayers.get(score.match_id);
+        if(pair?.[0]&&pair?.[1]&&score.score_a!=null&&score.score_b!=null&&score.score_a!==score.score_b)
+          fixtureById.set(String(score.match_id),{...score,player_a_plato_id:currentId(pair[0]),player_b_plato_id:currentId(pair[1]),result_status:'completed'});
+      }
     }else if(campaign.campaign_type==='match_predictions'&&currentSeriesNumber===3){
       const [fixtures,knockout]=await Promise.all([
         supabase.from('plato_land_series3_public_fixtures').select('match_id,player_a_plato_id,player_b_plato_id,result_status,score_a,score_b').eq('event_key','series3'),
@@ -271,8 +284,8 @@ async function save(e:React.FormEvent){e.preventDefault();if(seriesArchived!==fa
             if(result?.result_status==='double_no_show')status='excluded';
             else if(result?.result_status==='completed'&&result.score_a!=null&&result.score_b!=null&&result.score_a!==result.score_b){
               actual=Number(result.score_a)>Number(result.score_b)?result.player_a_plato_id:result.player_b_plato_id;
-              if(question.exactScore){actual=actualOption(question.exactScore as ExactScore,[result.player_a_plato_id,result.player_b_plato_id],result.score_a,result.score_b)||'';status=actual?(prediction===actual?'correct':'wrong'):'pending';}
-              else if(actual&&!missingPrediction){const options=Array.isArray(question.options)?question.options:[];const predictedSide=options.findIndex((option:string)=>String(option).trim().toLowerCase()===String(prediction).trim().toLowerCase());const actualSide=String(actual).trim().toLowerCase()===String(result.player_a_plato_id||'').trim().toLowerCase()?0:String(actual).trim().toLowerCase()===String(result.player_b_plato_id||'').trim().toLowerCase()?1:-1;status=predictedSide>=0&&actualSide>=0?(predictedSide===actualSide?'correct':'wrong'):String(prediction).trim().toLowerCase()===String(actual).trim().toLowerCase()?'correct':'wrong';}
+              if(question.exactScore){const actualPlayers=[String(result.player_a_plato_id),String(result.player_b_plato_id)] as [string,string];const scoringPlayers=series4?series4ExactScoringParticipants(actualPlayers,(question.exactScore as ExactScore).players,series4SlotAliasToCurrentId):actualPlayers;actual=actualOption(question.exactScore as ExactScore,scoringPlayers,result.score_a,result.score_b)||'';status=actual?(prediction===actual?'correct':'wrong'):'pending';}
+              else if(actual&&!missingPrediction){const options=Array.isArray(question.options)?question.options:[];const normalizedPrediction=series4?series4PredictionParticipantId(String(prediction),series4SlotAliasToCurrentId):String(prediction);const predictedSide=options.findIndex((option:string)=>series4?series4PredictionParticipantId(String(option),series4SlotAliasToCurrentId).trim().toLowerCase()===normalizedPrediction.trim().toLowerCase():String(option).trim().toLowerCase()===normalizedPrediction.trim().toLowerCase());const actualSide=String(actual).trim().toLowerCase()===String(result.player_a_plato_id||'').trim().toLowerCase()?0:String(actual).trim().toLowerCase()===String(result.player_b_plato_id||'').trim().toLowerCase()?1:-1;status=predictedSide>=0&&actualSide>=0?(predictedSide===actualSide?'correct':'wrong'):String(prediction).trim().toLowerCase()===String(actual).trim().toLowerCase()?'correct':'wrong';}
             }
           }
           evaluations.push({campaignId:campaign.id,campaignTitle:campaign.title,entryId:entry.id,platoId:entry.voter_plato_id,matchId,prompt:question.label,prediction,actual,status});
