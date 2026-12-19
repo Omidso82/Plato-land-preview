@@ -117,8 +117,14 @@ with sync_playwright() as pw:
     page.evaluate("url => {history.pushState(null, '', url); dispatchEvent(new PopStateEvent('popstate'));}", LEGACY)
     verify_admin()
     check("CM77-04 legacy internal return canonicalized", True)
-    page.goto(LEGACY)
+    # The bookmark is a separate document-navigation case. Let the previous
+    # read-only fixture requests settle before leaving their document; WebKit
+    # reports cancelled intercepted cross-origin fetches as CORS page errors.
+    # Do not suppress/filter any pageerror, including after bookmark loading.
+    page.wait_for_load_state("networkidle", timeout=20000)
+    page.goto(LEGACY, wait_until="domcontentloaded")
     verify_admin()
+    page.wait_for_load_state("networkidle", timeout=20000)
     check("CM77-05 legacy bookmarked query canonicalized", True)
     (OUT / "CM77-page-errors.json").write_text(json.dumps(errors, ensure_ascii=False, indent=2))
     check("CM77-06 no uncaught client errors", not errors)
