@@ -16,6 +16,12 @@ export function tournamentRulePreset(game: string): TournamentRulesV1 | undefine
     return {...base,format:'knockout_only',knockout:{third_place:true,allow_bye:true,
       score:decisive(2),stage_scores:{final:decisive(4),third_place:decisive(4)}}};
   }
+  if (game==='domino') {
+    const score = dominoScore(1);
+    return {...base,format:'groups_knockout',knockout:{third_place:true,allow_bye:true,score,stage_scores:{}},
+      group:{score,unresolved_tie:'owner_review',size:4,legs:1,qualifiers:2,
+        points:{win:3,draw:0,loss:0},tie_breakers:['score_difference','score_for','head_to_head']}};
+  }
   if (game!=='backgammon' && game!=='football') return undefined;
   const football = game==='football';
   const score:ScoreRule = football
@@ -39,4 +45,13 @@ export function withFootballGoalTargets(rules:TournamentRulesV1, regular:number,
 export function footballTournamentRulePreset(regular=3,final=5):TournamentRulesV1|undefined {
   const base=tournamentRulePreset('football');
   return base?withFootballGoalTargets(base,regular,final):undefined;
+}
+
+/** Domino match threshold is set by the owner at event definition; overshoot is legal for point-based games. */
+const dominoScore = (target:number):ScoreRule => ({...decisive(target),max:999});
+export function withDominoScoreTarget(rules:TournamentRulesV1,target:number):TournamentRulesV1|undefined {
+  if(rules.game_code!=='domino'||!Number.isSafeInteger(target)||target<1||target>999)return undefined;
+  const score=dominoScore(target);
+  return {...rules,knockout:{...rules.knockout,score,stage_scores:Object.fromEntries(Object.keys(rules.knockout.stage_scores).map(stage=>[stage,score]))},
+    ...(rules.group?{group:{...rules.group,score}}:{})};
 }
