@@ -26,11 +26,13 @@ def context(browser,role,viewport):
   c.add_init_script("localStorage.setItem('sb-127-auth-token',"+json.dumps(json.dumps(SESSION))+");")
  def respond(route):
   req=route.request;u=urlparse(req.url)
-  if u.hostname=='127.0.0.1' and u.port==4177:
+  if u.hostname=='127.0.0.1' and u.port==4177 and req.method in ('GET','HEAD'):
    return route.continue_()
   calls.append((req.method,u.path))
-  if req.method in ('PATCH','PUT','DELETE') or (req.method=='POST' and '/rpc/' not in u.path and '/functions/' not in u.path):
-   writes.append((req.method,u.path));return route.fulfill(status=403,body='blocked')
+  # Supabase uses POST for read-only Storage list and signed read URL requests.
+  storage_read=u.hostname=='127.0.0.1' and u.port==54321 and u.path.startswith(('/storage/v1/object/list/','/storage/v1/object/sign/'))
+  if req.method in ('PATCH','PUT','DELETE') or (req.method=='POST' and '/rpc/' not in u.path and '/functions/' not in u.path and not storage_read):
+   writes.append((req.method,u.path));print('BLOCKED non-read request',req.method,u.path,flush=True);return route.fulfill(status=403,body='blocked')
   headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,HEAD,OPTIONS','content-type':'application/json','content-range':'0-0/0'}
   if req.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
   if u.hostname!='127.0.0.1':return route.fulfill(status=404,headers=headers,body='{}')
@@ -79,6 +81,7 @@ with sync_playwright() as pw:
  p.get_by_role('textbox',name='جستجوی بخش‌های مجاز مدیریت').fill('تلگرام')
  check('R26-SEARCH-01 filter',p.locator('[data-admin-card]').count()==1 and p.locator('[data-admin-card=telegram]').count()==1)
  p.get_by_role('textbox',name='جستجوی بخش‌های مجاز مدیریت').fill('')
+ print('Blocked direct write attempts:',writes,flush=True)
  check('R26-NOWRITE-01 no direct database/auth write attempts',not writes)
  # RPCs are returned by the fake service, never transmitted to real endpoints.
  print('Observed synthetic RPC endpoints:',sorted(set(path for verb,path in calls if verb=='POST' and '/rpc/' in path)),flush=True)
