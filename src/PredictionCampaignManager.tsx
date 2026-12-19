@@ -5,6 +5,7 @@ import {isoToJalaliInput,jalaliInputToIso} from './predictionDateTime';
 import JalaliDateTimePicker from './JalaliDateTimePicker';
 import {series4KnockoutStages} from './series4Knockout';
 import {resolveSeries4PredictionParticipants,series4ExactScoringParticipants,series4PredictionParticipantId} from './series4PredictionParticipants';
+import {series4PublicationGate} from './series4PredictionPublication';
 import {resolveLockedGroupPlacements,resolveSeries3BracketSlots} from './series3BracketProgression';
 import type {Series3GroupFixture,Series3KnockoutResult} from './series3BracketProgression';
 import {projectSeries4Knockout} from './series4KnockoutProjection';
@@ -306,6 +307,8 @@ async function cancelExactWO(){const c=selectedScoringCampaign;if(!supabase||!c|
   if(!supabase||!selectedScoringCampaign)return;
   const campaign=selectedScoringCampaign;
   if(campaign.is_open){setScoringError('ابتدا مهلت پیش‌بینی را ببندید.');return;}
+  const series4Gate=series4?series4PublicationGate(campaign.status,campaign.is_open):null;
+  if(series4Gate&&!series4Gate.ok){setScoringError(series4Gate.reason==='responses_open'?'ابتدا مهلت پیش‌بینی را ببندید.':'فقط پیش‌بینی منتشرشده یا بسته‌شده قابل انتشار نتیجه است.');return;}
   if(campaign.questions.some(q=>q.exactScore)&&(campaign.public_config?.result?.cancelled_reason||!window.confirm('تأیید می‌کنید مسابقه واقعاً برگزار شده است؟')))return;
   let evaluationRows=scoringRows;
   let championResult='';
@@ -338,7 +341,23 @@ async function cancelExactWO(){const c=selectedScoringCampaign;if(!supabase||!c|
   const confirmed=window.confirm('نتیجه نهایی این پیش‌بینی برای نمایش عمومی منتشر شود؟\n\n'+(winners.join('، ')||'بدون برنده')+'\nبرنده جایزه: '+(prizeWinner||'ندارد')+'\nپاسخ درست: '+max+'\nجایزه: '+(result.prize_description||'ثبت نشده'));
   if(!confirmed)return;
   setScoringLoading(true);setScoringError('');
-  try{const {data:{user},error:authError}=await supabase.auth.getUser();if(authError)throw authError;if(!user)throw Error('فقط مالک می‌تواند نتیجه نهایی را منتشر کند.');const nextConfig={...(campaign.public_config||{}),result};const update=await supabase.from('plato_land_prediction_campaigns').update({public_config:nextConfig,updated_at:new Date().toISOString()}).eq('id',campaign.id).eq('event_key',eventKey);if(update.error)throw update.error;setSelectedScoringCampaign({...campaign,public_config:nextConfig});setRows(old=>old.map(row=>row.id===campaign.id?{...row,public_config:nextConfig}:row));N('نتیجه نهایی پیش‌بینی برای نمایش عمومی منتشر شد.');}
+  try{
+   const {data:{user},error:authError}=await supabase.auth.getUser();
+   if(authError)throw authError;
+   if(!user)throw Error('فقط مالک می‌تواند نتیجه نهایی را منتشر کند.');
+   const nextConfig={...(campaign.public_config||{}),result};
+   const updatedAt=new Date().toISOString();
+   const updateFields:any={public_config:nextConfig,updated_at:updatedAt};
+   if(series4)Object.assign(updateFields,{status:series4Gate!.status,is_open:false});
+   let updateQuery=supabase.from('plato_land_prediction_campaigns').update(updateFields).eq('id',campaign.id).eq('event_key',eventKey);
+   if(series4)updateQuery=updateQuery.eq('updated_at',campaign.updated_at).eq('is_open',false).in('status',['published','closed']);
+   const update=await updateQuery.select('id,status,is_open,updated_at,public_config').single();
+   if(update.error)throw update.error;
+   const persisted={...campaign,...update.data};
+   setSelectedScoringCampaign(persisted);
+   setRows(old=>old.map(row=>row.id===campaign.id?{...row,...persisted}:row));
+   N('نتیجه نهایی پیش‌بینی برای نمایش عمومی منتشر شد.');
+  }
   catch(e:any){setScoringError(e.message||'انتشار نتیجه نهایی انجام نشد.');}finally{setScoringLoading(false);}
 }
  return <section dir="rtl" style={{marginTop:20,padding:'clamp(12px, 2vw, 18px)',border:'1px solid #9b783b',borderRadius:12,background:'#191a1c',color:'#f6e8c5'}}>
