@@ -73,7 +73,11 @@ with sync_playwright() as pw:
     context.add_init_script("localStorage.setItem('sb-127-auth-token'," + json.dumps(json.dumps(SESSION)) + ");")
     context.route("**/*", respond)
     page = context.new_page()
-    page.on("pageerror", lambda error: errors.append(str(error)))
+    def record_error(error):
+        entry = {"path": urlparse(page.url).path, "message": str(error), "stack": getattr(error, "stack", None)}
+        errors.append(entry)
+        print("CM77 browser pageerror:", json.dumps(entry, ensure_ascii=False), flush=True)
+    page.on("pageerror", record_error)
     section = page.locator('[data-r26-section="tournaments"]')
     engine_link = page.locator('a[href="/adaptive-tournament-admin"]')
     back = page.get_by_role("link", name="بازگشت به مدیریت مسابقات", exact=True)
@@ -116,6 +120,7 @@ with sync_playwright() as pw:
     page.goto(LEGACY)
     verify_admin()
     check("CM77-05 legacy bookmarked query canonicalized", True)
+    (OUT / "CM77-page-errors.json").write_text(json.dumps(errors, ensure_ascii=False, indent=2))
     check("CM77-06 no uncaught client errors", not errors)
     check("CM77-07 no direct write requests", not writes)
     context.close()
