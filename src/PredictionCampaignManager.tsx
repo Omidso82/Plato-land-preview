@@ -308,7 +308,7 @@ async function cancelExactWO(){const c=selectedScoringCampaign;if(!supabase||!c|
   const campaign=selectedScoringCampaign;
   if(campaign.is_open){setScoringError('ابتدا مهلت پیش‌بینی را ببندید.');return;}
   const series4Gate=series4?series4PublicationGate(campaign.status,campaign.is_open):null;
-  if(series4Gate&&!series4Gate.ok){setScoringError(series4Gate.reason==='responses_open'?'ابتدا مهلت پیش‌بینی را ببندید.':'فقط پیش‌بینی منتشرشده یا بسته‌شده قابل انتشار نتیجه است.');return;}
+  if(series4Gate&&series4Gate.ok===false){setScoringError(series4Gate.reason==='responses_open'?'ابتدا مهلت پیش‌بینی را ببندید.':'فقط پیش‌بینی منتشرشده یا بسته‌شده قابل انتشار نتیجه است.');return;}
   if(campaign.questions.some(q=>q.exactScore)&&(campaign.public_config?.result?.cancelled_reason||!window.confirm('تأیید می‌کنید مسابقه واقعاً برگزار شده است؟')))return;
   let evaluationRows=scoringRows;
   let championResult='';
@@ -348,7 +348,7 @@ async function cancelExactWO(){const c=selectedScoringCampaign;if(!supabase||!c|
    const nextConfig={...(campaign.public_config||{}),result};
    const updatedAt=new Date().toISOString();
    const updateFields:any={public_config:nextConfig,updated_at:updatedAt};
-   if(series4)Object.assign(updateFields,{status:series4Gate!.status,is_open:false});
+   if(series4)Object.assign(updateFields,{status:series4Gate?.ok===true?series4Gate.status:'closed',is_open:false});
    let updateQuery=supabase.from('plato_land_prediction_campaigns').update(updateFields).eq('id',campaign.id).eq('event_key',eventKey);
    if(series4)updateQuery=updateQuery.eq('updated_at',campaign.updated_at).eq('is_open',false).in('status',['published','closed']);
    const update=await updateQuery.select('id,status,is_open,updated_at,public_config').single();
