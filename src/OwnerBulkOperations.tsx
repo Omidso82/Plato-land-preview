@@ -20,7 +20,7 @@ const operationLabels: Record<Operation,string> = {
   disable: 'غیرفعال‌سازی گروهی'
 };
 
-export default function OwnerBulkOperations() {
+export default function OwnerBulkOperations({legacyOnly=false}:{legacyOnly?:boolean}={}) {
   const [target,setTarget] = useState<Target>('tournaments');
   const [items,setItems] = useState<Record<Target,Item[]>>({tournaments:[],news:[],games:[],users:[]});
   const [selected,setSelected] = useState<Record<Target,string[]>>({tournaments:[],news:[],games:[],users:[]});
@@ -36,7 +36,7 @@ export default function OwnerBulkOperations() {
     setLoading(true); setError('');
     try {
       const [t,n,g,p] = await Promise.all([
-        supabase.from('tournaments').select('id,title,game_type,status,registration_open').order('created_at',{ascending:false}),
+        supabase.from('tournaments').select('id,title,game_type,status,registration_open,platform_settings').order('created_at',{ascending:false}),
         supabase.from('site_news').select('id,title,status,publish_at').order('created_at',{ascending:false}),
         supabase.from('site_games').select('id,name,slug,enabled').order('sort_order').order('name'),
         supabase.from('profiles').select('id,display_name,plato_id').order('created_at',{ascending:false})
@@ -48,7 +48,7 @@ export default function OwnerBulkOperations() {
       setSelected({tournaments:[],news:[],games:[],users:[]});
       setPreviewOpen(false);
       setItems({
-        tournaments:(t.data||[]).map((x:any)=>({id:x.id,title:x.title||'مسابقه بدون عنوان',subtitle:x.game_type||'',state:(x.status||'unknown')+(x.registration_open===true?' · ثبت‌نام باز':''),registrationOpen:x.registration_open===true})),
+        tournaments:(t.data||[]).filter((row:any)=>!legacyOnly||row.platform_settings?.p05_managed!==true).map((x:any)=>({id:x.id,title:x.title||'مسابقه بدون عنوان',subtitle:x.game_type||'',state:(x.status||'unknown')+(x.registration_open===true?' · ثبت‌نام باز':''),registrationOpen:x.registration_open===true})),
         news:(n.data||[]).map((x:any)=>({id:x.id,title:x.title||'خبر بدون عنوان',state:x.status||'draft',publishAt:x.publish_at||null})),
         games:(g.data||[]).map((x:any)=>({id:x.id,title:x.name||x.slug||'بازی بدون نام',state:x.enabled?'فعال':'غیرفعال',enabled:!!x.enabled})),
         users:(p.data||[]).map((x:any)=>({id:x.id,title:x.display_name||'نام ثبت نشده',subtitle:x.plato_id||'بدون Plato ID',state:'حساب کاربری'}))
@@ -56,7 +56,7 @@ export default function OwnerBulkOperations() {
     } catch (e:any) {
       setError(e?.message||'بارگذاری فهرست عملیات گروهی ناموفق بود.');
     } finally { setLoading(false); }
-  },[]);
+  },[legacyOnly]);
 
   useEffect(()=>{ void load(); },[load]);
 
@@ -120,7 +120,9 @@ export default function OwnerBulkOperations() {
         table='tournaments';
         const nextStatus=operation==='publish'?'published':'draft';
         const expected=operation==='publish'?'draft':'published';
-        result=await supabase.from(table).update({status:nextStatus,updated_at:new Date().toISOString()}).in('id',ids).eq('status',expected).select('id');
+        let query=supabase.from(table).update({status:nextStatus,updated_at:new Date().toISOString()}).in('id',ids).eq('status',expected);
+        if(legacyOnly)query=query.or('platform_settings->>p05_managed.is.null,platform_settings->>p05_managed.neq.true');
+        result=await query.select('id');
       } else if (target==='news') {
         table='site_news';
         const payload=operation==='publish'

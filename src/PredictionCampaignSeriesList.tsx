@@ -9,6 +9,7 @@ export default function PredictionCampaignSeriesList(){
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
   const [reload,setReload]=useState(0);
+  const [selected,setSelected]=useState('');
   useEffect(()=>{
     let live=true;
     void (async()=>{
@@ -38,7 +39,8 @@ export default function PredictionCampaignSeriesList(){
         <strong>{series.series_name}</strong>
         <small style={{color:series.lifecycle_status==='archived'?'#d8bd7e':'#a8d49a'}}>{series.lifecycle_status==='archived'?'بایگانی‌شده':series.lifecycle_status==='active'?'فعال':'برنامه‌ریزی‌شده'} · {series.campaign_count} پیش‌بینی</small>
       </div>
-      <PredictionCampaignManager seriesNumber={series.series_number} seriesName={series.series_name} lifecycleStatus={series.lifecycle_status} series4={series.series_number===4}/>
+      <button type="button" aria-expanded={selected===series.event_key} onClick={()=>setSelected(current=>current===series.event_key?'':series.event_key)}>{selected===series.event_key?'بستن مدیریت پیش‌بینی':'مدیریت پیش‌بینی این سری'}</button>
+      {selected===series.event_key&&<PredictionCampaignManager seriesNumber={series.series_number} seriesName={series.series_name} lifecycleStatus={series.lifecycle_status} series4={series.series_number===4}/>}
     </article>)}
   </section>;
 }

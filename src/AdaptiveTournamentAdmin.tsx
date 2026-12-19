@@ -281,7 +281,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
               const next=[...old];[next[index-1],next[index]]=[next[index],next[index-1]];return next;
             })}>بالا</button></li>)}</ol></fieldset>;
   return <main className="p05-admin" dir="rtl">
-    <header><a className="outline-button" href="/?page=admin&amp;section=tournaments">بازگشت به مدیریت مسابقات</a><h1>مدیریت تطبیقی مسابقات</h1><p>ثبت‌نام، مراحل مسابقه و نتایج رسمی</p></header>
+    <header><a className="outline-button" href="/account/?page=admin&amp;section=tournaments">بازگشت به مدیریت مسابقات</a><h1>مدیریت تطبیقی مسابقات</h1><p>ثبت‌نام، مراحل مسابقه و نتایج رسمی</p></header>
     {error&&<p role="alert" className="p05-error">{error}</p>}{notice&&<p role="status">{notice}</p>}
     {listing?.readOnly&&listing.owner&&<p role="status">هویت مالک تأیید شد. این مرحله فقط خواندنی است؛ عملیات ثبت و تغییر مسابقات غیرفعال است.</p>}
     {listing&&<div className="p05-toolbar">

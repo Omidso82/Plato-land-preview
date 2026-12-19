@@ -14,7 +14,7 @@ type Row = {
   evidenceUrl?: string; evidencePath?: string; members?: { display_name: string; plato_id: string; is_captain: boolean }[];
 };
 
-export default function TournamentManagerDashboard({ owner = false }: { owner?: boolean }) {
+export default function TournamentManagerDashboard({ owner = false, legacyOnly = false }: { owner?: boolean; legacyOnly?:boolean }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [tournaments, setTournaments] = useState<Record<string,{title:string;capacity:number|null;capacityUnit:string}>>({});
   const [permissionsByTournament,setPermissionsByTournament]=useState<Record<string,string[]>>({});
@@ -64,7 +64,9 @@ export default function TournamentManagerDashboard({ owner = false }: { owner?: 
         .in('id', ids);
       if (tsError) throw tsError;
 
-      const registrationIds=ids.filter(id=>permissionMap[id]?.includes('registrations'));
+      const visibleTournaments=(ts||[]).filter((t:any)=>!legacyOnly||t.platform_settings?.p05_managed!==true);
+      const visibleIds=new Set(visibleTournaments.map(t=>t.id));
+      const registrationIds=ids.filter(id=>visibleIds.has(id)&&permissionMap[id]?.includes('registrations'));
       let regs:any[]=[];
       if(registrationIds.length){
         const {data,error:regsError}=await supabase.from('registrations')
@@ -83,8 +85,8 @@ export default function TournamentManagerDashboard({ owner = false }: { owner?: 
         : {data:[],error:null};
       if(membersError)throw membersError;
 
-      setTournaments(Object.fromEntries((ts||[]).map((t:any)=>[t.id,{title:t.title,capacity:t.capacity,capacityUnit:t.platform_settings?.capacity_unit||'players'}])));
-      setCompetitionTournaments((ts||[]).filter((t:any)=>permissionMap[t.id]?.includes('groups')).map((t:any)=>({
+      setTournaments(Object.fromEntries(visibleTournaments.map((t:any)=>[t.id,{title:t.title,capacity:t.capacity,capacityUnit:t.platform_settings?.capacity_unit||'players'}])));
+      setCompetitionTournaments(visibleTournaments.filter((t:any)=>permissionMap[t.id]?.includes('groups')).map((t:any)=>({
         id:t.id,title:t.title,game:t.game_type||'تخته‌نرد',progression:t.platform_settings?.progression||'groups_knockout',
         seedingMetric:t.platform_settings?.seedingMetric||'wins',seedingOrder:t.platform_settings?.seedingOrder||'desc',
         qualifiersPerGroup:String(t.platform_settings?.qualifiersPerGroup||'2'),
@@ -110,7 +112,7 @@ export default function TournamentManagerDashboard({ owner = false }: { owner?: 
     finally { setLoading(false); }
   }
 
-  useEffect(() => { void load(); }, [owner]);
+  useEffect(() => { void load(); }, [owner,legacyOnly]);
 
   async function review(id: string, approved: boolean) {
     if (!supabase) return;

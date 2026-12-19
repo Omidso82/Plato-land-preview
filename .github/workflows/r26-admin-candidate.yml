@@ -1,0 +1,46 @@
+name: R26 admin candidate (isolated UI)
+on:
+  push:
+    branches: [feature/r26-admin-14-cards]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: node --experimental-strip-types --test tests/r26/routes.test.mjs
+      - run: python -m pip install playwright==1.51.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Build synthetic candidate (no live endpoints)
+        env:
+          VITE_SUPABASE_LOCAL_TEST: 'true'
+          VITE_SUPABASE_URL: http://127.0.0.1:54321
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_r26_synthetic
+          VITE_P05_ADAPTIVE_ADMIN: 'true'
+          VITE_P06_PUBLICATION: 'true'
+          VITE_P07_PREDICTIONS: 'true'
+        run: npm run build
+      - name: Exercise dashboard without any real backend writes
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4177 --strictPort > /tmp/r26-vite.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4177/account/ >/dev/null && break; sleep 1; done
+          python tests/r26/browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r26-candidate-visual-evidence
+          path: evidence/
+          retention-days: 7
+          if-no-files-found: warn

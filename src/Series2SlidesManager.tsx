@@ -60,7 +60,8 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
   const [scannerOpen,setScannerOpen] = useState(false);
   const [managerPage,setManagerPage] = useState<'groupInvite'|'home'|'series3'|'series4'|'series2'|'predictions'|'players'|'activeIds'|'blackFriday'|'suspensions'|'siteVisits'|'avatarAudit'|'upcomingAnnouncements'|'futureSeries'>('home');
   const allowedPages=category?categoryPages[category]:null;
-  const visibleAdminGroups=adminGroups.map(group=>({...group,items:group.items.filter(item=>!allowedPages||allowedPages.includes(item.page))})).filter(group=>group.items.length>0);
+  const part=(...sections:CentralAdminCategory[])=>!category||sections.includes(category);
+  const visibleAdminGroups=adminGroups.map(group=>({...group,items:group.items.filter(item=>!allowedPages||allowedPages.includes(item.page)).map(item=>category&&item.page==='series2'?{...item,title:category==='users'?'دسترسی اپراتورهای Scanner':category==='tools'?'اسکنر تصاویر Plato ID':'سری دوم تخته‌نرد',description:category==='users'?'تأیید و تعلیق دسترسی':category==='tools'?'بارگذاری و بازبینی تصاویر':categoryTitles[category]}:category&&item.page==='activeIds'&&category==='telegram'?{...item,title:'گزارش آیدی‌های فعال',description:'مشاهدهٔ گزارش‌های دریافتی از منبع اصلی'}:category&&['series3','series4'].includes(item.page)?{...item,description:categoryTitles[category]}:item)})).filter(group=>group.items.length>0);
 
   async function verifyOwner() {
     if (!supabase) { setMessage('اتصال به سرویس اصلی برقرار نیست.'); setChecking(false); return; }
@@ -71,15 +72,15 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
     const {data:role,error:roleError} = await supabase.rpc('current_user_role');
     const allowed = !roleError && (role === 'owner' || role === 'مالک کل');
     setOwner(allowed);
-    if (allowed) {
-      const {data:rows,error:rowsError}=await supabase.from('plato_id_scanner_access')
+    if (allowed && !category) {
+       const {data:rows,error:rowsError}=await supabase.from('plato_id_scanner_access')
         .select('user_id,email,status,requested_at').order('requested_at',{ascending:false});
       if(rowsError) setMessage('خواندن فهرست اپراتورها ناموفق بود: '+rowsError.message);
       else setOperators((rows||[]) as ScannerAccess[]);
       if (SHOW_SLIDE_EDITOR && (!category || categoryPages[category]?.includes('series2'))) await loadSlides();
       if (!category || categoryPages[category]?.includes('series2')) await loadPoster();
-    } else {
-      let {data:access,error:accessError}=await supabase.from('plato_id_scanner_access')
+    } else if (!allowed && !embedded) {
+       let {data:access,error:accessError}=await supabase.from('plato_id_scanner_access')
         .select('user_id,email,status,requested_at').eq('user_id',user.id).maybeSingle();
       if(accessError) setMessage('بررسی دسترسی اسکنر ناموفق بود: '+accessError.message);
       else if(!access) {
@@ -112,6 +113,17 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
   }
 
   useEffect(() => { void verifyOwner(); }, []);
+  async function loadOperators(){
+    if(!supabase||!owner)return;
+    const {data:rows,error:rowsError}=await supabase.from('plato_id_scanner_access').select('user_id,email,status,requested_at').order('requested_at',{ascending:false});
+    if(rowsError)setMessage('خواندن فهرست اپراتورها ناموفق بود: '+rowsError.message);
+    else setOperators((rows||[]) as ScannerAccess[]);
+  }
+  useEffect(()=>{
+    if(!owner||managerPage!=='series2'||!category)return;
+    if(category==='users')void loadOperators();
+    if(category==='content'){void loadPoster();if(SHOW_SLIDE_EDITOR)void loadSlides()}
+  },[owner,managerPage,category]);
 
   async function login(e:React.FormEvent) {
     e.preventDefault(); if (!supabase) return;
@@ -132,8 +144,8 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
   }
 
   async function changeOperatorStatus(row:ScannerAccess,next:ScannerAccess['status']) {
-    if(!supabase||!owner)return;
-    setBusy(true);setMessage('');
+    if(!supabase||!owner||!window.confirm('وضعیت دسترسی اپراتور «'+row.email+'» به «'+({approved:'فعال',suspended:'تعلیق‌شده',pending:'در انتظار'}[next])+'» تغییر کند؟'))return;
+     setBusy(true);setMessage('');
     try {
       const {data:{user},error:userError}=await supabase.auth.getUser();
       if(userError)throw userError;
@@ -143,8 +155,8 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
         .eq('user_id',row.user_id);
       if(error)throw error;
       setMessage('وضعیت اپراتور به‌روزرسانی شد.');
-      await verifyOwner();
-    } catch(e) { setMessage('تغییر دسترسی انجام نشد: '+(e instanceof Error?e.message:'خطای ناشناخته')); }
+      if(category)await loadOperators();else await verifyOwner();
+     } catch(e) { setMessage('تغییر دسترسی انجام نشد: '+(e instanceof Error?e.message:'خطای ناشناخته')); }
     finally {setBusy(false);}
   }
 
@@ -277,7 +289,7 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
     {managerPage==='siteVisits'&&<><Series3SectionBoundary title="آمار بازدید سایت"><SiteVisitDashboard/></Series3SectionBoundary></>}
     {managerPage==='suspensions'&&<><Series3SectionBoundary title="مدیریت محرومیت"><CentralSuspensionManager/></Series3SectionBoundary></>}
     {managerPage==='blackFriday'&&<><BlackFridayAdmin/></>}
-    {managerPage==='activeIds'&&<Series3SectionBoundary title="مدیریت آیدی‌های فعال"><ActiveIdsManager/></Series3SectionBoundary>}
+    {managerPage==='activeIds'&&<Series3SectionBoundary title="مدیریت آیدی‌های فعال"><ActiveIdsManager reportOnly={category==='telegram'}/></Series3SectionBoundary>}
     {managerPage==='players'&&<>
       
       <TemporaryPlayerBank />
@@ -289,28 +301,27 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
     {managerPage==='series3'&&<>
       
       
-      <Series3SectionBoundary title="آرشیو هوشمند"><TemporaryLifecycleOwnerPanel seriesNumber={3} /></Series3SectionBoundary>
-      <Series3SectionBoundary title="مدیریت تصاویر و تیزر سری سوم"><Series3SlidesPanel /></Series3SectionBoundary>
-      <Series3SectionBoundary title="مدیریت ویدیوی قوانین سری سوم"><Series3VideoManager /></Series3SectionBoundary>
-      <Series3SectionBoundary title="گزارش ثبت‌نام سری سوم"><Series3RegistrationReport /></Series3SectionBoundary>
-      <Series3SectionBoundary title="سیدبندی و نتایج سری سوم"><Series3SeedingManager /></Series3SectionBoundary>
-      <Series3SectionBoundary title="گزارش‌ها و مدیریت تلگرام سری سوم"><Series3TelegramManager /></Series3SectionBoundary>
+      {part('competitions')&&<Series3SectionBoundary title="آرشیو هوشمند"><TemporaryLifecycleOwnerPanel seriesNumber={3} /></Series3SectionBoundary>}
+      {part('content')&&<Series3SectionBoundary title="مدیریت تصاویر و تیزر سری سوم"><Series3SlidesPanel /></Series3SectionBoundary>}
+      {part('content')&&<Series3SectionBoundary title="مدیریت ویدیوی قوانین سری سوم"><Series3VideoManager /></Series3SectionBoundary>}
+      {part('requests')&&<Series3SectionBoundary title="گزارش ثبت‌نام سری سوم"><Series3RegistrationReport /></Series3SectionBoundary>}
+      {part('results')&&<Series3SectionBoundary title="سیدبندی و نتایج سری سوم"><Series3SeedingManager /></Series3SectionBoundary>}
+      {part('telegram')&&<Series3SectionBoundary title="گزارش‌ها و مدیریت تلگرام سری سوم"><Series3TelegramManager /></Series3SectionBoundary>}
     </>}
     {managerPage==='series4'&&<>
       
       
-      <Series3SectionBoundary title="آرشیو هوشمند"><TemporaryLifecycleOwnerPanel seriesNumber={4} /></Series3SectionBoundary>
-      <Series3SectionBoundary title="تصاویر و تیزر سری چهارم"><Series4MediaManager /></Series3SectionBoundary>
-      <Series3SectionBoundary title="ویدیوی قوانین سری چهارم"><Series4MediaManager rulesOnly /></Series3SectionBoundary>
-      <Series3SectionBoundary title="گزارش ثبت‌نام سری چهارم"><Series4RegistrationReport /></Series3SectionBoundary>
-      <Series3SectionBoundary title="رتبه‌بندی و قرعه‌کشی سری چهارم"><Series4SeedingManager /></Series3SectionBoundary>
-      <Series3SectionBoundary title="نتایج گروهی سری چهارم"><Series4GroupResultsManager /></Series3SectionBoundary>
-      <Series3SectionBoundary title="براکت ۱۶ نفرهٔ سری چهارم"><Series4KnockoutManager /></Series3SectionBoundary>
-      <Series3SectionBoundary title="اعلان تلگرام سری چهارم"><Series4TelegramPreview /></Series3SectionBoundary>
+      {part('competitions')&&<Series3SectionBoundary title="آرشیو هوشمند"><TemporaryLifecycleOwnerPanel seriesNumber={4} /></Series3SectionBoundary>}
+      {part('content')&&<Series3SectionBoundary title="تصاویر و تیزر سری چهارم"><Series4MediaManager /></Series3SectionBoundary>}
+      {part('content')&&<Series3SectionBoundary title="ویدیوی قوانین سری چهارم"><Series4MediaManager rulesOnly /></Series3SectionBoundary>}
+      {part('requests')&&<Series3SectionBoundary title="گزارش ثبت‌نام سری چهارم"><Series4RegistrationReport /></Series3SectionBoundary>}
+      {part('results')&&<Series3SectionBoundary title="رتبه‌بندی و قرعه‌کشی سری چهارم"><Series4SeedingManager /></Series3SectionBoundary>}
+      {part('results')&&<Series3SectionBoundary title="نتایج گروهی سری چهارم"><Series4GroupResultsManager /></Series3SectionBoundary>}
+      {part('results')&&<Series3SectionBoundary title="براکت ۱۶ نفرهٔ سری چهارم"><Series4KnockoutManager /></Series3SectionBoundary>}
+      {part('telegram')&&<Series3SectionBoundary title="اعلان تلگرام سری چهارم"><Series4TelegramPreview manageCampaigns={!category} /></Series3SectionBoundary>}
     </>}
     {managerPage==='series2'&&<>
-      
-      <section style={{marginTop:20,padding:16,border:'1px solid #b18b45',borderRadius:14,background:'linear-gradient(145deg,#211b12,#111214)'}}>
+       {part('content')&&<><section style={{marginTop:20,padding:16,border:'1px solid #b18b45',borderRadius:14,background:'linear-gradient(145deg,#211b12,#111214)'}}>
       <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}>
         <div><h2 style={{color:'#f6e8c5',fontSize:19,margin:'0 0 6px'}}>پوستر ثابت مسابقات</h2><p style={muted}>این تصویر مستقل از ۱۸ اسلاید است و در Cloudflare R2 ذخیره می‌شود.</p></div>
         <span style={{color:poster?'#e4c77e':'#a9a08e',fontSize:12}}>{poster?'پوستر ثبت‌شده':'هنوز پوستری بارگذاری نشده'}</span>
@@ -336,8 +347,8 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
             </div>}
       </div>}
 {poster&&<div dir="rtl" style={{fontSize:11,lineHeight:1.9,color:'#a9c7a5',overflowWrap:'anywhere',background:'#10140f',border:'1px solid #344a34',borderRadius:8,padding:9,marginTop:9}}><strong>محل ذخیره:</strong> Cloudflare R2<br/><strong>Bucket:</strong> <code dir="ltr">plato-land</code><br/><strong>Object Key:</strong><br/><code dir="ltr">plato-land/backgammon/series-2/posters/main-poster</code></div>}
-    </section>
-    <section style={{marginTop:20,padding:16,border:'1px solid #705b31',borderRadius:12,background:'#111214'}}>
+    </section></>}
+    {part('users')&&<section style={{marginTop:20,padding:16,border:'1px solid #705b31',borderRadius:12,background:'#111214'}}>
       <h2 style={{color:'#f6e8c5',fontSize:19,margin:'0 0 8px'}}>مدیریت دسترسی اپراتورها</h2>
       <p style={muted}>درخواست‌های ثبت‌شده را تأیید یا تعلیق کن. این مدیریت فقط در اختیار مالک است.</p>
       {operators.length===0?<p style={muted}>هنوز درخواست اپراتوری ثبت نشده است.</p>:operators.map(row=><div key={row.user_id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap',padding:'10px 0',borderTop:'1px solid #38332a'}}>
@@ -348,15 +359,15 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
           {row.status==='suspended'&&<button style={secondary} disabled={busy} onClick={()=>void changeOperatorStatus(row,'pending')}>بازگشت به انتظار</button>}
         </div>
       </div>)}
-    </section>
-    <section style={{marginTop:20,padding:16,border:'1px solid #b18b45',borderRadius:12,background:'#111214'}}>
+    </section>}
+    {part('tools')&&<section style={{marginTop:20,padding:16,border:'1px solid #b18b45',borderRadius:12,background:'#111214'}}>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}>
         <div><h2 style={{color:'#f6e8c5',fontSize:19,margin:'0 0 6px'}}>اسکنر تصاویر Plato ID</h2><p style={muted}>بارگذاری تصاویر، استخراج شناسه‌ها و بازبینی دستی نتایج</p></div>
         <button type="button" style={primary} onClick={()=>setScannerOpen(v=>!v)}>{scannerOpen?'بستن اسکنر':'ورود به اسکنر Plato ID'}</button>
       </div>
       {scannerOpen&&<div style={{marginTop:14}}><PlatoIdScannerApp ownerMode embedded /></div>}
-    </section>
-    {SHOW_SLIDE_EDITOR && (
+    </section>}
+    {part('content')&&SHOW_SLIDE_EDITOR && (
     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:12,marginTop:20}}>
       {Array.from({length:18},(_,i)=>{
         const number=i+1,key=String(number).padStart(2,'0');
@@ -375,8 +386,9 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
         </div>;
       })}
     </div>
-    )}    <Series2ResultsManager />
-    <Series2FinalistPredictionAdmin />
+    )}
+    {part('results')&&<Series2ResultsManager />}
+    {part('predictions')&&<Series2FinalistPredictionAdmin />}
     {message&&<p role="status" style={{...muted,marginTop:16}}>{message}</p>}
     </>}
       </div>
@@ -386,17 +398,17 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
 
 const categoryTitles:Record<CentralAdminCategory,string>={competitions:'مسابقات',requests:'ثبت‌نام و فهرست بازیکنان',schedule:'برنامه و زمان‌بندی',results:'نتایج و جدول‌ها',exports:'گزارش‌ها و خروجی‌ها',telegram:'گزارش‌ها و اطلاع‌رسانی تلگرام',players:'بازیکنان و سوابق',predictions:'پیش‌بینی‌ها',content:'رسانه و محتوای مسابقات',users:'کاربران و دسترسی اپراتورها',tools:'ابزارهای مدیریتی و Scanner',analytics:'آمار و بازدید'};
 const categoryPages:Record<CentralAdminCategory,AdminPage[]>={
- competitions:['series4','series3','series2','blackFriday','upcomingAnnouncements','futureSeries'],
- requests:['series4','series3','blackFriday'],
- schedule:['upcomingAnnouncements','futureSeries','series4','series3'],
- results:['series4','series3','series2','blackFriday'],
- exports:['series4','series3','blackFriday'],
- telegram:['series4','series3','activeIds','series2'],
+ competitions:['series4','series3','blackFriday','upcomingAnnouncements','futureSeries'],
+ requests:['series4','series3'],
+ schedule:[],
+ results:['series4','series3','series2'],
+ exports:[],
+ telegram:['series4','series3','activeIds'],
  players:['activeIds','players','suspensions'],
  predictions:['predictions','series2'],
  content:['series3','series4','series2'],
  users:['avatarAudit','series2'],
- tools:['groupInvite','series2'],
+ tools:['series2'],
  analytics:['siteVisits']
 };
 

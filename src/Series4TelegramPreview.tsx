@@ -56,7 +56,7 @@ function rankSeries4Players(items:RankingPlayer[]):RankingPlayer[]{
   });
 }
 
-export default function Series4TelegramPreview(){
+export default function Series4TelegramPreview({manageCampaigns=true}:{manageCampaigns?:boolean}={}){
   const [showCampaigns,setShowCampaigns]=useState(false);
   const [kind,setKind]=useState<ReportKind>('schedule');
   const [date,setDate]=useState('');
@@ -313,10 +313,10 @@ export default function Series4TelegramPreview(){
         <button type="button" disabled={busy||sending||sent||overLimit||!targets.length} onClick={()=>void send()}>{sending?'در حال ارسال…':'تأیید و ارسال'}</button>
       </>}
       {receipt&&<span role="status">{receipt}</span>}
-      <details onToggle={event=>setShowCampaigns(event.currentTarget.open)}>
+      {manageCampaigns&&<details onToggle={event=>setShowCampaigns(event.currentTarget.open)}>
         <summary>مدیریت پیش‌بینی‌های سری چهارم</summary>
         {showCampaigns&&<PredictionCampaignManager series4 />}
-      </details>
+      </details>}
       <Series4PredictionAnnouncements />
       <Series4PredictionReport onDelivery={refreshHistory} />
       <details><summary>تاریخچه ارسال‌ها</summary>
