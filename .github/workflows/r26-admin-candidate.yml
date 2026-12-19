@@ -29,6 +29,8 @@ jobs:
             fi
           done
           python -m playwright install --with-deps chromium
+      - name: Install WebKit for targeted CM77 regression
+        run: python -m playwright install --with-deps webkit
       - name: Build synthetic candidate (no live endpoints)
         env:
           VITE_SUPABASE_LOCAL_TEST: 'true'
@@ -45,6 +47,7 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4177/account/ >/dev/null && break; sleep 1; done
           python tests/r26/browser.py
+          python tests/r26/iphone-return.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

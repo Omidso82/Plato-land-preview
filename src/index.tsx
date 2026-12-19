@@ -58,24 +58,30 @@ function RoutedPage(){
   return()=>{window.removeEventListener('popstate',update);document.removeEventListener('click',click)};
  },[]);
  const path=currentPath();
- if(import.meta.env.VITE_P07_PREDICTIONS==='true'&&['/universal-prediction','/universal-prediction-admin'].includes(path)){
-  return <React.Suspense fallback={<p role="status">در حال بارگذاری…</p>}><UniversalPredictionPage/></React.Suspense>;
- }
- if(import.meta.env.VITE_P06_PUBLICATION==='true'&&(path==='/tournament-publication'||path==='/tournament-announcements')){
-  return <React.Suspense fallback={<p role="status">در حال بارگذاری…</p>}>{path==='/tournament-publication'?<TournamentPublicationPage/>:<TournamentAnnouncements/>}</React.Suspense>;
- }
-
- if(import.meta.env.VITE_P05_ADAPTIVE_ADMIN==='true'&&path==='/adaptive-tournament-admin'){
-  return <React.Suspense fallback={<p role="status">در حال بارگذاری پنل…</p>}><AdaptiveTournamentAdmin/></React.Suspense>;
- }
-
  const query=new URLSearchParams(window.location.search);
  const page=query.get('page');
  const tournamentId=query.get('tournament');
- const retiredResultsQuery=(path==='/'||path==='/index.html')&&page==='series2-results-manager';
+ const rootPath=path==='/'||path==='/index.html';
+ const predictionRoute=import.meta.env.VITE_P07_PREDICTIONS==='true'&&['/universal-prediction','/universal-prediction-admin'].includes(path);
+ const publicationRoute=import.meta.env.VITE_P06_PUBLICATION==='true'&&(path==='/tournament-publication'||path==='/tournament-announcements');
+ const adaptiveRoute=import.meta.env.VITE_P05_ADAPTIVE_ADMIN==='true'&&path==='/adaptive-tournament-admin';
+ const retiredResultsQuery=rootPath&&page==='series2-results-manager';
  const redirectAccountPage=path==='/account'&&!!page&&['home','tournaments','news','guide','about'].includes(page);
- const unsupported=!(path==='/account'||path==='/'||path==='/index.html'||path==='/series2-archive'||path==='/series1-archive'||path==='/series4-archive'||path==='/predictions'||/^\/series[1-9][0-9]*-predictions$/.test(path)||path==='/series3'||path==='/series4'||path==='/series3-registration'||path==='/series4-registration'||path==='/series2-slides-manager'||retiredPaths.has(path)||retiredResultsQuery);
- React.useEffect(()=>{if(redirectAccountPage)navigateInternal(page==='home'?'/':page==='tournaments'?'/#temporary-competition-entry':'/?page='+page,true);else if(unsupported)window.location.replace('/')},[redirectAccountPage,unsupported,page]);
+ const redirectLegacyAdmin=rootPath&&page==='admin';
+ const unsupported=!(predictionRoute||publicationRoute||adaptiveRoute||path==='/account'||rootPath||path==='/series2-archive'||path==='/series1-archive'||path==='/series4-archive'||path==='/predictions'||/^\/series[1-9][0-9]*-predictions$/.test(path)||path==='/series3'||path==='/series4'||path==='/series3-registration'||path==='/series4-registration'||path==='/series2-slides-manager'||retiredPaths.has(path)||retiredResultsQuery);
+ // CM77: the same RoutedPage instance handles internal navigation and history.
+ // All hooks must execute before EVERY route-specific return. Otherwise leaving
+ // a lazy feature route calls an extra hook and React unmounts the whole root.
+ React.useEffect(()=>{
+  if(redirectLegacyAdmin){navigateInternal('/account/'+window.location.search+window.location.hash,true);return;}
+  if(redirectAccountPage)navigateInternal(page==='home'?'/':page==='tournaments'?'/#temporary-competition-entry':'/?page='+page,true);
+  else if(unsupported)window.location.replace('/');
+ },[redirectLegacyAdmin,redirectAccountPage,unsupported,page]);
+ if(redirectLegacyAdmin)return <main className="public-site-content" dir="rtl" role="status">در حال بازگشت به مدیریت مسابقات…</main>;
+ if(predictionRoute)return <React.Suspense fallback={<p role="status">در حال بارگذاری…</p>}><UniversalPredictionPage/></React.Suspense>;
+ if(publicationRoute)return <React.Suspense fallback={<p role="status">در حال بارگذاری…</p>}>{path==='/tournament-publication'?<TournamentPublicationPage/>:<TournamentAnnouncements/>}</React.Suspense>;
+ if(adaptiveRoute)return <React.Suspense fallback={<p role="status">در حال بارگذاری پنل…</p>}><AdaptiveTournamentAdmin/></React.Suspense>;
+
  if((path==='/'||path==='/index.html')&&page==='black-friday')return <><BlackFridayRegistration/><PublicSiteFooter/></>;
  if(path==='/series2-archive'||((path==='/'||path==='/index.html')&&page==='series2-archive'))return <React.StrictMode><Series2Archive/><PublicSiteFooter/></React.StrictMode>;
  if(path==='/series1-archive')return <React.StrictMode><Series1PublicArchive/><PublicSiteFooter/></React.StrictMode>;
