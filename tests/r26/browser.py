@@ -19,7 +19,7 @@ results=[]
 def check(name,condition):
  assert condition,name
  results.append(name);print('PASS',name,flush=True)
-def context(browser,role,viewport):
+def context(browser,role,viewport,exercise_edit=False):
  writes=[];calls=[];errors=[]
  c=browser.new_context(viewport=viewport,device_scale_factor=1,locale='fa-IR')
  if role:
@@ -31,6 +31,8 @@ def context(browser,role,viewport):
   calls.append((req.method,u.path))
   # Supabase uses POST for read-only Storage list and signed read URL requests.
   storage_read=u.hostname=='127.0.0.1' and u.port==54321 and u.path.startswith(('/storage/v1/object/list/','/storage/v1/object/sign/'))
+  if exercise_edit and u.hostname=='127.0.0.1' and u.port==54321 and req.method=='POST' and u.path=='/rest/v1/competition_snapshots':
+   writes.append((req.method,u.path));return route.fulfill(status=201,headers={'access-control-allow-origin':'*'},body='')
   if req.method in ('PATCH','PUT','DELETE') or (req.method=='POST' and '/rpc/' not in u.path and '/functions/' not in u.path and not storage_read):
    writes.append((req.method,u.path));print('BLOCKED non-read request',req.method,u.path,flush=True);return route.fulfill(status=403,body='blocked')
   headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,HEAD,OPTIONS','content-type':'application/json','content-range':'0-0/0'}
@@ -41,6 +43,7 @@ def context(browser,role,viewport):
   elif path.endswith('/rpc/current_user_role'):data=role or 'player'
   elif path.endswith('/profiles') and 'id=eq.' in u.query:data=PROFILE
   elif path.endswith('/tournaments'):data=[EVENT]
+  elif exercise_edit and path.endswith('/registrations') and 'tournament_id=eq.' in u.query:data=[{'id':f'00000000-0000-4000-8000-00000000000{i}','tournament_id':EVENT['id'],'status':'approved','registration_type':'individual','is_reserve':False,'display_name':f'Fixture player {i}','plato_id':f'FIXTURE{i}'} for i in [3,4]]
   elif path.endswith('/rpc/admin_list_site_users'):data=[]
   elif path.endswith('/rpc/plato_owner_prediction_series'):data=[]
   elif '/functions/' in path:
@@ -102,5 +105,14 @@ with sync_playwright() as pw:
   p.get_by_text('دسترسی مدیریت تأیید نشد',exact=True).wait_for()
   check('R26-USERS-DENY-'+str(role),not any(path.endswith('/admin_list_site_users') for _,path in calls))
   c.close()
+ # Verify explicit legacy draw action is the only trigger for synthetic snapshot persistence.
+ c,p,writes,calls,errors=context(b,'owner',{'width':390,'height':844},exercise_edit=True)
+ p.goto(ROOT+'/account/?page=admin&section=tournaments');p.get_by_role('button',name='مدیریت مسابقات قبلی و جاری').click()
+ draw=p.get_by_role('button',name='اجرای قرعه‌کشی',exact=True)
+ draw.wait_for();p.wait_for_function("()=>[...document.querySelectorAll('button')].some(b=>b.textContent.includes('اجرای قرعه‌کشی')&&!b.disabled)")
+ check('R26-SNAPSHOT-01 no snapshot during load',not writes)
+ draw.click();p.wait_for_timeout(600)
+ check('R26-SNAPSHOT-02 explicit draw only one snapshot',writes==[('POST','/rest/v1/competition_snapshots')])
+ c.close()
  b.close()
 (OUT/'browser-results.json').write_text(json.dumps({'passed':results,'count':len(results),'fixture':'synthetic network-isolated, no Production acceptance'},ensure_ascii=False,indent=2))
