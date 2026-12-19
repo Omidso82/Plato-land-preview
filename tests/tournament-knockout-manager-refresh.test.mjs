@@ -2,24 +2,62 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
+import ts from 'typescript';
+
 const manager = await readFile(new URL('../src/TournamentKnockoutManager.tsx', import.meta.url), 'utf8');
+const managerSource = ts.createSourceFile('TournamentKnockoutManager.tsx', manager, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const compact = node => node.getText().replace(/\s+/g, '');
+function collect(source, predicate) {
+  const matches = [];
+  const visit = node => { if (predicate(node)) matches.push(node); ts.forEachChild(node, visit); };
+  visit(source);
+  return matches;
+}
+function callback(name) {
+  const matches = collect(managerSource, node => ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name);
+  assert.equal(matches.length, 1, `${name} must be declared exactly once`);
+  const call = matches[0].initializer;
+  assert.ok(call && ts.isCallExpression(call) && call.expression.getText() === 'useCallback', `${name} must use useCallback`);
+  const [handler, dependencies] = call.arguments;
+  assert.ok(handler && ts.isArrowFunction(handler) && ts.isBlock(handler.body), `${name} needs a bounded callback body`);
+  assert.ok(dependencies && ts.isArrayLiteralExpression(dependencies), `${name} must declare dependencies`);
+  return { body: handler.body.getText(), deps: dependencies.elements.map(compact) };
+}
 
 test('the manager refresh reloads authoritative registration status and knockout snapshot', async () => {
-  const refresh = manager.match(/const refreshManagerState = useCallback\(async \(\) => \{[\s\S]*?\n  \}, \[/)?.[0];
-  assert.ok(refresh, 'the manager needs an explicit combined refresh');
-  assert.match(refresh, /await loadTournaments\(\)/);
-  assert.match(refresh, /await loadSnapshot\(tournamentId\)/);
+  const refresh = callback('refreshManagerState');
+  assert.match(refresh.body, /await loadTournaments\(\)/);
+  assert.match(refresh.body, /await loadSnapshot\(tournamentId\)/);
+  assert.deepEqual(refresh.deps, ['loadTournaments', 'loadSnapshot', 'selectedId']);
   assert.match(manager, /onClick=\{\(\) => void refreshManagerState\(\)\}/);
   assert.match(manager, /\[active, registrationRevision, refreshManagerState\]/);
   const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /<TournamentKnockoutManager active=\{adminSection==='results'\} registrationRevision=/);
+  const appSource = ts.createSourceFile('App.tsx', app, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const elements = collect(appSource, node => (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && node.tagName.getText() === 'TournamentKnockoutManager');
+  assert.equal(elements.length, 1, 'exactly one knockout manager is wired into the results section');
+  const attribute = name => {
+    const props = elements[0].attributes.properties.filter(prop => ts.isJsxAttribute(prop) && prop.name.getText() === name);
+    assert.equal(props.length, 1, `manager must receive exactly one ${name} prop`);
+    const init = props[0].initializer;
+    assert.ok(init && ts.isJsxExpression(init) && init.expression, `${name} must be an explicit expression`);
+    return compact(init.expression);
+  };
+  // Attribute order has no semantic effect. The activation and complete revision
+  // expression, not their position before other props, are the contract.
+  assert.equal(attribute('active'), "adminSection==='results'");
+  assert.equal(attribute('registrationRevision'), 'JSON.stringify(tournaments.map(t=>[t.id,t.published,t.status,t.registrationEnabled,t.registrationEndsAt]))');
+  assert.equal(attribute('legacyOnly'), "import.meta.env.VITE_P05_ADAPTIVE_ADMIN==='true'");
 });
 
 test('registration-query failures clear the stale draw gate fail-closed', () => {
-  const load = manager.match(/const loadTournaments = useCallback\(async \(\): Promise<Tournament\[\] \| null> => \{[\s\S]*?\n  \}, \[selectedId\]\);/)?.[0];
-  assert.ok(load, 'the tournament query must return fresh rows or null');
-  assert.match(load, /registration_open/);
-  assert.match(load, /setTournaments\(\[\]\); setSelectedId\(''\); setSnapshot\(null\)/);
+  const load = callback('loadTournaments');
+  assert.deepEqual(load.deps, ['selectedId', 'legacyOnly']);
+  assert.match(load.body, /registration_open/);
+  assert.match(load.body, /registration_ends_at/);
+  assert.match(load.body, /setTournaments\(\[\]\); setSelectedId\(''\); setSnapshot\(null\)/);
+  assert.match(load.body, /if \(queryError\) throw queryError/);
+  assert.match(load.body, /return null;/);
+  assert.match(load.body, /!legacyOnly\|\|t\.platform_settings\?\.p05_managed!==true/);
 });
 
 
@@ -35,13 +73,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 test('owner can close, draw, reset and redraw after refreshing the mounted manager', { timeout: 90000 }, async () => {
   const fixture = `
 const tournament = {id:'synthetic-15',title:'Synthetic Mench',game_type:'منچ',status:'published',registration_open:true,registration_ends_at:null,starts_at:null};
+const managed = {...tournament,id:'synthetic-managed',title:'Synthetic adaptive event',platform_settings:{p05_managed:true}};
 const players = Array.from({length:15},(_,i)=>({registration_id:'p'+i,display_name:'Synthetic '+i,plato_id:'QA'+i}));
 let locked=false, fail=false, history=[], calls=[];
 const copy=x=>JSON.parse(JSON.stringify(x));
 const snapshot=()=>({eligible_count:15,locked,can_reset_draw:locked,reset_history:copy(history),draw:locked?{entrant_count:15,main_round_size:8,preliminary_count:7,bye_count:1,bye_entrants:[players[0]],matches:Array.from({length:7},(_,i)=>({key:'P'+i,round:0,stage:'preliminary',slot_one:players[1+i*2],slot_two:players[2+i*2],score_one:null,score_two:null,winner_registration_id:null}))}:null});
 window.__knockoutFixture={setOpen:v=>{tournament.registration_open=v},setStart:v=>{tournament.starts_at=v},setEnd:v=>{tournament.registration_ends_at=v},setFail:v=>{fail=v},calls};
 export const supabase={
- from(name){if(name!=='tournaments')throw Error('unexpected table');return {select(){return {in(){return {async order(){return fail?{data:null,error:{message:'fixture unavailable'}}:{data:[copy(tournament)],error:null}}}}}}}},
+ from(name){if(name!=='tournaments')throw Error('unexpected table');return {select(){return {in(){return {async order(){return fail?{data:null,error:{message:'fixture unavailable'}}:{data:[copy(tournament),copy(managed)],error:null}}}}}}}},
  async rpc(name,args){
   calls.push(name);
   if(args.p_tournament_id!==tournament.id)return {error:{message:'wrong tournament'}};
@@ -66,7 +105,7 @@ export const supabase={
     },
     load(id) {
       if(id==='\0knockout-fixture') return fixture;
-      if(id==='\0knockout-entry') return `import React,{useState} from 'react'; import {createRoot} from 'react-dom/client'; import Manager from '/src/TournamentKnockoutManager.tsx'; function Owner(){const [active,setActive]=useState(true);const [revision,setRevision]=useState('open');return React.createElement(React.Fragment,null,React.createElement('button',{onClick:()=>setActive(false)},'fixture editor'),React.createElement('button',{onClick:()=>{window.__knockoutFixture.setOpen(false);setRevision('closed')}},'fixture save closed'),React.createElement('button',{onClick:()=>setActive(true)},'fixture results'),React.createElement('div',{hidden:!active},React.createElement(Manager,{active,registrationRevision:revision})));} window.confirm=()=>true; createRoot(document.getElementById('root')).render(React.createElement(Owner));`;
+      if(id==='\0knockout-entry') return `import React,{useState} from 'react'; import {createRoot} from 'react-dom/client'; import Manager from '/src/TournamentKnockoutManager.tsx'; function Owner(){const [active,setActive]=useState(true);const [revision,setRevision]=useState('open');const [legacyOnly,setLegacyOnly]=useState(false);return React.createElement(React.Fragment,null,React.createElement('button',{onClick:()=>setLegacyOnly(v=>!v)},'fixture toggle legacy'),React.createElement('button',{onClick:()=>setActive(false)},'fixture editor'),React.createElement('button',{onClick:()=>{window.__knockoutFixture.setOpen(false);setRevision('closed')}},'fixture save closed'),React.createElement('button',{onClick:()=>setActive(true)},'fixture results'),React.createElement('div',{hidden:!active},React.createElement(Manager,{active,registrationRevision:revision,legacyOnly})));} window.confirm=()=>true; createRoot(document.getElementById('root')).render(React.createElement(Owner));`;
     },
     configureServer(server) {
       server.middlewares.use((req,res,next)=>{
@@ -120,6 +159,13 @@ export const supabase={
     const draw='ساخت و قفل قرعهٔ تصادفی',refresh='به‌روزرسانی',reset='پاک‌کردن قرعه و بازگشایی ثبت‌نام';
     await cdp('Page.navigate',{url:'http://127.0.0.1:4179/__knockout_ui_test__'},sessionId);
     await wait('Boolean('+button('پس از بسته‌شدن ثبت‌نام فعال می‌شود')+')');
+    const selectorValues='Array.from(document.querySelectorAll("select option")).map(o=>o.value)';
+    assert.deepEqual(await evaluate(selectorValues),['synthetic-15','synthetic-managed']);
+    await click('fixture toggle legacy');
+    await wait(selectorValues+'.join(",")==="synthetic-15"');
+    assert.deepEqual(await evaluate(selectorValues),['synthetic-15'],'adaptive event must not enter the legacy draw selector');
+    await click('fixture toggle legacy');
+    await wait(selectorValues+'.join(",")==="synthetic-15,synthetic-managed"');
     assert.equal(await evaluate('('+button('پس از بسته‌شدن ثبت‌نام فعال می‌شود')+').disabled'),true);
     // The owner editor saves while the results panel remains mounted and hidden.
     // Re-entering results must refresh without pressing its own refresh button.
