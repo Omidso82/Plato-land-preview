@@ -18,9 +18,17 @@ export const engineExperienceLink=(href:string,view:DirectoryView)=>{
   const match=href.match(/^\/\?tournament=([0-9a-f-]+)$/i);
   return match&&validEventId(match[1])?query('/',{tournament:match[1],from:directoryOrigin(view)}):href;
 };
+const allowedPublicationOrigin=(from:string|null|undefined)=>directoryView(from)?from:from==='telegram'||from==='telegram-adaptive'||from==='publication-active'||from==='publication-archive'?from:'';
 export function enginePublicationLink(id:string,from?:string){
-  const origin=directoryView(from)?from:from==='telegram'||from==='telegram-adaptive'||from==='publication-active'||from==='publication-archive'?from:'';
+  const origin=allowedPublicationOrigin(from);
   return query('/tournament-publication',{id:validEventId(id),from:origin??''});
+}
+export function publicationRegistrationLink(id:string,from:string|null){
+  return query('/',{tournament:validEventId(id),from:'publication-detail',publicationFrom:allowedPublicationOrigin(from)??''});
+}
+export function tournamentExperienceBack(id:string,from:string|null,publicationFrom:string|null,fallback:DirectoryView='active'):ParentLink {
+  if(from==='publication-detail'&&validEventId(id))return {href:enginePublicationLink(id,allowedPublicationOrigin(publicationFrom)??undefined),label:'بازگشت به صفحه همین مسابقه'};
+  return publicDirectoryBack(from,fallback);
 }
 export const directoryPublicationLink=(id:string,view:DirectoryView)=>enginePublicationLink(id,directoryOrigin(view));
 export function publicationBack(id:string,from:string|null,archived=false):ParentLink {
