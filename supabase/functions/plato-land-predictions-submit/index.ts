@@ -65,6 +65,22 @@ Deno.serve(async (req: Request) => {
     }
     for (const q of questions) {
       const value = response[q.id];
+      if (campaignId === "1afedb6b-a6d6-4b7e-9dcf-3398faf95ec4" && q?.exactScore) {
+        const cfg = q.exactScore;
+        const players = Array.isArray(cfg.players) ? cfg.players : [];
+        const match = typeof value === "string" ? value.trim().match(/^(.+?)\s*\|\s*(\d+)-(\d+)$/) : null;
+        const winner = match?.[1]?.trim();
+        const high = match ? Number(match[2]) : NaN;
+        const low = match ? Number(match[3]) : NaN;
+        if (campaign.event_key !== "series4" || q.match?.matchId !== "R2-1" ||
+            players.length !== 2 || players[0] !== "_Rz_" || players[1] !== "ghashang" ||
+            cfg.target !== 5 || cfg.maxScore !== 7 || !match ||
+            !players.includes(winner) || !Number.isSafeInteger(high) || !Number.isSafeInteger(low) ||
+            high < 5 || high > 7 || low < 0 || low > 4 || high <= low ||
+            !Array.isArray(q.options) || !q.options.includes(value.trim())) {
+          return reply({ error: "نتیجه باید دو امتیاز معتبر مطابق قانون مسابقه باشد." }, 400);
+        }
+      }
       if (typeof value !== "string" && typeof value !== "number") return reply({ error: "یکی از پاسخ‌ها قالب نامعتبر دارد." }, 400);
       const normalized = String(value).trim();
       if (!normalized || normalized.length > 500) return reply({ error: "همه پاسخ‌ها باید کامل و حداکثر ۵۰۰ نویسه باشند." }, 400);
