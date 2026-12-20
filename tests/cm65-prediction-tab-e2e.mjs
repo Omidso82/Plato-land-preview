@@ -14,10 +14,6 @@ let server,chrome,session,seq=0,buf='',createdHtml=false,createdFixture=false;
 const pending=new Map();
 const source=String.raw`import React from 'react';
 import {createRoot} from 'react-dom/client';
-import AdaptiveTournamentAdmin from './AdaptiveTournamentAdmin';
-import UniversalPredictionPage from './UniversalPredictionPage';
-import TournamentPublicationPage from './TournamentPublicationPage';
-import {AuthProfileProvider} from './AuthProfileContext';
 const params=new URLSearchParams(location.search);
 const publication=params.get('publication');
 const syntheticPublicTitle=publication==='football'?'لیگ فوتبال مصنوعی':'مانستر مصنوعی';
@@ -63,6 +59,8 @@ window.fetch=async (input,init)=>{
  if(endpoint==='published-tournaments')return id==='unpublished'?response({error:'not published'},404):response({groupMatches:[],knockoutMatches:[]});
  return response({questions:[{id:'q-'+id,title:'Question '+id,status:'draft',closes_at:'2027-01-01T00:00:00Z',spec:{kind:'champion',options:[]},own_answer:null,is_open:false}]});
 };
+// Load Supabase-dependent modules only after installing the synthetic fetch.
+const [{default:AdaptiveTournamentAdmin},{default:UniversalPredictionPage},{default:TournamentPublicationPage},{AuthProfileProvider}]=await Promise.all([import('./AdaptiveTournamentAdmin'),import('./UniversalPredictionPage'),import('./TournamentPublicationPage'),import('./AuthProfileContext')]);
 createRoot(document.getElementById('root')!).render(publication?<AuthProfileProvider><TournamentPublicationPage/></AuthProfileProvider>:params.has('standalone')?<UniversalPredictionPage getToken={getToken}/>:<AdaptiveTournamentAdmin getToken={getToken}/>);
 `;
 function cdp(method,params={},sid){return new Promise((resolve,reject)=>{const id=++seq;const timeout=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout '+method))},15000);pending.set(id,{resolve:x=>{clearTimeout(timeout);resolve(x)},reject:e=>{clearTimeout(timeout);reject(e)}});chrome.stdio[3].write(JSON.stringify({id,method,params,...(sid?{sessionId:sid}:{})})+'\0')})}
@@ -77,6 +75,7 @@ try{
  await writeFile(html,'<!doctype html><html lang="fa"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="/'+fixture+'"></script></html>',{flag:'wx'});createdHtml=true;
  await writeFile(fixture,source,{flag:'wx'});createdFixture=true;
  process.env.VITE_P07_PREDICTIONS='true';process.env.VITE_P08_API_TRANSPORT='supabase';
+ process.env.VITE_SUPABASE_URL='https://cm106-synthetic.invalid';process.env.VITE_SUPABASE_PUBLISHABLE_KEY='sb_publishable_cm106_synthetic_only';
  server=await createServer({server:{host:'127.0.0.1',port:4189,strictPort:true}});await server.listen();
  chrome=spawn(chromePath,['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--remote-debugging-pipe','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe']});
  chrome.stdio[4].setEncoding('utf8');chrome.stdio[4].on('data',c=>{buf+=c;let n;while((n=buf.indexOf('\0'))>=0){const raw=buf.slice(0,n);buf=buf.slice(n+1);if(!raw)continue;const x=JSON.parse(raw),p=pending.get(x.id);if(x.method==='Runtime.exceptionThrown')console.error('BROWSER_EXCEPTION',x.params.exceptionDetails.exception?.description??x.params.exceptionDetails.text);if(p){pending.delete(x.id);x.error?p.reject(Error(x.error.message)):p.resolve(x.result)}}});
@@ -183,6 +182,7 @@ try{
    assert.equal(dest.searchParams.get('from'),'publication-detail');
    assert.equal(dest.searchParams.get('publicationFrom'),'directory-active');
    assert.equal(await ev('document.body.innerText.includes("ثبت‌نام باز")'),true);
+   assert.equal(await ev('window.__cm65Requests.some(r=>r.endpoint==="tournament_public_experience"&&r.method==="READ")'),true);
    assert.equal(await ev('window.__cm65Requests.every(r=>r.id==="'+cm106Id+'"&&(r.method==="GET"||r.method==="READ"))'),true);
   }
   if(kind==='monster')assert.equal(await ev('document.querySelector(".p06-roster")?.textContent.includes("بازیکن مصنوعی")'),true);
