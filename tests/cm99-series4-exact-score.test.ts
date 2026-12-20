@@ -12,7 +12,7 @@ Deno.test('Series 4 final allows independent 5, 6, or 7 winner scores and 0–4 
 });
 
 test('ties, sub-five wins, loser scores above four, and scores above seven are rejected',()=>{
- const c={...config,players:[...config.players]};
+ const c={...config,players:[...config.players] as [string,string]};
  for(const [a,b] of [[5,5],[4,3],[8,0],[7,5],[0,8]]) assert.equal(scoreOption(c,a,b),null);
 });
 
