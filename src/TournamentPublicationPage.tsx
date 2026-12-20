@@ -1,4 +1,4 @@
-import {enginePublicationLink,publicationBack,publicPredictionLink,publicDirectoryBack} from './engineNavigation';
+import {enginePublicationLink,publicationBack,publicPredictionLink,publicDirectoryBack,publicationRegistrationLink} from './engineNavigation';
 import { fetchTournamentApi } from './tournamentApi';
 import { useEffect, useState } from 'react';
 import { entrantLabel, EVENT_STATUS, matchLabels, matchWhen, stageLabel,
@@ -6,6 +6,8 @@ import { entrantLabel, EVENT_STATUS, matchLabels, matchWhen, stageLabel,
 import { publicBracketForDiagram } from './publicTournamentReadAdapter';
 import PublicKnockoutDiagram from './PublicKnockoutDiagram';
 import PublicSiteHeader,{PublicSiteFooter} from './PublicSiteHeader';
+import {readTournamentExperience,statusLabel,tehranDate,type Experience} from './PublicTournamentExperience';
+import {persianDisplayText} from './persianDisplayText';
 import './tournamentPublication.css';
 
 type Listing = Pick<PublishedTournament,'id'|'title'|'archived'|'status'|'team'>;
@@ -37,6 +39,29 @@ export default function TournamentPublicationPage(){
   const params=new URLSearchParams(location.search),id=params.get('id'),origin=params.get('from');
   const [detail,setDetail]=useState<PublishedTournament>(),[listing,setListing]=useState<Listing[]>();
   const [error,setError]=useState(''),[archive,setArchive]=useState(params.get('view')==='archive');
+  const [experience,setExperience]=useState<Experience|null|undefined>();
+  const [experienceError,setExperienceError]=useState(false),[experienceRetry,setExperienceRetry]=useState(0);
+  useEffect(()=>{
+    if(!id)return;
+    let alive=true,pending=false;
+    setExperience(undefined);setExperienceError(false);
+    async function refresh(){
+      if(pending)return;
+      pending=true;
+      try{
+        const data=await readTournamentExperience(id!);
+        if(alive){setExperience(data);setExperienceError(false);}
+      }catch{
+        if(alive){setExperience(undefined);setExperienceError(true);}
+      }finally{pending=false;}
+    }
+    const visible=()=>{if(!document.hidden)void refresh();};
+    void refresh();
+    window.addEventListener('focus',visible);
+    document.addEventListener('visibilitychange',visible);
+    const timer=window.setInterval(visible,15_000);
+    return()=>{alive=false;clearInterval(timer);window.removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible);};
+  },[id,experienceRetry]);
   const parent=id?publicationBack(id,origin,detail?.archived||detail?.status==='completed'||detail?.status==='cancelled'):publicDirectoryBack(null,archive?'archive':'active');
   useEffect(()=>{
     const abort=new AbortController();
@@ -63,6 +88,23 @@ export default function TournamentPublicationPage(){
     </>}
     {detail&&<>
       <p>{detail.team?'تیمی':'انفرادی'} · {detail.format==='groups_knockout'?'گروهی و حذفی':'حذفی مستقیم'} · {detail.archived?'بایگانی':EVENT_STATUS[detail.status]}</p>
+      {!detail.archived&&detail.status!=='completed'&&detail.status!=='cancelled'&&<section className="p06-event-details" aria-label="اطلاعات و ثبت‌نام مسابقه">
+        {experienceError?<><p role="alert">دریافت اطلاعات ثبت‌نام ناموفق بود.</p><button className="outline-button" type="button" onClick={()=>setExperienceRetry(n=>n+1)}>تلاش دوباره</button></>
+          :experience===undefined?<p role="status">در حال دریافت اطلاعات ثبت‌نام…</p>
+          :experience===null?<p role="status">اطلاعات تکمیلی این مسابقه در دسترس نیست.</p>
+          :<>
+            <p className="p06-registration-status" role="status">{statusLabel(experience)}</p>
+            {experience.game&&<p>{persianDisplayText(experience.game)}</p>}
+            {experience.description&&<p className="p06-event-copy">{persianDisplayText(experience.description)}</p>}
+            {experience.registration_starts_at&&<p>شروع ثبت‌نام: {tehranDate.format(new Date(experience.registration_starts_at))}</p>}
+            {experience.starts_at&&<p>شروع مسابقه: {tehranDate.format(new Date(experience.starts_at))}</p>}
+            <p>ظرفیت: {experience.capacity==null?'نامحدود':fa(experience.capacity)}</p>
+            {experience.prize&&<p className="p06-event-copy">جایزه: {persianDisplayText(experience.prize)}</p>}
+            {experience.rules&&<details><summary>قوانین مسابقه</summary><p className="p06-event-copy">{persianDisplayText(experience.rules)}</p></details>}
+            {experience.registration_available&&experience.status==='published'&&!experience.bracket&&<a className="gold-button p06-registration-link" href={publicationRegistrationLink(detail.id,origin)}>ثبت‌نام مسابقه</a>}
+          </>}
+      </section>}
+      {!detail.groups?.length&&!detail.bracket&&!detail.groupMatches?.length&&!detail.knockoutMatches?.length&&<p className="p06-no-matches">برنامه و نتایج هنوز در این صفحه منتشر نشده‌اند.</p>}
       {detail.roster?.length>0&&<section><h2>{detail.team?'تیم‌ها':'بازیکنان'}</h2><ul className="p06-roster">
         {detail.roster.map(entrant=><li key={entrant.publicId}><strong><bdi>{entrantLabel(entrant)}</bdi></strong>
           {entrant.members?.length>0&&<ul>{entrant.members.map((member,i)=><li key={i}><bdi>{member.name}</bdi> {member.captain?'· کاپیتان':''}</li>)}</ul>}

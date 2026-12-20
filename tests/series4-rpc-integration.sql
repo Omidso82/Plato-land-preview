@@ -239,3 +239,47 @@ BEGIN
 END $cm105$;
 ROLLBACK;
 SELECT 'CM105 archive completion, invalid/missing result, ACL and rollback checks passed' AS result;
+
+-- CM106: public archive resolves official pre-draw slots, never non-public IDs.
+BEGIN;
+CREATE SCHEMA plato_temp_internal;
+CREATE FUNCTION plato_temp_internal.public_archive_available(integer)
+RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT current_setting('cm106.archive', true)='yes' AND $1=4 $$;
+CREATE FUNCTION public.plato_temp_public_series4_archive()
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$ SELECT null::jsonb $$;
+REVOKE ALL ON FUNCTION public.plato_temp_public_series4_archive() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.plato_temp_public_series4_archive() TO anon, authenticated, service_role;
+ALTER TABLE public.plato_land_series4_group_match_results ADD COLUMN round_no integer DEFAULT 1;
+UPDATE public.plato_land_series4_group_match_results SET player_a_plato_id='Player-'||player_a_plato_id,player_b_plato_id='Player-'||player_b_plato_id;
+UPDATE public.plato_land_series4_knockout_draw
+ SET bracket=jsonb_set(bracket,'{resolvedSlots}',(SELECT jsonb_object_agg(g||n,'Player-'||g||n) FROM unnest(ARRAY['A','B','C','D','E','F','G','H']) g CROSS JOIN generate_series(1,2) n));
+\i supabase/migrations/20261220215830_cm106_series4_archive_resolved_slots.sql
+SELECT set_config('cm106.archive','yes',true);
+DO $cm106$
+DECLARE v jsonb;
+BEGIN
+ v:=public.plato_temp_public_series4_archive();
+ IF jsonb_array_length(v->'bracket'->'firstRound')<>8 OR EXISTS (
+  SELECT 1 FROM jsonb_array_elements(v->'bracket'->'firstRound') item
+  WHERE item->'a'->>'plato_id' IS NULL OR item->'b'->>'plato_id' IS NULL
+    OR item->'a'->>'plato_id' NOT LIKE 'Player-%' OR item->'b'->>'plato_id' NOT LIKE 'Player-%'
+ ) THEN RAISE EXCEPTION 'CM106 archive failed to resolve official IDs'; END IF;
+ IF v->'bracket'->'firstRound'->0->'a'->>'plato_id' IS DISTINCT FROM 'Player-A1' THEN
+  RAISE EXCEPTION 'CM106 swapped participant orientation';
+ END IF;
+ UPDATE public.plato_land_series4_knockout_draw SET bracket=jsonb_set(bracket,'{resolvedSlots,A1}','"not-public"'::jsonb);
+ v:=public.plato_temp_public_series4_archive();
+ IF v->'bracket'->'firstRound'->0->'a'->>'plato_id' IS NOT NULL THEN
+  RAISE EXCEPTION 'CM106 exposed a non-public ID';
+ END IF;
+ UPDATE public.plato_land_series4_knockout_draw SET bracket=bracket-'mode';
+ v:=public.plato_temp_public_series4_archive();
+ IF v->'bracket'->'firstRound'->0->'a'->>'plato_id' IS DISTINCT FROM 'A1' THEN
+  RAISE EXCEPTION 'CM106 changed legacy direct-ID draw';
+ END IF;
+ PERFORM set_config('cm106.archive','no',true);
+ IF public.plato_temp_public_series4_archive() IS NOT NULL THEN RAISE EXCEPTION 'CM106 bypassed archive visibility'; END IF;
+ IF NOT has_function_privilege('anon','public.plato_temp_public_series4_archive()','EXECUTE') OR NOT has_function_privilege('authenticated','public.plato_temp_public_series4_archive()','EXECUTE') THEN RAISE EXCEPTION 'CM106 changed allowed archive readers'; END IF;
+END $cm106$;
+ROLLBACK;
+SELECT 'CM106 archive slot identity, orientation, privacy, visibility and legacy compatibility checks passed' AS result;
