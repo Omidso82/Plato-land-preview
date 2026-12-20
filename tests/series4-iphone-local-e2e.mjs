@@ -93,7 +93,7 @@ try{
  report.checks.push({name:'CM52 open registration form stays visible and inside viewport',pass:registrationFit===true});
  await shot('cm52-monster-registration-390');
  // CM104: reproduce the exact embedded login defect using synthetic Auth replies, no real account or email.
- const expectUi=async(expression)=>{for(let i=0;i<80;i++){if(await ev(expression))return;await delay(100)}throw Error('CM104 UI missing: '+expression)};
+ const expectUi=async(expression)=>{for(let i=0;i<80;i++){if(await ev(expression))return;await delay(100)}throw Error('CM104 UI missing: '+expression+'; '+JSON.stringify(await ev('({text:document.querySelector(".login-card")?.innerText?.slice(0,600),calls:window.__r140Calls?.filter(p=>p.startsWith("/auth/v1/"))})')))};
  const fillAuth=(selector,value)=>ev('(()=>{const e=document.querySelector('+JSON.stringify(selector)+');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,'+JSON.stringify(value)+');e.dispatchEvent(new Event("input",{bubbles:true}));})()');
  const clickText=(label)=>ev('(()=>{const b=[...document.querySelectorAll("button")].find(x=>x.textContent.trim()==='+JSON.stringify(label)+');if(!b)throw Error("missing "+'+JSON.stringify(label)+');b.click()})()');
  const enterCredentials=async()=>{await expectUi('!!document.querySelector(".login-card input[type=email]")');await fillAuth('.login-card input[type=email]','cm104-only@example.invalid');await fillAuth('.login-card input[type=password]','synthetic-password-only');};

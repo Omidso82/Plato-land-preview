@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isValidSignupOtp, normalizeSignupOtp, isSignupEmailCooldown, isEmailUnconfirmed } from '../src/authEmailOtp.js';
+import { isValidSignupOtp, normalizeSignupOtp, isSignupEmailCooldown, isEmailUnconfirmed, isSignupEmailAddress } from '../src/authEmailOtp.js';
 
 test('normalizes Persian and Arabic numerals and whitespace to ASCII digits', () => {
   assert.equal(normalizeSignupOtp('۱۲۳۴ ۵۶۷۸'), '12345678');
@@ -38,4 +38,11 @@ test('email-not-confirmed code and legacy message are recognized',()=>{
   assert.equal(isEmailUnconfirmed({code:'email_not_confirmed'}),true);
   assert.equal(isEmailUnconfirmed({message:'Email not confirmed'}),true);
   assert.equal(isEmailUnconfirmed({code:'invalid_credentials',message:'Invalid login credentials'}),false);
+});
+
+test('resend allows a normal email and rejects malformed addresses',()=>{
+  assert.equal(isSignupEmailAddress('cm104-only@example.invalid'),true);
+  assert.equal(isSignupEmailAddress('user@gmail.com'),true);
+  assert.equal(isSignupEmailAddress('user@gmail'),false);
+  assert.equal(isSignupEmailAddress('user name@gmail.com'),false);
 });

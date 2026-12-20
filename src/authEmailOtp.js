@@ -20,3 +20,7 @@ export function isSignupEmailCooldown(error) {
 export function isEmailUnconfirmed(error) {
   return error?.code === 'email_not_confirmed' || /email not confirmed/i.test(String(error?.message ?? ''));
 }
+
+export function isSignupEmailAddress(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email ?? ''));
+}

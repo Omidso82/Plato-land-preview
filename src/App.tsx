@@ -35,7 +35,7 @@ import {canSubmitTournamentRegistration,isAuthenticatedSession,syncPrimaryRegist
 import {navigateInternal} from './clientNavigation';
 import {trackDataRead} from './publicReadCache';
 import { consumeSignupConfirmationCallback, isSignupConfirmationCallback, isPositiveAuthNotice, passwordResetRedirectTo, resendSignupEmailOptions, signupEmailRedirectTo } from './authEmailRedirect';
-import {isValidSignupOtp,normalizeSignupOtp,isSignupEmailCooldown,isEmailUnconfirmed} from './authEmailOtp.js';
+import {isValidSignupOtp,normalizeSignupOtp,isSignupEmailCooldown,isEmailUnconfirmed,isSignupEmailAddress} from './authEmailOtp.js';
 import { Download, ExternalLink, Lock, HelpCircle, Crown, Trophy, Gamepad2, Users, Calendar, CalendarClock, ChevronLeft, Menu, X, ShieldCheck, Search, User, Medal, CheckCircle2, Clock, Sparkles, ClipboardList, Plus, Pencil, Trash2, Eye, LogIn, LogOut, Settings, Save, Camera, Image, Link, PlayCircle, Play, RefreshCw, LayoutDashboard, Newspaper, FileText, ClipboardCheck, FileSpreadsheet, Wrench, Activity, HeartPulse, BookOpen, Send, Video, CheckSquare } from 'lucide-react';
 const Series2SlidesManager=React.lazy(()=>import('./Series2SlidesManager'));
 const ImageIcon=Image, LinkIcon=Link;
@@ -503,7 +503,7 @@ function App({publicAccountEntry=false,initialPage,initialAdminSection,tournamen
  async function resendConfirmation(){
   if(!supabase||authBusy||authRequestInFlight.current)return;
   const email=accountEmail.trim();
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){setNotice('ابتدا ایمیل معتبر خود را وارد کن.');return}
+  if(!isSignupEmailAddress(email)){setNotice('ابتدا ایمیل معتبر خود را وارد کن.');return}
   authRequestInFlight.current=true;setAuthBusy(true);setAuthDebug('');setVerificationCode('');
   try{
    const {error}=await supabase.auth.resend({type:'signup',email,...resendSignupEmailOptions(window.location.origin)});
