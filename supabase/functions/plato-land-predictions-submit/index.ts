@@ -68,7 +68,7 @@ Deno.serve(async (req: Request) => {
       if (campaignId === "1afedb6b-a6d6-4b7e-9dcf-3398faf95ec4" && q?.exactScore) {
         const cfg = q.exactScore;
         const players = Array.isArray(cfg.players) ? cfg.players : [];
-        const match = typeof value === "string" ? value.trim().match(/^(.+?)\\s*\\|\\s*(\\d+)-(\\d+)$/) : null;
+        const match = typeof value === "string" ? value.trim().match(/^(.+?)\s*\|\s*(\d+)-(\d+)$/) : null;
         const winner = match?.[1]?.trim();
         const high = match ? Number(match[2]) : NaN;
         const low = match ? Number(match[3]) : NaN;
