@@ -47,6 +47,9 @@ export default function TemporaryPlayerBank(){
   setLoading(true);setError('');
   void (async()=>{
    try {
+    const sync=await db.rpc('plato_land_temp_sync_engine');
+    if(sync.error)throw sync.error;
+    if(!active)return;
     const [playerTotal,matchTotal,games,catalog]=await Promise.all([
      db.from('plato_land_temp_players').select('id',{head:true,count:'exact'}),
      db.from('plato_land_temp_player_match_feed').select('id',{head:true,count:'exact'}),
@@ -63,7 +66,7 @@ export default function TemporaryPlayerBank(){
     if(!active)return;
     setEvents(eventRows);setGameTypes(games.data??[]);
     setTotals({players:playerTotal.count??0,matches:matchTotal.count??0,entries:Object.fromEntries(counts)});
-   } catch { if(active)setError('دریافت آمار بانک بازیکنان ناموفق بود.'); }
+   } catch { if(active)setError('همگام‌سازی یا دریافت آمار بانک بازیکنان ناموفق بود؛ به‌روزرسانی را دوباره بزن.'); }
    finally { if(active)setLoading(false); }
   })();
   return ()=>{active=false;};
@@ -72,7 +75,7 @@ export default function TemporaryPlayerBank(){
  const [listLoading,setListLoading]=useState(true),[listError,setListError]=useState('');
  useEffect(()=>{
   const db=supabase;
-  if(!db)return;
+  if(!db||loading||error)return;
   let active=true;
   setListLoading(true);setListError('');
   const timer=setTimeout(async()=>{
@@ -84,11 +87,11 @@ export default function TemporaryPlayerBank(){
    setListLoading(false);
   },query?220:0);
   return ()=>{active=false;clearTimeout(timer);};
- },[page,query,revision]);
+ },[page,query,revision,loading,error]);
 
  useEffect(()=>{
   const db=supabase;
-  if(!db||!selectedId)return;
+  if(!db||!selectedId||loading||error)return;
   let active=true;
   setDetailLoading(true);setDetailError('');
   void (async()=>{
@@ -104,7 +107,7 @@ export default function TemporaryPlayerBank(){
    finally {if(active)setDetailLoading(false);}
   })();
   return ()=>{active=false;};
- },[selectedId,revision]);
+ },[selectedId,revision,loading,error]);
 
  const eventLabel=(key:string)=>events.find(e=>e.event_key===key)?.label||key;
  const player=selectedPlayer;
@@ -115,9 +118,9 @@ export default function TemporaryPlayerBank(){
  const activeGame=gameTypes.find(g=>g.game_key===selectedGameKey)||null;
  const stats=(rows:Match[])=>({played:rows.filter(m=>m.result_status==='completed'||m.result_status==='double_no_show').length,wins:rows.filter(m=>m.result_status==='completed'&&m.winner_player_id===selectedId).length,losses:rows.filter(m=>m.result_status==='completed'&&!!m.winner_player_id&&m.winner_player_id!==selectedId).length,pending:rows.filter(m=>m.result_status==='pending').length});
  const date=(v:string|null)=>{if(!v)return '—';const d=new Date(v);return Number.isNaN(d.getTime())?'—':d.toLocaleString('fa-IR',{timeZone:'Europe/Copenhagen'});};
- const stage=(v:string)=>({round32:'مرحله ۳۲ نفر',cutoff_playoff:'پلی‌آف صعود',individual_game:'بازی انفرادی',individual_decider:'بازی انفرادی تعیین‌کننده',group:'مرحله گروهی',round16:'مرحله ۱۶ نفر',quarter:'یک‌چهارم نهایی',semi:'نیمه‌نهایی',final:'فینال',third_place:'رده‌بندی'} as Record<string,string>)[v]||v;
+ const stage=(v:string)=>({preliminary:'مرحله مقدماتی',round32:'مرحله ۳۲ نفر',cutoff_playoff:'پلی‌آف صعود',individual_game:'بازی انفرادی',individual_decider:'بازی انفرادی تعیین‌کننده',group:'مرحله گروهی',round16:'مرحله ۱۶ نفر',quarter:'یک‌چهارم نهایی',semi:'نیمه‌نهایی',final:'فینال',third_place:'رده‌بندی'} as Record<string,string>)[v]||v;
  const status=(v:string)=>v==='completed'?'انجام‌شده':v==='pending'?'در انتظار':v==='double_no_show'?'عدم حضور دوطرفه':v;
- const entryStatus=(v:string|null)=>v==='pending'?'در انتظار انتخاب':v==='excluded'?'کنار گذاشته‌شده':(v==='selected'||v==='accepted')?'انتخاب‌شده':v==='main'?'اصلی':v==='waitlist'?'انتظار':v==='withdrawn'?'انصراف / خارج‌شده':v||'ثبت‌شده';
+ const entryStatus=(v:string|null)=>({approved:'تأییدشده',registered:'ثبت‌نام‌شده',rejected:'ردشده',approved_reserve:'ذخیره · تأییدشده',registered_reserve:'ذخیره · ثبت‌نام‌شده',pending_reserve:'ذخیره · در انتظار',source_replaced:'عضو جایگزین‌شده',source_unavailable:'سابقه · منبع جاری در دسترس نیست'} as Record<string,string>)[v??'']??(v==='pending'?'در انتظار انتخاب':v==='excluded'?'کنار گذاشته‌شده':(v==='selected'||v==='accepted')?'انتخاب‌شده':v==='main'?'اصلی':v==='waitlist'?'انتظار':v==='withdrawn'?'انصراف / خارج‌شده':v||'ثبت‌شده');
  const choosePlayer=(next:Player|null)=>{
   setSelectedPlayer(next);setSelectedId(next?.id??'');setSelectedGameKey('');setEventFilter('');
   setEntries([]);setMatches([]);setTeamResults([]);setIdHistory([]);setDetailError('');setDetailLoading(Boolean(next));
@@ -139,11 +142,11 @@ export default function TemporaryPlayerBank(){
   setRevision(current=>current+1);
  };
  return <section dir="rtl" style={panel}>
-  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'}}><div><h2 style={{color:'#f6e8c5',fontSize:21,margin:'0 0 5px'}}>بانک دائمی بازیکنان</h2><p style={{...muted,margin:0}}>جست‌وجوی Plato ID و مشاهده سابقه بازی‌ها و مسابقات</p></div><button style={btn} disabled={loading} onClick={()=>setRevision(value=>value+1)}>{loading?'در حال دریافت…':'به‌روزرسانی'}</button></div>
+  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'}}><div><h2 style={{color:'#f6e8c5',fontSize:21,margin:'0 0 5px'}}>بانک دائمی بازیکنان</h2><p style={{...muted,margin:0}}>جست‌وجوی Plato ID و مشاهده سابقه مسابقات قدیمی و موتور جامع</p></div><button style={btn} disabled={loading} onClick={()=>setRevision(value=>value+1)}>{loading?'در حال دریافت…':'به‌روزرسانی'}</button></div>
   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(115px,1fr))',gap:9,marginTop:15}}>{[{label:'کل بازیکنان',value:totals.players},...events.map(t=>({label:'ثبت‌نام '+t.label,value:totals.entries[t.event_key]??0})),{label:'مسابقات ثبت‌شده',value:totals.matches}].map(x=><div key={x.label} style={{background:'#211b12',border:'1px solid #66512d',borderRadius:10,padding:10}}><div style={muted}>{x.label}</div><strong style={{fontSize:22,...gold}}>{loading||error?'—':fa(x.value)}</strong></div>)}</div>
   <label style={{display:'block',...muted,marginTop:15}}>جست‌وجو با Plato ID<input value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}} dir="ltr" autoComplete="off" placeholder="مثلاً omd82" style={{display:'block',width:'100%',boxSizing:'border-box',marginTop:6,padding:12,borderRadius:9,border:'1px solid #705b31',background:'#090a0c',color:'#fff',fontSize:16}}/></label>
   {error&&<p role="alert" style={{color:'#f0aaaa',overflowWrap:'anywhere'}}>{error}</p>}
-  {loading?<p style={muted}>در حال دریافت اطلاعات بازیکنان…</p>:<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:12,marginTop:12}}>
+  {loading?<p style={muted}>در حال دریافت اطلاعات بازیکنان…</p>:error?null:<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:12,marginTop:12}}>
    <div style={{border:'1px solid #51452d',borderRadius:10,padding:10,background:'#151515',maxHeight:360,overflowY:'auto'}}><strong style={gold}>فهرست بازیکنان · {fa(searchCount)} مورد</strong>{listLoading?<p style={muted}>در حال دریافت فهرست…</p>:listError?<p role="alert">{listError}</p>:players.length===0?<p style={muted}>بازیکنی با این شناسه پیدا نشد.</p>:players.map(p=><button key={p.id} type="button" onClick={()=>choosePlayer(p)} style={{display:'block',width:'100%',textAlign:'left',direction:'ltr',marginTop:7,padding:10,borderRadius:8,border:selectedId===p.id?'1px solid #e4c77e':'1px solid #39342b',background:selectedId===p.id?'#302515':'#101113',color:'#f4ead2',cursor:'pointer',fontWeight:700}}>{p.plato_id}</button>)}{searchCount>25&&<div style={{display:'flex',gap:8,marginTop:12}}><button style={btn} disabled={listLoading||page===0} onClick={()=>setPage(page-1)}>قبلی</button><button style={btn} disabled={listLoading||(page+1)*25>=searchCount} onClick={()=>setPage(page+1)}>بعدی</button></div>}</div>
    <div style={player?{position:'fixed',inset:0,zIndex:10000,background:'rgba(0,0,0,.82)',backdropFilter:'blur(4px)',padding:'max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom))',boxSizing:'border-box',overflowY:'auto',display:'flex',justifyContent:'center',alignItems:'center'}:{minWidth:0}}>{!player?<div style={{border:'1px dashed #66512d',borderRadius:10,padding:18,color:'#aaa',textAlign:'center'}}>برای مشاهده پرونده، یک Plato ID را انتخاب کن.</div>:<div role="dialog" aria-modal="true" aria-label="پرونده کامل بازیکن" style={{width:'100%',maxWidth:760,maxHeight:'100%',overflowY:'auto',position:'relative',background:'#111214',border:'1px solid #b18b45',borderRadius:16,padding:14,boxSizing:'border-box',boxShadow:'0 18px 70px rgba(0,0,0,.65)'}}>
     <button type="button" aria-label="بستن پرونده بازیکن" onClick={()=>choosePlayer(null)} style={{position:'sticky',top:0,marginRight:'auto',display:'block',width:42,height:42,borderRadius:22,border:'1px solid #b18b45',background:'#2a2115',color:'#f6e8c5',fontSize:28,lineHeight:1,cursor:'pointer',zIndex:2}}>×</button>
