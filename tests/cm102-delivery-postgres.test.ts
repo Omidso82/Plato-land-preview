@@ -35,7 +35,9 @@ Deno.test('CM102 restricted real PostgreSQL publication/preview/destination/rece
     const publicResponse=await server(request('/api/published-tournaments?id='+id(1),undefined,''));
     assertEquals(publicResponse.status,200);
     const doc=await publicResponse.json();
-    assertEquals(doc.roster.length,4);
+    const expectedRoster=(await pool.query("select count(*)::int count from public.registrations where tournament_id=$1 and status in ('approved','registered') and not is_reserve",[id(1)])).rows[0].count;
+    assert(expectedRoster>0);
+    assertEquals(doc.roster.length,expectedRoster);
     assert(!JSON.stringify(doc).includes('registration_id'));
     const preview=await get();
     if(preview.status!==200)throw Error('restricted preview: '+preview.status+' '+await preview.text());
