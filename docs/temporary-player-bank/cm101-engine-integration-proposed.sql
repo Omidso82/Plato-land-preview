@@ -6,13 +6,13 @@ set local lock_timeout = '5s';
 
 create or replace function private.cm101_bank_sync_engine()
 returns void language plpgsql security definer set search_path = '' as $$
-declare item record; candidate record; v_player uuid; v_seen uuid[]; v_game text; v_label text; v_event text;
+declare item record; candidate record; v_player uuid; v_seen uuid[]; v_game text; v_label text; v_event text; v_changed bigint;
 begin
   perform pg_catalog.pg_advisory_xact_lock(101, 20261220);
   for item in
     select t.id,t.title,t.game_type
     from public.tournaments t
-    where t.status in ('published','completed') or exists(select 1 from public.registrations r where r.tournament_id=t.id)
+    where t.status in ('published','ongoing','completed') or exists(select 1 from public.registrations r where r.tournament_id=t.id)
     order by t.id
   loop
     -- Explicit links identify a canonical existing legacy event; never duplicate it.
@@ -62,10 +62,27 @@ begin
         registered_at=least(plato_land_temp_player_entries.registered_at,excluded.registered_at),source_table=excluded.source_table,updated_at=now()
       where (plato_land_temp_player_entries.registration_id,plato_land_temp_player_entries.registration_status,plato_land_temp_player_entries.source_table)
         is distinct from (excluded.registration_id,excluded.registration_status,excluded.source_table);
+      get diagnostics v_changed = row_count;
+      if v_changed > 0 then update public.plato_land_temp_players set last_seen_at=now() where id=v_player; end if;
     end loop;
     update public.plato_land_temp_player_entries
       set registration_id=null,registration_status='source_unavailable',updated_at=now()
       where event_key=v_event and registration_id is not null and not (player_id=any(v_seen));
+    -- Recover former members even if the replacement predated the first bank sync.
+    for candidate in
+      select h.before_member->>'plato_id' plato_id,(h.before_member->>'created_at')::timestamptz registered_at
+      from private.p05_member_history h join public.registrations r on r.id=h.registration_id
+      where r.tournament_id=item.id and length(btrim(h.before_member->>'plato_id')) between 2 and 80
+      order by h.created_at,h.id
+    loop
+      select h.player_id into v_player from public.plato_land_temp_player_id_history h where h.plato_id_normalized=lower(btrim(candidate.plato_id));
+      if v_player is null then v_player := public.plato_land_temp_upsert_player(candidate.plato_id); end if;
+      if v_player is null or v_player=any(v_seen) then continue; end if;
+      insert into public.plato_land_temp_player_entries(player_id,event_key,game_type_key,registration_id,registration_status,registered_at,source_table)
+        values(v_player,v_event,v_game,null,'source_replaced',candidate.registered_at,'registration_members')
+      on conflict(event_key,player_id) do update set registration_status='source_replaced',updated_at=now()
+      where plato_land_temp_player_entries.registration_status='source_unavailable';
+    end loop;
   end loop;
 end $$;
 revoke all on function private.cm101_bank_sync_engine() from public,anon,authenticated,service_role;
@@ -92,7 +109,8 @@ returns table(id text,event_key text,game_type_key text,source_match_key text,st
  winner_player_id uuid,result_status text,played_at timestamptz)
 language sql stable security definer set search_path='' as $$
 with authorized as (
- select 1 from public.user_roles u where auth.uid() is not null and u.user_id=(select auth.uid()) and u.role in ('owner','مالک کل')
+ select 1 where (auth.uid() is not null and exists(select 1 from public.user_roles u where u.user_id=(select auth.uid()) and u.role in ('owner','مالک کل')))
+ or current_setting('role',true)='service_role' or session_user='service_role'
 ), engine as (
  select t.id,e.event_key,e.game_type_key from authorized
  cross join public.tournaments t join public.plato_land_temp_events e on e.event_key='engine:'||t.id::text
@@ -105,29 +123,49 @@ with authorized as (
  case when m.winner_id=m.player_one_id then 1 when m.winner_id=m.player_two_id then 2 end winner_side,
  case when m.status='completed' and m.p03_outcome='double_no_show' then 'double_no_show'
       when m.status='completed' then 'completed' else 'pending' end result_status,
- case when m.status='completed' then m.updated_at end played_at
+ case when m.status='completed' then m.updated_at end played_at,
+ r1.registration_type='team' is_team,m.p05_team_legs legs
  from engine e join public.matches m on m.tournament_id=e.id
  join public.registrations r1 on r1.tournament_id=e.id and r1.player_id=m.player_one_id
  join public.registrations r2 on r2.tournament_id=e.id and r2.player_id=m.player_two_id
  where (m.p03_group_id is not null or m.p03_playoff)
  and m.status in ('scheduled','in_progress','completed','disputed')
- and coalesce(r1.registration_type,'individual')='individual' and coalesce(r2.registration_type,'individual')='individual'
+ and r1.registration_type=r2.registration_type
 ), knocks as (
  select e.event_key,e.game_type_key,'knockout:'||(x.value->>'key') as match_key,
  case x.value->>'stage' when 'R32' then 'round32' when 'R16' then 'round16' when 'R8' then 'quarter' when 'R4' then 'semi' else x.value->>'stage' end stage,
- null::text group_name,null::date match_date,coalesce(a.slot->>'plato_id',r1.plato_id) plato_a,coalesce(b.slot->>'plato_id',r2.plato_id) plato_b,
+ null::text group_name,((x.value->>'scheduled_at')::timestamptz at time zone 'Asia/Tehran')::date match_date,coalesce(a.slot->>'plato_id',r1.plato_id) plato_a,coalesce(b.slot->>'plato_id',r2.plato_id) plato_b,
  (x.value->>'score_one')::integer score_a,(x.value->>'score_two')::integer score_b,
  case when x.value->>'winner_registration_id'=a.slot->>'registration_id' then 1 when x.value->>'winner_registration_id'=b.slot->>'registration_id' then 2 end winner_side,
- case when x.value->>'winner_registration_id' in (a.slot->>'registration_id',b.slot->>'registration_id') and x.value->>'score_one' is not null and x.value->>'score_two' is not null then 'completed' else 'pending' end result_status,
- case when x.value->>'winner_registration_id' in (a.slot->>'registration_id',b.slot->>'registration_id') then (x.value->>'updated_at')::timestamptz end played_at
+ case when x.value#>>'{p04_decision,kind}'='double_no_show' then 'double_no_show'
+      when x.value->>'winner_registration_id' in (a.slot->>'registration_id',b.slot->>'registration_id') then 'completed' else 'pending' end result_status,
+ case when x.value#>>'{p04_decision,kind}'='double_no_show' or x.value->>'winner_registration_id' in (a.slot->>'registration_id',b.slot->>'registration_id')
+      then coalesce(history.recorded_at,(x.value->>'updated_at')::timestamptz) end played_at,
+ r1.registration_type='team' is_team,x.value#>'{p04_decision,teamLegs}' legs
  from engine e join public.tournament_knockout_draws d on d.tournament_id=e.id
  cross join lateral jsonb_array_elements(d.draw->'matches') x(value)
  cross join lateral (select private.resolve_tournament_knockout_slot(x.value->'slot_one',d.draw->'matches') slot) a
  cross join lateral (select private.resolve_tournament_knockout_slot(x.value->'slot_two',d.draw->'matches') slot) b
  join public.registrations r1 on r1.tournament_id=e.id and r1.id::text=a.slot->>'registration_id'
  join public.registrations r2 on r2.tournament_id=e.id and r2.id::text=b.slot->>'registration_id'
- where coalesce(r1.registration_type,'individual')='individual' and coalesce(r2.registration_type,'individual')='individual'
-), results as (select * from groups union all select * from knocks)
+ left join lateral (select max(h.created_at) recorded_at from public.tournament_knockout_result_history h
+   where h.tournament_id=e.id and h.match_key=x.value->>'key') history on true
+ where r1.registration_type=r2.registration_type
+), canonical as (select * from groups union all select * from knocks), results as (
+ select event_key,game_type_key,match_key,stage,group_name,match_date,plato_a,plato_b,score_a,score_b,winner_side,result_status,played_at
+ from canonical where not is_team
+ union all
+ -- Only actual recorded member legs enter individual statistics; never duplicate team aggregates.
+ select c.event_key,c.game_type_key,c.match_key||':leg:'||md5(lower(btrim(leg.value->>'first'))||':'||lower(btrim(leg.value->>'second'))),
+ c.stage,c.group_name,c.match_date,leg.value->>'first',leg.value->>'second',
+ (leg.value#>>'{scores,0}')::integer,(leg.value#>>'{scores,1}')::integer,
+ case when leg.value->>'forfeitWinner'='0' then 1 when leg.value->>'forfeitWinner'='1' then 2
+      when (leg.value#>>'{scores,0}')::integer>(leg.value#>>'{scores,1}')::integer then 1
+      when (leg.value#>>'{scores,1}')::integer>(leg.value#>>'{scores,0}')::integer then 2 end,
+ 'completed',c.played_at
+ from canonical c cross join lateral jsonb_array_elements(case when jsonb_typeof(c.legs)='array' then c.legs else '[]'::jsonb end) leg(value)
+ where c.is_team and c.result_status='completed'
+)
 select r.event_key||':'||r.match_key,r.event_key,r.game_type_key,r.match_key,r.stage,r.group_name,r.match_date,
  a.player_id,r.plato_a,b.player_id,r.plato_b,r.score_a,r.score_b,
  case when r.result_status='completed' then case r.winner_side when 1 then a.player_id when 2 then b.player_id end end,
