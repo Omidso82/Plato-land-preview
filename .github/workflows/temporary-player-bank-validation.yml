@@ -18,6 +18,7 @@ permissions:
 
 jobs:
   validate:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/cm101-player-bank-candidate'
     name: Typecheck and production build
     runs-on: ubuntu-latest
     steps:
@@ -33,3 +34,25 @@ jobs:
         run: npm run typecheck
       - name: Vite production build
         run: npm run build
+
+  cm101-postgres:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/cm101-player-bank-candidate'
+    name: CM101 isolated PostgreSQL 17 only
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      PGPORT: 55432
+      PGDATABASE: plato_cm101_test
+      PGPASSWORD: cm101-ci-synthetic-only
+      CM101_TEST_ONLY: '1'
+    steps:
+      - name: Checkout exact manual candidate
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start existing runner-local PostgreSQL 17
+        run: bash scripts/start-ci-postgres17.sh plato_cm101_test
+      - name: Run CM101 integration fixture only
+        run: node docs/temporary-player-bank/cm101-engine-integration-test.mjs
