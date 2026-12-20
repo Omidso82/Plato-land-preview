@@ -17,6 +17,7 @@ import {createRoot} from 'react-dom/client';
 import AdaptiveTournamentAdmin from './AdaptiveTournamentAdmin';
 import UniversalPredictionPage from './UniversalPredictionPage';
 import TournamentPublicationPage from './TournamentPublicationPage';
+import {AuthProfileProvider} from './AuthProfileContext';
 const params=new URLSearchParams(location.search);
 const publication=params.get('publication');
 const syntheticPublicTitle=publication==='football'?'لیگ فوتبال مصنوعی':'مانستر مصنوعی';
@@ -62,11 +63,11 @@ window.fetch=async (input,init)=>{
  if(endpoint==='published-tournaments')return id==='unpublished'?response({error:'not published'},404):response({groupMatches:[],knockoutMatches:[]});
  return response({questions:[{id:'q-'+id,title:'Question '+id,status:'draft',closes_at:'2027-01-01T00:00:00Z',spec:{kind:'champion',options:[]},own_answer:null,is_open:false}]});
 };
-createRoot(document.getElementById('root')!).render(publication?<TournamentPublicationPage/>:params.has('standalone')?<UniversalPredictionPage getToken={getToken}/>:<AdaptiveTournamentAdmin getToken={getToken}/>);
+createRoot(document.getElementById('root')!).render(publication?<AuthProfileProvider><TournamentPublicationPage/></AuthProfileProvider>:params.has('standalone')?<UniversalPredictionPage getToken={getToken}/>:<AdaptiveTournamentAdmin getToken={getToken}/>);
 `;
 function cdp(method,params={},sid){return new Promise((resolve,reject)=>{const id=++seq;const timeout=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout '+method))},15000);pending.set(id,{resolve:x=>{clearTimeout(timeout);resolve(x)},reject:e=>{clearTimeout(timeout);reject(e)}});chrome.stdio[3].write(JSON.stringify({id,method,params,...(sid?{sessionId:sid}:{})})+'\0')})}
 async function ev(expression){const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true},session);if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value}
-async function waitFor(expression){for(let i=0;i<100;i++){try{if(await ev(expression))return}catch{}await delay(100)}throw Error('Missing UI: '+expression)}
+async function waitFor(expression){for(let i=0;i<100;i++){try{if(await ev(expression))return}catch{}await delay(100)}throw Error('Missing UI: '+expression+'; '+JSON.stringify(await ev('({url:location.href,text:document.body?.innerText?.slice(0,500)})')))}
 async function navigate(search=''){await cdp('Page.navigate',{url:'http://127.0.0.1:4189/'+html+search},session);await waitFor('location.search==='+JSON.stringify(search)+'&&!!document.querySelector(".p05-admin,.p07-page,.p06-page")')}
 const tab='[aria-label="بخش‌های مدیریت"] button';
 const hasTab='[...document.querySelectorAll('+JSON.stringify(tab)+')].some(b=>b.textContent==="پیش‌بینی‌ها")';
@@ -78,7 +79,7 @@ try{
  process.env.VITE_P07_PREDICTIONS='true';process.env.VITE_P08_API_TRANSPORT='supabase';
  server=await createServer({server:{host:'127.0.0.1',port:4189,strictPort:true}});await server.listen();
  chrome=spawn(chromePath,['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--remote-debugging-pipe','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe']});
- chrome.stdio[4].setEncoding('utf8');chrome.stdio[4].on('data',c=>{buf+=c;let n;while((n=buf.indexOf('\0'))>=0){const raw=buf.slice(0,n);buf=buf.slice(n+1);if(!raw)continue;const x=JSON.parse(raw),p=pending.get(x.id);if(p){pending.delete(x.id);x.error?p.reject(Error(x.error.message)):p.resolve(x.result)}}});
+ chrome.stdio[4].setEncoding('utf8');chrome.stdio[4].on('data',c=>{buf+=c;let n;while((n=buf.indexOf('\0'))>=0){const raw=buf.slice(0,n);buf=buf.slice(n+1);if(!raw)continue;const x=JSON.parse(raw),p=pending.get(x.id);if(x.method==='Runtime.exceptionThrown')console.error('BROWSER_EXCEPTION',x.params.exceptionDetails.exception?.description??x.params.exceptionDetails.text);if(p){pending.delete(x.id);x.error?p.reject(Error(x.error.message)):p.resolve(x.result)}}});
  const t=await cdp('Target.createTarget',{url:'about:blank'});session=(await cdp('Target.attachToTarget',{targetId:t.targetId,flatten:true})).sessionId;
  await cdp('Page.enable',{},session);await cdp('Runtime.enable',{},session);
  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true,screenWidth:390,screenHeight:844},session);
