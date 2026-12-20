@@ -39,8 +39,9 @@ begin
   insert into public.plato_land_prediction_audit_events
     (campaign_id, actor_user_id, action, before_state, after_state, created_at)
   values (
-    c.id, null, 'cm99_expand_series4_final_exact_score_options',
+    c.id, null, 'updated',
     jsonb_build_object(
+      'operation', 'cm99_expand_series4_final_exact_score_options',
       'campaign', to_jsonb(c),
       'entries_count', (select count(*) from public.plato_land_prediction_entries where campaign_id = c.id)
     ),
