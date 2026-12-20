@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {scoreOption,scoreOptions,actualOption} from '../src/exactScore.ts';
 
-const config={players:['_Rz_','ghashang'],target:5,maxScore:7} as const;
+const config:{players:[string,string];target:number;maxScore:number}={players:['_Rz_','ghashang'],target:5,maxScore:7};
 
 test('Series 4 final allows independent 5, 6, or 7 winner scores and 0–4 loser scores',()=>{
- const options=scoreOptions({...config,players:[...config.players]});
+ const options=scoreOptions({...config,players:[...config.players] as [string,string]});
  assert.equal(options.length,30);
  assert.equal(scoreOption({...config,players:[...config.players]},6,4),'_Rz_ | 6-4');
  assert.equal(scoreOption({...config,players:[...config.players]},4,7),'ghashang | 7-4');
