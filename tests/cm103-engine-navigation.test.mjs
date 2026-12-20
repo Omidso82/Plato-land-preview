@@ -51,3 +51,17 @@ test('invalid input cannot inject a return URL or choose a missing tournament',(
  assert.equal(n.eventFromList('invalid',[{id:other},{id}]),other);
  assert.equal(n.eventFromList(id,[]),'');
 });
+
+test('CM106 publication registration roundtrip retains exact tournament and allowlisted parent',()=>{
+ for(const origin of ['directory-active','directory-upcoming','publication-active','telegram','telegram-adaptive',null]){
+  const registration=u(n.publicationRegistrationLink(id,origin));
+  assert.equal(registration.searchParams.get('tournament'),id);
+  assert.equal(registration.searchParams.get('from'),'publication-detail');
+  const parent=n.tournamentExperienceBack(id,registration.searchParams.get('from'),registration.searchParams.get('publicationFrom'));
+  assert.equal(parent.href,n.enginePublicationLink(id,origin??undefined));
+ }
+ const malicious=u(n.publicationRegistrationLink(id,'https://evil.invalid'));
+ assert.equal(malicious.searchParams.has('publicationFrom'),false);
+ assert.equal(n.tournamentExperienceBack(id,'publication-detail','//evil.invalid').href,n.enginePublicationLink(id));
+ assert.equal(n.tournamentExperienceBack('invalid','publication-detail','telegram','upcoming').href,'/#temporary-upcoming');
+});
