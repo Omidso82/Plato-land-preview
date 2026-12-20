@@ -203,6 +203,20 @@ jobs:
           path: artifacts/series4-iphone/
           if-no-files-found: warn
 
+  cm107-public-roster-postgres:
+    runs-on: ubuntu-latest
+    env:
+      PGPORT: 55432
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start isolated PostgreSQL 17 without Docker Hub
+        env:
+          PGPASSWORD: postgres
+        run: bash scripts/start-ci-postgres17.sh plato_cm107
+      - name: Test CM107 live public registration roster and security
+        env:
+          PGPASSWORD: postgres
+        run: psql --host 127.0.0.1 --username postgres --dbname plato_cm107 -v ON_ERROR_STOP=1 -f tests/p08-cm107-live-roster.sql
   series4-postgres-rpc:
     runs-on: ubuntu-latest
     env:
