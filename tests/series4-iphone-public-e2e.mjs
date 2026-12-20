@@ -29,7 +29,7 @@ async function waitForLoaded() { const until=Date.now()+45000; let state; while(
 async function screenshot(name) { const shot=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,fromSurface:true},sessionId); const path=`${outDir}/${name}.png`; await writeFile(path,Buffer.from(shot.data,'base64')); return path; }
 try {
  const created=await cdp('Target.createTarget',{url:'about:blank'});const attached=await cdp('Target.attachToTarget',{targetId:created.targetId,flatten:true});sessionId=attached.sessionId;
- const readonlyGuard=`(()=>{const original=window.fetch.bind(window);const safe=new Set(['plato_temp_public_series4_active','plato_public_prediction_series_status','plato_temp_public_archive_status','series4_public_prediction_campaigns','plato_temp_public_series3_active','tournament_knockout_public_index','tournament_public_experience']);window.__r140BlockedWrites=[];window.fetch=(input,init={})=>{const u=new URL(typeof input==='string'?input:input.url,location.href);const method=String(init.method||(input instanceof Request?input.method:'GET')).toUpperCase();const rpc=u.pathname.match(/\\/rpc\\/([^/]+)$/)?.[1];if(u.hostname.endsWith('.supabase.co')&&!['GET','HEAD','OPTIONS'].includes(method)&&!(method==='POST'&&((rpc&&safe.has(rpc))||u.pathname==='/storage/v1/object/list/series3-slides'))){window.__r140BlockedWrites.push({method,path:u.pathname});return Promise.reject(new Error('R140 read-only browser guard blocked '+method+' '+u.pathname));}return original(input,init)}})()`;
+ const readonlyGuard=`(()=>{const original=window.fetch.bind(window);const safe=new Set(['plato_temp_public_series4_active','plato_temp_public_series4_archive','plato_public_prediction_archive','plato_public_prediction_series_status','plato_temp_public_archive_status','series4_public_prediction_campaigns','plato_temp_public_series3_active','tournament_knockout_public_index','tournament_public_experience']);window.__r140BlockedWrites=[];window.fetch=(input,init={})=>{const u=new URL(typeof input==='string'?input:input.url,location.href);const method=String(init.method||(input instanceof Request?input.method:'GET')).toUpperCase();const rpc=u.pathname.match(/\\/rpc\\/([^/]+)$/)?.[1];if(u.hostname.endsWith('.supabase.co')&&!['GET','HEAD','OPTIONS'].includes(method)&&!(method==='POST'&&((rpc&&safe.has(rpc))||u.pathname==='/storage/v1/object/list/series3-slides'))){window.__r140BlockedWrites.push({method,path:u.pathname});return Promise.reject(new Error('R140 read-only browser guard blocked '+method+' '+u.pathname));}return original(input,init)}})()`;
  await cdp('Page.addScriptToEvaluateOnNewDocument',{source:readonlyGuard},sessionId);
  await cdp('Page.enable',{},sessionId); await cdp('Runtime.enable',{},sessionId); await cdp('Network.enable',{},sessionId);
  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:3,mobile:true,screenWidth:390,screenHeight:844},sessionId);
@@ -148,6 +148,58 @@ try {
    detail:{expected:expectedAnnouncements?.length??null,visible:actualAnnouncements.length}});
   await evaluate(`(()=>document.querySelector('#temporary-tab-active')?.click())()`); await delay(300);
   await navigate(home.href); await delay(700);
+ // Series 4 is a live lifecycle, not permanently active. Compare against its public read-only archive status.
+ async function publicRpcPayload(name){
+  const deadline=Date.now()+15000;
+  while(Date.now()<deadline){
+   const hit=[...events].reverse().find(e=>e.method==='Network.responseReceived'&&requestUrls.get(e.params.requestId)?.path==='/rest/v1/rpc/'+name&&e.params.response.status===200&&events.some(f=>f.method==='Network.loadingFinished'&&f.params.requestId===e.params.requestId));
+   if(hit){try{const p=await cdp('Network.getResponseBody',{requestId:hit.params.requestId},sessionId);return JSON.parse(p.base64Encoded?Buffer.from(p.body,'base64').toString('utf8'):p.body)}catch{}}
+   await delay(200);
+  }
+  throw Error('Missing public read-only RPC: '+name);
+ }
+ const series4Lifecycle=await publicRpcPayload('plato_temp_public_archive_status');
+ if(typeof series4Lifecycle?.series4!=='boolean')throw Error('Missing Series 4 public archive status');
+ if(series4Lifecycle.series4){
+  await evaluate("document.querySelector('#temporary-tab-archive')?.click()");
+  let card=null;
+  for(let i=0;i<60;i++){
+   card=await evaluate("(()=>{const cards=[...document.querySelectorAll('.tournament-directory__card')].filter(c=>/سری چهارم/.test(c.innerText));const c=cards.find(c=>c.closest('#temporary-archive'));return c?{count:cards.length,href:c.querySelector('a[href]')?.getAttribute('href'),visible:!c.closest('[role=tabpanel]')?.hidden}:null})()");
+   if(card?.visible)break;await delay(200);
+  }
+  report.checks.push({name:'Series 4 archive card matches actual public lifecycle',pass:card?.count===1&&card?.visible&&card?.href==='/series4-archive/',detail:card});
+  if(!card||card.href!=='/series4-archive/')throw Error('Missing canonical archived Series 4 card');
+  await evaluate("(()=>{const c=[...document.querySelectorAll('#temporary-archive .tournament-directory__card')].find(x=>/سری چهارم/.test(x.innerText));c?.querySelector('a[href]')?.click()})()");
+  await delay(700);
+  report.checks.push({name:'archive card navigation',pass:await evaluate("location.pathname==='/series4-archive/'")});
+  await navigate(new URL('/series4-archive/',base).href);
+  async function awaitArchive(){
+   for(let i=0;i<80;i++){if(await evaluate("!!document.querySelector('#series4-knockout .tarchive-scored-match')"))return;await delay(200)}
+   throw Error('Series 4 archive did not render knockout scores');
+  }
+  await awaitArchive();const first=await evaluate('location.pathname');
+  events.length=0;await cdp('Page.reload',{ignoreCache:true},sessionId);await delay(400);await awaitArchive();
+  const archive=await publicRpcPayload('plato_temp_public_series4_archive');
+  const actual=await evaluate("(()=>{const root=document.querySelector('#series4-knockout');root.querySelectorAll('details').forEach(d=>d.open=true);return {knockout:[...root.querySelectorAll('li.tarchive-scored-match')].map(li=>({a:li.querySelectorAll('bdi')[0]?.textContent,b:li.querySelectorAll('bdi')[1]?.textContent,scores:[...li.querySelectorAll('.tarchive-match-player strong')].map(s=>s.textContent)})),groups:document.querySelectorAll('#series4-groups .tarchive-matches li').length,podium:[...document.querySelectorAll('#series4-podium bdi')].map(x=>x.textContent),route:location.pathname,back:document.querySelector('a[href=\"/#temporary-archive\"]')?.getAttribute('href'),fits:document.documentElement.scrollWidth<=document.documentElement.clientWidth}})()");
+  const {bracket,scores,groups}=archive;
+  const known=new Set(groups.flatMap(g=>[g.player_a,g.player_b]));
+  const results=new Map(scores.map(r=>[r.match_id,r]));
+  const entrants=new Map(),expected=[];
+  const matchById=new Map();
+  const decided=(id,loser=false)=>{const a=entrants.get(id),r=results.get(id);return a&&r&&r.score_a!==r.score_b?a[(r.score_a>r.score_b)!==loser?0:1]:null};
+  for(const [i,round] of [bracket.firstRound,...bracket.laterRounds,[bracket.thirdPlace]].entries())for(const m of round){
+   const pair=i===0?[m.a.plato_id,m.b.plato_id]:[decided(m.fromA,m.id.startsWith('THIRD')),decided(m.fromB,m.id.startsWith('THIRD'))];
+   entrants.set(m.id,pair);const r=results.get(m.id);if(!r)throw Error('Missing archived score '+m.id);
+   expected.push({a:pair[0],b:pair[1],scores:[r.score_a,r.score_b]});matchById.set(m.id,pair);
+  }
+  const parseNum=s=>Number(s.replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)));
+  const normalize=list=>list.map(x=>JSON.stringify([x.a,x.b,...x.scores.map(v=>typeof v==='string'?parseNum(v):v)])).sort();
+  const final=bracket.laterRounds.at(-1)[0].id,third=bracket.thirdPlace.id;
+  const pod=[decided(final),decided(final,true),decided(third)];
+  report.checks.push({name:'archived Series 4 direct access and reload',pass:first==='/series4-archive/'&&actual.route==='/series4-archive/'&&actual.back==='/#temporary-archive'&&actual.fits});
+  report.checks.push({name:'all archived knockout identities, oriented scores and podium match actual public source',pass:expected.length===16&&actual.knockout.length===16&&expected.every(x=>known.has(x.a)&&known.has(x.b))&&JSON.stringify(normalize(actual.knockout))===JSON.stringify(normalize(expected))&&JSON.stringify(actual.podium)===JSON.stringify(pod)&&actual.groups===groups.length&&groups.length===48,detail:{expected:expected.length,rendered:actual.knockout.length,groups:actual.groups,podium:actual.podium.length}});
+  report.screenshots.push(await screenshot('series4-archive-iphone-390x844'));
+ }else{
  let link=null;const homeDeadline=Date.now()+20000;while(Date.now()<homeDeadline){link=await evaluate(`(()=>{const card=[...document.querySelectorAll('.tournament-directory__card')].find(x=>/سری چهارم/.test(x.innerText));const a=card?.querySelector('a[href]');return a?{text:a.innerText.trim(),href:a.getAttribute('href')}:null})()`);if(link)break;await delay(250);}
  report.activeCard=link;
  if(!link) report.checks.push({name:'home active series 4 card',pass:false,detail:'No visible Series 4 card in guest home'});
@@ -276,11 +328,12 @@ try {
   report.series4BracketState={graphIdsValid,sourceEdgesValid,sourceSlotsMatch,feederCountValid,stageChecks,resolvedFeederSlotCount:resolvedFeederSlots.length,unresolvedFeederSlotCount:unresolvedFeederSlots.length,viewsMatch,bracketValid};
   report.checks.push({name:'public bracket preserves source IDs and maps resolved and unresolved feeders to the correct player slots',pass:feederCheck&&bracketValid&&viewsMatch,detail:report.series4BracketState});
  }
+ }
  report.screenshots.push(await screenshot('series4-current-viewport'));
  const back=await cdp('Page.navigate',{url:new URL('/#temporary-competition-entry',base).href},sessionId); await delay(600); report.competitionDirectory={url:await evaluate('location.href'),title:await evaluate('document.title')};
  report.blockedWrites=await evaluate('window.__r140BlockedWrites||[]');
  // PostgREST invokes read-only public RPCs with HTTP POST. Permit only this exact, reviewed RPC allowlist; every other POST/mutation remains a failure.
- const unsafeApi=report.apiRequests.filter(x=>x.method!=='GET'&&x.method!=='HEAD'&&x.method!=='OPTIONS'&&!(x.method==='POST'&&((x.path.startsWith('/rest/v1/rpc/')&&['plato_temp_public_series4_active','plato_public_prediction_series_status','plato_temp_public_archive_status','series4_public_prediction_campaigns','plato_temp_public_series3_active','tournament_knockout_public_index','tournament_public_experience'].includes(x.path.split('/').pop()))||x.path==='/storage/v1/object/list/series3-slides')));
+ const unsafeApi=report.apiRequests.filter(x=>x.method!=='GET'&&x.method!=='HEAD'&&x.method!=='OPTIONS'&&!(x.method==='POST'&&((x.path.startsWith('/rest/v1/rpc/')&&['plato_temp_public_series4_active','plato_temp_public_series4_archive','plato_public_prediction_archive','plato_public_prediction_series_status','plato_temp_public_archive_status','series4_public_prediction_campaigns','plato_temp_public_series3_active','tournament_knockout_public_index','tournament_public_experience'].includes(x.path.split('/').pop()))||x.path==='/storage/v1/object/list/series3-slides')));
  report.checks.push({name:'production-backed browser stayed read-only',pass:report.blockedWrites.length===0&&unsafeApi.length===0,detail:{blocked:report.blockedWrites,unsafeApi}});
 
 } catch(error) { report.fatal=String(error?.stack||error); }
