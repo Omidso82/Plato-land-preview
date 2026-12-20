@@ -6,15 +6,17 @@ import { tournamentRuntimeRouteAllowed } from './featureGate.ts';
 import type { GroupPgConnection } from '../../../src/postgresTournamentGroupStore.ts';
 import { createTournamentRouter } from './router.ts';
 import { limitedTournamentConnection } from './runtime.ts';
+import { createTelegramDelivery } from './telegramDelivery.ts';
 
 // Default remains admin-only. Separate P06/P07 gates require explicit release acceptance.
- // Telegram delivery remains unavailable; no sender is configured.
+// Delivery stays disabled unless the dedicated enable flag and explicit destination allowlist are configured.
 function configure() {
   const enabled=Deno.env.get('P08_RUNTIME_ENABLED');
   if(enabled==='false')throw new Error('Tournament runtime is disabled');
   const acceptanceReadOnly=enabled!=='true';
   const publicationEnabled=!acceptanceReadOnly&&Deno.env.get('P08_PUBLICATION_ENABLED')==='true';
   const predictionsEnabled=publicationEnabled&&Deno.env.get('P08_PREDICTIONS_ENABLED')==='true';
+  const delivery=publicationEnabled?createTelegramDelivery(key=>Deno.env.get(key)):undefined;
   const authOrigin = new URL(Deno.env.get('SUPABASE_URL')??'');
   const publicKey = Deno.env.get('SUPABASE_ANON_KEY')??'';
   const password = Deno.env.get('P08_DATABASE_PASSWORD')??'';
@@ -47,7 +49,7 @@ function configure() {
   const route=createTournamentRouter(verify,identity=>{
     const authenticate=()=>({auth:{getUser:()=>Promise.resolve({data:{user:identity},error:null})}});
     return {admin:createAdaptiveAdmin(connect,authenticate),
-      publication:publicationEnabled?createPublicationServer(connect,authenticate,undefined,true):async()=>Response.json({error:'این مسیر فعال نیست.'},{status:403}),
+      publication:publicationEnabled?createPublicationServer(connect,authenticate,delivery,true):async()=>Response.json({error:'این مسیر فعال نیست.'},{status:403}),
       prediction:predictionsEnabled?createPredictionServer(connect,authenticate,true):async()=>Response.json({error:'این مسیر فعال نیست.'},{status:403})};
   });
   return async(request:Request)=>{
@@ -84,3 +86,4 @@ let handler: ReturnType<typeof configure> | undefined;
 try { handler=configure(); } catch { /* The endpoint stays closed until explicitly configured. */ }
 Deno.serve(request=>handler?.(request)??Response.json({error:'سرویس در دسترس نیست.'},
   {status:503,headers:{'Cache-Control':'no-store'}}));
+

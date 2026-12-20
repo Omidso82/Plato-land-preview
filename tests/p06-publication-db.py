@@ -29,6 +29,10 @@ with psycopg.connect(dsn+'postgres',autocommit=True) as db:
     end $$;""")
     if db.execute("select exists(select 1 from pg_roles where rolname='p08_match_writer')").fetchone()[0]:
         raise SystemExit('Use a cluster without a pre-existing P08 writer role')
+    if not p07:
+        if db.execute("select exists(select 1 from pg_roles where rolname='p08_ir_service')").fetchone()[0]:
+            raise SystemExit('Use a cluster without a pre-existing CM102 runtime role')
+        db.execute('create role p08_ir_service nologin')
     db.execute(f"create database {database} template template0 owner postgres")
 try:
     with psycopg.connect(dsn+database,autocommit=True) as db:
@@ -59,6 +63,13 @@ try:
             db.execute(f"grant select on public.{table} to anon")
             db.execute(f"create policy fixture_public on public.{table} for select to anon,authenticated using(true)")
         db.execute(sql('ops/universal-tournament/p06/20261216050000_publication_candidate.sql'))
+        if not p07:
+            db.execute('grant usage on schema private to p08_ir_service')
+            db.execute("""create function private.p08_core_managed(uuid,text[]) returns boolean language sql stable security definer set search_path='' as $$ select exists(select 1 from private.p02_registration_config where tournament_id=$1) $$;
+                alter function private.has_role(text[]) security definer;
+                alter function private.is_tournament_public(uuid) security definer;
+                grant execute on function private.p08_core_managed(uuid,text[]) to p08_ir_service;""")
+            db.execute(sql('supabase/migrations/20261220113500_cm102_p06_telegram_destinations.sql'))
         if p07:
             db.execute("alter table public.plato_land_league_series add column if not exists series_name text")
             db.execute("create table public.user_roles(user_id uuid,role text); insert into public.user_roles values(fi(90),'owner')")
@@ -77,8 +88,11 @@ try:
     else:
         subprocess.run(["deno", "test", "--no-lock", "--node-modules-dir=none", "--allow-env",
                     "--allow-net", f"--allow-read={socket}", f"--allow-write={socket}",
+                    *([] if p07 else ["--unstable-sloppy-imports"]),
                     'tests/p08c3-legacy-mench.test.ts' if c3 else 'tests/p08c2-multi-game.test.ts' if c2 else 'tests/p07-postgres.test.ts' if p07 else 'tests/p06-publication-postgres.test.ts'], cwd=root, check=True)
 finally:
     with psycopg.connect(dsn+'postgres',autocommit=True) as db:
         db.execute(f"drop database {database} with (force)")
         db.execute("drop role if exists p08_match_writer")
+        if not p07:
+            db.execute('drop role p08_ir_service')

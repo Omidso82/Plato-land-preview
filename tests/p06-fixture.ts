@@ -17,9 +17,9 @@ export function fixtureAuth(request:Request){
   const actor=token==='fixture-owner'?90:token==='fixture-manager'?91:token==='fixture-user'?93:null;
   return {auth:{getUser:()=>Promise.resolve({data:{user:actor?{id:id(actor)}:null},error:null})}};
 }
-export function services(pool:ReturnType<typeof fixturePool>, sender?:(text:string)=>Promise<void>){
+export function services(pool:ReturnType<typeof fixturePool>, sender?:(text:string,destination:'test_group'|'main_channel')=>Promise<void>){
   const connect=async()=>await pool.connect() as unknown as GroupPgConnection;
-  return {admin:createAdaptiveAdmin(connect,fixtureAuth), publication:createPublicationServer(connect,fixtureAuth,sender)};
+  return {admin:createAdaptiveAdmin(connect,fixtureAuth), publication:createPublicationServer(connect,fixtureAuth,sender?{destinations:['test_group','main_channel'],send:sender}:undefined)};
 }
 export function request(path:string,command?:object,token='fixture-owner'){
   return new Request('http://127.0.0.1'+path,{method:command?'POST':'GET',headers:token?{authorization:'Bearer '+token}:{},
@@ -120,3 +120,4 @@ export async function makeTournamentFixture(pool:ReturnType<typeof fixturePool>,
   }
   return {team,individual,draft,publish};
 }
+

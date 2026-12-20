@@ -16,12 +16,23 @@ if [[ ! -x "$bin/initdb" ]]; then
   sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends postgresql-17
 fi
 
-cluster=$(mktemp -d "$RUNNER_TEMP/plato-pg17.XXXXXX")
+if [[ "${PLATO_CI_SOCKET_ONLY:-false}" == "true" ]]; then
+  cluster=$(mktemp -d /tmp/plato-pg17.XXXXXX)
+else
+  cluster=$(mktemp -d "$RUNNER_TEMP/plato-pg17.XXXXXX")
+fi
 pwfile="$cluster/password"
 (umask 077; printf '%s\n' "$PGPASSWORD" > "$pwfile")
 trap 'rm -f -- "$pwfile"' EXIT
 "$bin/initdb" -D "$cluster/data" -U postgres --auth-local=trust --auth-host=scram-sha-256 --pwfile="$pwfile" --locale=C --encoding=UTF8
-"$bin/pg_ctl" -D "$cluster/data" -l "$cluster/server.log" -o "-h 127.0.0.1 -p $PGPORT -k $cluster" -w start
-"$bin/createdb" -h 127.0.0.1 -U postgres "$database"
-major=$("$bin/psql" -h 127.0.0.1 -U postgres -d "$database" -Atc "select current_setting('server_version_num')::int / 10000")
+if [[ "${PLATO_CI_SOCKET_ONLY:-false}" == "true" ]]; then
+  "$bin/pg_ctl" -D "$cluster/data" -l "$cluster/server.log" -o "-c listen_addresses='' -p $PGPORT -k $cluster" -w start
+  host=$cluster
+  printf 'P05_PG_SOCKET=%s\n' "$cluster" >> "${GITHUB_ENV:?GitHub environment file required}"
+else
+  "$bin/pg_ctl" -D "$cluster/data" -l "$cluster/server.log" -o "-h 127.0.0.1 -p $PGPORT -k $cluster" -w start
+  host=127.0.0.1
+fi
+"$bin/createdb" -h "$host" -U postgres "$database"
+major=$("$bin/psql" -h "$host" -U postgres -d "$database" -Atc "select current_setting('server_version_num')::int / 10000")
 [[ "$major" == 17 ]]
