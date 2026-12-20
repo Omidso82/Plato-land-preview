@@ -1,6 +1,7 @@
+import {enginePublicationLink,publicationBack,publicPredictionLink,publicDirectoryBack} from './engineNavigation';
 import { fetchTournamentApi } from './tournamentApi';
 import { useEffect, useState } from 'react';
-import { entrantLabel, publicationPage, EVENT_STATUS, matchLabels, matchWhen, stageLabel,
+import { entrantLabel, EVENT_STATUS, matchLabels, matchWhen, stageLabel,
   type PublishedMatch, type PublishedTournament } from './publishedTournament';
 import { publicBracketForDiagram } from './publicTournamentReadAdapter';
 import PublicKnockoutDiagram from './PublicKnockoutDiagram';
@@ -33,9 +34,10 @@ function MatchList({ matches }: { matches:PublishedMatch[] }) {
 }
 
 export default function TournamentPublicationPage(){
-  const id=new URLSearchParams(location.search).get('id');
+  const params=new URLSearchParams(location.search),id=params.get('id'),origin=params.get('from');
   const [detail,setDetail]=useState<PublishedTournament>(),[listing,setListing]=useState<Listing[]>();
-  const [error,setError]=useState(''),[archive,setArchive]=useState(false);
+  const [error,setError]=useState(''),[archive,setArchive]=useState(params.get('view')==='archive');
+  const parent=id?publicationBack(id,origin,detail?.archived||detail?.status==='completed'||detail?.status==='cancelled'):publicDirectoryBack(null,archive?'archive':'active');
   useEffect(()=>{
     const abort=new AbortController();
     fetchTournamentApi('/api/published-tournaments'+(id?'?id='+encodeURIComponent(id):''),{signal:abort.signal})
@@ -47,15 +49,15 @@ export default function TournamentPublicationPage(){
     return()=>abort.abort();
   },[id]);
   return <><PublicSiteHeader current="tournaments"/><main className="p06-page" dir="rtl">
-    {id&&<a href={detail?.status==='completed'||detail?.status==='cancelled'?'/#temporary-archive':'/#temporary-active'}>بازگشت به مسابقات</a>}
+    <a className="outline-button" href={parent.href}>{parent.label}</a>
     <h1>{detail?.title||'مسابقات منتشرشده'}</h1>
-    {detail&&import.meta.env.VITE_P07_PREDICTIONS==="true"&&<a href={"/universal-prediction?id="+encodeURIComponent(detail.id)}>پیش‌بینی مسابقه</a>}
+    {detail&&import.meta.env.VITE_P07_PREDICTIONS==="true"&&<a href={publicPredictionLink(detail.id,origin)}>پیش‌بینی مسابقه</a>}
     {error&&<p role="alert">{error}</p>}
     {!detail&&!listing&&!error&&<p role="status">در حال دریافت اطلاعات…</p>}
     {listing&&<>
       <div className="p06-toolbar"><button type="button" className="outline-button" aria-pressed={!archive} onClick={()=>setArchive(false)}>مسابقات</button>
         <button type="button" className="outline-button" aria-pressed={archive} onClick={()=>setArchive(true)}>بایگانی</button></div>
-      {listing.filter(event=>event.archived===archive).map(event=><article key={event.id}><h2><a href={publicationPage(event.id)}>{event.title}</a></h2>
+      {listing.filter(event=>event.archived===archive).map(event=><article key={event.id}><h2><a href={enginePublicationLink(event.id,archive?'publication-archive':'publication-active')}>{event.title}</a></h2>
         <p>{event.team?'تیمی':'انفرادی'} · {EVENT_STATUS[event.status]}</p></article>)}
       {!listing.some(event=>event.archived===archive)&&<p>مسابقه‌ای در این بخش منتشر نشده است.</p>}
     </>}

@@ -58,7 +58,7 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
   const [scannerOpen,setScannerOpen] = useState(false);
-  const [managerPage,setManagerPage] = useState<'groupInvite'|'home'|'series3'|'series4'|'series2'|'predictions'|'players'|'activeIds'|'blackFriday'|'suspensions'|'siteVisits'|'avatarAudit'|'upcomingAnnouncements'|'futureSeries'>('home');
+  const [managerPage,setManagerPage] = useState<'groupInvite'|'home'|'series3'|'series4'|'series2'|'predictions'|'players'|'activeIds'|'blackFriday'|'suspensions'|'siteVisits'|'avatarAudit'|'upcomingAnnouncements'|'futureSeries'>(()=>category==='players'&&new URLSearchParams(location.search).get('tool')==='players'?'players':'home');
   const allowedPages=category?categoryPages[category]:null;
   const part=(...sections:CentralAdminCategory[])=>!category||sections.includes(category);
   const visibleAdminGroups=adminGroups.map(group=>({...group,items:group.items.filter(item=>!allowedPages||allowedPages.includes(item.page)).map(item=>category&&item.page==='series2'?{...item,title:category==='users'?'دسترسی اپراتورهای Scanner':category==='tools'?'اسکنر تصاویر Plato ID':'سری دوم تخته‌نرد',description:category==='users'?'تأیید و تعلیق دسترسی':category==='tools'?'بارگذاری و بازبینی تصاویر':categoryTitles[category]}:category&&item.page==='activeIds'&&category==='telegram'?{...item,title:'گزارش آیدی‌های فعال',description:'مشاهدهٔ گزارش‌های دریافتی از منبع اصلی'}:category&&['series3','series4'].includes(item.page)?{...item,description:categoryTitles[category]}:item)})).filter(group=>group.items.length>0);

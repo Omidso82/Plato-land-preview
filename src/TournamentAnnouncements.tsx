@@ -1,7 +1,8 @@
+import {announcementBack,enginePublicationLink,eventFromList,ownerPredictionLink} from './engineNavigation';
 import { fetchTournamentApi } from './tournamentApi';
 import {useEffect,useState} from 'react';
 import {supabase} from './supabase';
-import {publicationPage,telegramTemplates,type PublicationSections,type TelegramTemplate} from './publishedTournament';
+import {telegramTemplates,type PublicationSections,type TelegramTemplate} from './publishedTournament';
 import './tournamentPublication.css';
 
 const names:Record<TelegramTemplate,string>={overview:'اطلاعیهٔ مسابقه',schedule:'برنامه',results:'نتایج رسمی',knockout:'مرحلهٔ حذفی'};
@@ -18,6 +19,8 @@ type Preview={pages:string[];key:string;revision:number;deliveryEnabled:boolean;
 
 export default function TournamentAnnouncements(){
   const [events,setEvents]=useState<Event[]>([]),[id,setId]=useState('');
+  const routeParams=new URLSearchParams(location.search),requestedId=routeParams.get('id')??'',origin=routeParams.get('from');
+  const parent=announcementBack(id||requestedId,origin);
   const [template,setTemplate]=useState<TelegramTemplate>('overview'),[preview,setPreview]=useState<Preview>();
   const [sections,setSections]=useState<PublicationSections>({roster:false,memberNames:false,groups:false,groupResults:false,knockout:false,knockoutResults:false});
   const [status,setStatus]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
@@ -36,7 +39,7 @@ export default function TournamentAnnouncements(){
     return result;
   }
   useEffect(()=>{let active=true;
-    void api<{events:Event[]}>('').then(result=>{if(active){setEvents(result.events);setId(result.events[0]?.id||'');setReady(true)}})
+    void api<{events:Event[]}>('').then(result=>{if(active){setEvents(result.events);setId(eventFromList(requestedId,result.events));setReady(true)}})
       .catch(e=>{if(active)setError(e.message)});
     return()=>{active=false};
   },[]);
@@ -46,9 +49,9 @@ export default function TournamentAnnouncements(){
   }
   function clearPreview(){setPreview(undefined);setConfirm(false);setPart(0);setTargets([])}
   const alreadyReserved=(destination:Destination)=>Boolean(preview?.history?.some(item=>item.revision===preview?.revision&&item.template===template&&item.part===part&&(item.destination===null||item.destination===destination)));
-  return <main className="p06-page" dir="rtl"><a className="outline-button" href="/account/?page=admin&amp;section=telegram">بازگشت به مرکز تلگرام</a><h1>مرکز اطلاع‌رسانی مسابقات</h1>
+  return <main className="p06-page" dir="rtl"><a className="outline-button" href={parent.href}>{parent.label}</a><h1>مرکز اطلاع‌رسانی مسابقات</h1>
     {error&&<p role="alert">{error}</p>}{status&&<p role="status">{status}</p>}
-    {id&&import.meta.env.VITE_P07_PREDICTIONS==="true"&&<a href={"/universal-prediction-admin?id="+encodeURIComponent(id)}>مدیریت پیش‌بینی و سوابق</a>}
+    {id&&import.meta.env.VITE_P07_PREDICTIONS==="true"&&<a href={ownerPredictionLink(id,origin)}>مدیریت پیش‌بینی و سوابق</a>}
     {ready&&(!events.length?<p>مسابقه‌ای برای انتشار وجود ندارد.</p>:<>
       <label>مسابقه<select aria-label="انتخاب مسابقه" value={id} disabled={busy} onChange={event=>{setId(event.target.value);clearPreview();}}>
         {events.map(event=><option key={event.id} value={event.id}>{event.title}</option>)}</select></label>
@@ -69,7 +72,7 @@ export default function TournamentAnnouncements(){
           await api(id,{kind:'revoke'});clearPreview();setStatus('نسخهٔ عمومی برداشته شد.');
           setEvents(old=>old.map(event=>event.id===id?{...event,active:false}:event));
         })}>برداشتن نسخهٔ عمومی</button>
-        {events.find(event=>event.id===id)?.active&&<a href={publicationPage(id)}>مشاهدهٔ نسخهٔ عمومی</a>}
+        {events.find(event=>event.id===id)?.active&&<a href={enginePublicationLink(id,origin==='adaptive-predictions'?'telegram-adaptive':'telegram')}>مشاهدهٔ نسخهٔ عمومی</a>}
       </div>
       <section><h2>پیش‌نمایش تلگرام</h2><label>قالب<select value={template} disabled={busy} onChange={event=>{setTemplate(event.target.value as TelegramTemplate);clearPreview()}}>
         {telegramTemplates.map(key=><option value={key} key={key}>{names[key]}</option>)}</select></label>

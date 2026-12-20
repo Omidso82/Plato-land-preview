@@ -1,10 +1,11 @@
+import {directoryPublicationLink,engineExperienceLink} from './engineNavigation';
 import { persianDisplayText } from './persianDisplayText';
 import React, { useEffect, useRef, useState } from 'react';
 import './publicTournamentDirectory.css';
 import { supabase } from './supabase';
 import PublicTournamentKnockout from './PublicTournamentKnockout';
 import { fetchTournamentApi } from './tournamentApi';
-import { publicationPage, publicPublicationIds } from './publishedTournament';
+import { publicPublicationIds } from './publishedTournament';
 
 type TournamentState = 'upcoming' | 'published' | 'registration' | 'active' | 'archive';
 
@@ -33,7 +34,7 @@ const statusLabels: Record<TournamentState, { status: string; action: string }> 
   archive: { status: 'پایان‌یافته', action: 'مشاهدهٔ آرشیو' },
 };
 
-function TournamentCards({ entries, knockoutIds, publicationIds }: { entries: readonly PublicTournamentEntry[]; knockoutIds: ReadonlySet<string>; publicationIds: ReadonlySet<string> }) {
+function TournamentCards({ entries, knockoutIds, publicationIds, view }: { entries: readonly PublicTournamentEntry[]; knockoutIds: ReadonlySet<string>; publicationIds: ReadonlySet<string>; view:DirectoryView }) {
   return <ul className="tournament-directory__cards">
     {entries.map(entry => {
       const { status, action } = statusLabels[entry.state];
@@ -47,9 +48,9 @@ function TournamentCards({ entries, knockoutIds, publicationIds }: { entries: re
               <p className="tournament-directory__meta">{[entry.game, entry.format].filter(Boolean).join(' · ')}</p>
             </div>
           </div>
-          <a className="tournament-directory__action" href={entry.href} aria-label={action + '، ' + persianDisplayText(entry.title)}>{action}</a>
+          <a className="tournament-directory__action" href={engineExperienceLink(entry.href,view)} aria-label={action + '، ' + persianDisplayText(entry.title)}>{action}</a>
         </div>
-        {entry.knockoutId && publicationIds.has(entry.knockoutId) && <a className="outline-button" href={publicationPage(entry.knockoutId)} aria-label={'برنامه و نتایج، '+persianDisplayText(entry.title)}>برنامه و نتایج</a>}
+        {entry.knockoutId && publicationIds.has(entry.knockoutId) && <a className="outline-button" href={directoryPublicationLink(entry.knockoutId,view)} aria-label={'برنامه و نتایج، '+persianDisplayText(entry.title)}>برنامه و نتایج</a>}
         {entry.knockoutId && entry.knockoutId !== 'd0c00d7d-c544-42d7-9bc6-a49163f3d430' && knockoutIds.has(entry.knockoutId) && <PublicTournamentKnockout tournamentId={entry.knockoutId} title={persianDisplayText(entry.title)}/>}
       </li>;
     })}
@@ -175,7 +176,7 @@ export function TournamentDirectoryEntry({ entries, activePending, activeContent
       hidden={view !== key}
       tabIndex={0}
     >
-      {lists[key].length > 0 ? <TournamentCards entries={lists[key]} knockoutIds={knockoutIds} publicationIds={publicationIds} /> : key === 'active' && activePending
+      {lists[key].length > 0 ? <TournamentCards entries={lists[key]} knockoutIds={knockoutIds} publicationIds={publicationIds} view={key} /> : key === 'active' && activePending
         ? <p role="status" style={{minHeight:24,margin:'12px 0',textAlign:'center',color:'#c8b58c',fontSize:13}}>در حال بررسی وضعیت مسابقات فعال…</p>
         : <p>{empty[key]}</p>}
       {key === 'active' && view === 'active' && activeContent}

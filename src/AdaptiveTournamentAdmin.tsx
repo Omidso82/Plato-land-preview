@@ -1,3 +1,4 @@
+import {adaptiveParent,eventFromList} from './engineNavigation';
 import { fetchTournamentApi } from './tournamentApi';
 import { iranJalaliDateTimeToIso, formatIranJalaliDateInput, formatIranClockInput } from './iranDate';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -143,8 +144,11 @@ function DraftDetailsFields({details}:{details?:TournamentDraftDetails}) {
 }
 
 export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToken?:()=>Promise<string>}) {
+  const routeParams=new URLSearchParams(location.search),origin=routeParams.get('from'),requestedId=routeParams.get('id')??'';
+  const parent=adaptiveParent(origin);
+  const initialView=routeParams.get('view')==='predictions'||origin==='predictions'?'predictions':'overview';
   const [listing,setListing]=useState<Listing>(),[id,setId]=useState(''),[data,setData]=useState<AdaptiveSnapshot>();
-  const [view,setView]=useState('overview'),[error,setError]=useState(''),[submitting,setBusy]=useState(false),[version,reload]=useState(0);
+  const [view,setView]=useState<string>(initialView),[error,setError]=useState(''),[submitting,setBusy]=useState(false),[version,reload]=useState(0);
   const [notice,setNotice]=useState(''),[seedOrder,setSeedOrder]=useState<string[]>([]),[format,setFormat]=useState('groups_knockout');
   const [teamMode,setTeamMode]=useState(false);
   const [seriesId,setSeriesId]=useState(''),[rulesText,setRulesText]=useState('');
@@ -169,7 +173,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   useEffect(()=>{
     const abort=new AbortController();
     void fetchAdmin<Listing>('',undefined,abort.signal).then(result=>{
-      if(!abort.signal.aborted){setListing(result);setId(old=>result.readOnly?'':old||result.events[0]?.id||'');}
+      if(!abort.signal.aborted){setListing(result);setId(old=>result.readOnly?'':eventFromList(old||requestedId,result.events));}
     }).catch(e=>{if(!abort.signal.aborted)setError(e.message)});
     return ()=>abort.abort();
   },[version,getToken]);
@@ -281,11 +285,11 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
               const next=[...old];[next[index-1],next[index]]=[next[index],next[index-1]];return next;
             })}>بالا</button></li>)}</ol></fieldset>;
   return <main className="p05-admin" dir="rtl">
-    <header><a className="outline-button" href="/account/?page=admin&amp;section=tournaments">بازگشت به مدیریت مسابقات</a><h1>مدیریت تطبیقی مسابقات</h1><p>ثبت‌نام، مراحل مسابقه و نتایج رسمی</p></header>
+    <header><a className="outline-button" href={parent.href}>{parent.label}</a><h1>مدیریت تطبیقی مسابقات</h1><p>ثبت‌نام، مراحل مسابقه و نتایج رسمی</p></header>
     {error&&<p role="alert" className="p05-error">{error}</p>}{notice&&<p role="status">{notice}</p>}
     {listing?.readOnly&&listing.owner&&<p role="status">هویت مالک تأیید شد. این مرحله فقط خواندنی است؛ عملیات ثبت و تغییر مسابقات غیرفعال است.</p>}
     {listing&&<div className="p05-toolbar">
-      <label>انتخاب مسابقه<select value={id} disabled={busy} onChange={event=>{setId(event.target.value);setView('overview');setError('');}}>
+      <label>انتخاب مسابقه<select value={id} disabled={busy} onChange={event=>{setId(event.target.value);setView(initialView);setError('');}}>
         <option value="">انتخاب کنید</option>{listing.events.map(event=><option key={event.id} value={event.id}>{event.title}{event.seriesNumber?` · سری ${event.seriesNumber.toLocaleString('fa-IR')}`:''}</option>)}
       </select></label>
       <button type="button" className="outline-button" disabled={submitting} onClick={()=>reload(old=>old+1)}>تازه‌سازی</button>
@@ -327,6 +331,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     {id&&!data&&!error&&<p role="status">در حال دریافت اطلاعات مسابقه…</p>}
     {data&&<section className="p05-card">
       <h2>{data.event.title}</h2><p>{data.event.seriesNumber!=null&&<>سری {data.event.seriesNumber.toLocaleString('fa-IR')} · </>}{statuses[data.event.status]??data.event.status} · {grouped?'گروهی و حذفی':'حذفی مستقیم'} · نسخهٔ قوانین {data.rules.rules_revision.toLocaleString('fa-IR')}</p>
+      {visibleView!=='overview'&&<button type="button" className="outline-button" onClick={()=>setView('overview')}>بازگشت به وضعیت همین مسابقه</button>}
       <nav aria-label="بخش‌های مدیریت" className="p05-tabs">{sections.map(([key,label])=><button type="button" key={key} className="outline-button" aria-pressed={visibleView===key} onClick={()=>setView(key)}>{label}</button>)}</nav>
       {visibleView==='predictions'&&predictionAccess&&(data.rosterLocked?
         <UniversalPredictionPage key={data.event.id} managedEventId={data.event.id} getToken={getToken}/>:

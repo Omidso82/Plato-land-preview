@@ -1,3 +1,4 @@
+import {publicDirectoryBack} from './engineNavigation';
 import { persianDisplayText } from './persianDisplayText';
 import { useEffect, useState, type ReactNode } from 'react';
 import { supabase } from './supabase';
@@ -76,9 +77,10 @@ export default function PublicTournamentExperience({ tournamentId, registration 
     };
   }, [retry, tournamentId]);
 
+  const parent=publicDirectoryBack(new URLSearchParams(location.search).get('from'),experience?.status==='completed'||experience?.status==='cancelled'?'archive':experience?.registration_upcoming?'upcoming':'active');
   return <div className="r09-page" dir="rtl">
     <article>
-      <a href="/#temporary-active">بازگشت به مسابقات</a>
+      <a className="outline-button" href={parent.href}>{parent.label}</a>
       {error ? <><p role="alert">دریافت وضعیت مسابقه ناموفق بود.</p><button className="outline-button" type="button" onClick={() => setRetry(value => value + 1)}>تلاش دوباره</button></>
         : experience === undefined ? <p role="status">در حال دریافت اطلاعات مسابقه…</p>
         : experience === null ? <p role="status">این مسابقه در دسترس نیست.</p>
