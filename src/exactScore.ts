@@ -3,7 +3,9 @@ export function validConfig(c: ExactScore): boolean {
  return Number.isSafeInteger(c.target) && c.target >= 1 && c.target <= 99 && (c.maxScore===undefined||(Number.isSafeInteger(c.maxScore)&&c.maxScore>=c.target&&c.maxScore<=99)) && Array.isArray(c.players) && c.players.length===2 && c.players.every(p=>typeof p==='string' && !!p.trim()) && c.players[0].trim().toLowerCase()!==c.players[1].trim().toLowerCase();
 }
 export function scoreOption(c: ExactScore,a:number,b:number): string | null {
- const max=c.maxScore??c.target;if(!validConfig(c)||!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||a<0||b<0||Math.max(a,b)<c.target||Math.max(a,b)>max||Math.min(a,b)>=c.target||a===b)return null;
+ if(!validConfig(c)||!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||a<0||b<0||a===b)return null;
+ const max=c.maxScore??c.target;
+ if(Math.max(a,b)<c.target||Math.max(a,b)>max||Math.min(a,b)>=c.target)return null;
  return `${a>b?c.players[0]:c.players[1]} | ${Math.max(a,b)}-${Math.min(a,b)}`;
 }
 export function scoreOptions(c: ExactScore): string[] {
