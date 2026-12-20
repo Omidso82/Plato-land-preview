@@ -12,8 +12,7 @@
     "test:auth-profile": "node --test tests/auth-profile-state.test.mjs",
     "test:release-separation": "node --test tests/release-separation.test.mjs",
     "test:work14-r02": "node --test tests/work14-r02-regression.test.mjs",
-    "test:auth": "node --test tests/auth-email-redirect.test.mjs tests/auth-profile-state.test.mjs tests/auth-otp.test.mjs",
-    "test:cm99": "node --test tests/cm99-series4-exact-score.test.ts"
+    "test:auth": "node --test tests/auth-email-redirect.test.mjs tests/auth-profile-state.test.mjs tests/auth-otp.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.57.0",
