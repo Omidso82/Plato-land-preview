@@ -1,4 +1,4 @@
-import {publicDirectoryBack} from './engineNavigation';
+import {tournamentExperienceBack} from './engineNavigation';
 import { persianDisplayText } from './persianDisplayText';
 import { useEffect, useState, type ReactNode } from 'react';
 import { supabase } from './supabase';
@@ -6,7 +6,7 @@ import PublicKnockoutDiagram from './PublicKnockoutDiagram';
 import './publicTournamentExperience.css';
 import type { PublicBracket } from './publicTournamentReadAdapter';
 
-type Experience = {
+export type Experience = {
   title: string;
   game: string | null;
   description: string | null;
@@ -28,11 +28,11 @@ export async function readTournamentExperience(tournamentId: string): Promise<Ex
   return data as Experience | null;
 }
 
-const tehranDate = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+export const tehranDate = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
   timeZone: 'Asia/Tehran', dateStyle: 'medium', timeStyle: 'short',
 });
 
-function statusLabel(experience: Experience) {
+export function statusLabel(experience: Experience) {
   if (experience.status === 'cancelled') return 'لغو شده';
   if (experience.status === 'completed') return 'پایان‌یافته';
   if (experience.status === 'ongoing') return 'در حال برگزاری';
@@ -77,7 +77,8 @@ export default function PublicTournamentExperience({ tournamentId, registration 
     };
   }, [retry, tournamentId]);
 
-  const parent=publicDirectoryBack(new URLSearchParams(location.search).get('from'),experience?.status==='completed'||experience?.status==='cancelled'?'archive':experience?.registration_upcoming?'upcoming':'active');
+  const params=new URLSearchParams(location.search);
+  const parent=tournamentExperienceBack(tournamentId,params.get('from'),params.get('publicationFrom'),experience?.status==='completed'||experience?.status==='cancelled'?'archive':experience?.registration_upcoming?'upcoming':'active');
   return <div className="r09-page" dir="rtl">
     <article>
       <a className="outline-button" href={parent.href}>{parent.label}</a>
