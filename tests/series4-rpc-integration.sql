@@ -196,3 +196,46 @@ BEGIN
  END IF;
 END $verify_range$;
 ROLLBACK;
+
+-- CM105: archive readiness must accept every legal knockout score and fail closed for bad/missing results.
+BEGIN;
+CREATE SCHEMA plato_temp_internal;
+CREATE FUNCTION plato_temp_internal.series4_completion_preflight()
+RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$ SELECT '{}'::jsonb $$;
+REVOKE ALL ON FUNCTION plato_temp_internal.series4_completion_preflight() FROM PUBLIC, anon, authenticated;
+\i supabase/migrations/20261220211728_cm105_series4_archive_score_range.sql
+INSERT INTO public.plato_land_series4_knockout_scores(match_id,score_a,score_b,version)
+SELECT id, CASE WHEN id='R16-6' THEN 2 WHEN id='R16-8' THEN 6 WHEN id='R2-1' THEN 7 ELSE 5 END,
+ CASE WHEN id='R16-6' THEN 6 WHEN id='R16-8' THEN 4 WHEN id='R2-1' THEN 4 ELSE 0 END, 1
+FROM (
+ SELECT 'R16-'||n AS id FROM generate_series(1,8) n
+ UNION ALL SELECT 'R8-'||n FROM generate_series(1,4) n
+ UNION ALL SELECT 'R4-'||n FROM generate_series(1,2) n
+ UNION ALL SELECT 'R2-1'
+ UNION ALL SELECT 'THIRD-1'
+) ids;
+DO $cm105$
+DECLARE v jsonb;
+BEGIN
+ v:=plato_temp_internal.series4_completion_preflight();
+ IF (v->>'ready_for_approval')::boolean IS DISTINCT FROM true OR (v->>'matched_knockout')::integer IS DISTINCT FROM 16 OR (v->>'expected_knockout')::integer IS DISTINCT FROM 16 THEN
+  RAISE EXCEPTION 'CM105 complete legal 5/6/7 bracket rejected: %',v;
+ END IF;
+ IF has_function_privilege('anon','plato_temp_internal.series4_completion_preflight()','EXECUTE')
+    OR has_function_privilege('authenticated','plato_temp_internal.series4_completion_preflight()','EXECUTE') THEN
+  RAISE EXCEPTION 'CM105 private function execution widened';
+ END IF;
+ UPDATE public.plato_land_series4_knockout_scores SET score_a=8 WHERE match_id='R2-1';
+ v:=plato_temp_internal.series4_completion_preflight();
+ IF (v->>'ready_for_approval')::boolean IS DISTINCT FROM false OR (v->>'matched_knockout')::integer IS DISTINCT FROM 15 THEN
+  RAISE EXCEPTION 'CM105 out-of-range score not blocked: %',v;
+ END IF;
+ UPDATE public.plato_land_series4_knockout_scores SET score_a=7 WHERE match_id='R2-1';
+ DELETE FROM public.plato_land_series4_knockout_scores WHERE match_id='THIRD-1';
+ v:=plato_temp_internal.series4_completion_preflight();
+ IF (v->>'ready_for_approval')::boolean IS DISTINCT FROM false OR (v->>'matched_knockout')::integer IS DISTINCT FROM 15 THEN
+  RAISE EXCEPTION 'CM105 missing placement result not blocked: %',v;
+ END IF;
+END $cm105$;
+ROLLBACK;
+SELECT 'CM105 archive completion, invalid/missing result, ACL and rollback checks passed' AS result;
