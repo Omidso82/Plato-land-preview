@@ -16,7 +16,10 @@ const source=String.raw`import React from 'react';
 import {createRoot} from 'react-dom/client';
 import AdaptiveTournamentAdmin from './AdaptiveTournamentAdmin';
 import UniversalPredictionPage from './UniversalPredictionPage';
+import TournamentPublicationPage from './TournamentPublicationPage';
 const params=new URLSearchParams(location.search);
+const publication=params.get('publication');
+const syntheticPublicTitle=publication==='football'?'لیگ فوتبال مصنوعی':'مانستر مصنوعی';
 const mode=params.get('mode');const owner=mode!=='delegate',readOnly=mode==='readonly';
 const events=['unlocked','locked-a','locked-b','unpublished'].map(id=>({id,title:'Synthetic '+id,status:'published'}));
 const getToken=async()=> 'synthetic-owner-only';
@@ -25,6 +28,20 @@ const nativeFetch=window.fetch.bind(window);
 window.fetch=async (input,init)=>{
  const url=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url,location.href);
  const endpoint=url.pathname.split('/').pop(),id=url.searchParams.get('id');
+ if(publication&&endpoint==='tournament_public_experience'){
+  const body=JSON.parse(String(init?.body));
+  if(body.p_tournament_id!==params.get('id'))throw Error('CM106 metadata event mismatch');
+  requests.push({endpoint,id:body.p_tournament_id,method:'READ'});
+  return new Response(JSON.stringify(publication==='error'?{message:'Synthetic read error'}:{
+   title:syntheticPublicTitle,game:publication==='football'?'فوتبال':'مانستر',description:'توضیحات واقعی مصنوعی',rules:'قوانین معتبر مصنوعی',capacity:publication==='football'?32:24,prize:'جایزه مصنوعی',
+   registration_starts_at:'2026-12-19T18:30:00Z',starts_at:'2026-12-26T17:30:00Z',status:'published',registration_available:publication!=='closed',registration_upcoming:false,bracket:null
+  }),{status:publication==='error'?503:200,headers:{'Content-Type':'application/json'}});
+ }
+ if(publication&&endpoint==='published-tournaments'){
+  if(id!==params.get('id')||init?.method==='POST')throw Error('CM106 publication event mismatch or mutation');
+  requests.push({endpoint,id,method:'GET'});
+  return new Response(JSON.stringify({id,title:syntheticPublicTitle,team:false,format:publication==='football'?'groups_knockout':'knockout_only',archived:publication==='archive',status:publication==='archive'?'completed':'published',roster:publication==='monster'?[{publicId:'public-player',displayName:'بازیکن مصنوعی'}]:[],groups:[],groupMatches:[],knockoutMatches:[]}),{status:200,headers:{'Content-Type':'application/json'}});
+ }
  if(!['adaptive-tournament','universal-prediction-admin','universal-prediction','published-tournaments'].includes(endpoint??'')){
   if(url.origin===location.origin)return nativeFetch(input,init);
   throw Error('External requests forbidden');
@@ -45,12 +62,12 @@ window.fetch=async (input,init)=>{
  if(endpoint==='published-tournaments')return id==='unpublished'?response({error:'not published'},404):response({groupMatches:[],knockoutMatches:[]});
  return response({questions:[{id:'q-'+id,title:'Question '+id,status:'draft',closes_at:'2027-01-01T00:00:00Z',spec:{kind:'champion',options:[]},own_answer:null,is_open:false}]});
 };
-createRoot(document.getElementById('root')!).render(params.has('standalone')?<UniversalPredictionPage getToken={getToken}/>:<AdaptiveTournamentAdmin getToken={getToken}/>);
+createRoot(document.getElementById('root')!).render(publication?<TournamentPublicationPage/>:params.has('standalone')?<UniversalPredictionPage getToken={getToken}/>:<AdaptiveTournamentAdmin getToken={getToken}/>);
 `;
 function cdp(method,params={},sid){return new Promise((resolve,reject)=>{const id=++seq;const timeout=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout '+method))},15000);pending.set(id,{resolve:x=>{clearTimeout(timeout);resolve(x)},reject:e=>{clearTimeout(timeout);reject(e)}});chrome.stdio[3].write(JSON.stringify({id,method,params,...(sid?{sessionId:sid}:{})})+'\0')})}
 async function ev(expression){const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true},session);if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value}
 async function waitFor(expression){for(let i=0;i<100;i++){try{if(await ev(expression))return}catch{}await delay(100)}throw Error('Missing UI: '+expression)}
-async function navigate(search=''){await cdp('Page.navigate',{url:'http://127.0.0.1:4189/'+html+search},session);await waitFor('location.search==='+JSON.stringify(search)+'&&!!document.querySelector(".p05-admin,.p07-page")')}
+async function navigate(search=''){await cdp('Page.navigate',{url:'http://127.0.0.1:4189/'+html+search},session);await waitFor('location.search==='+JSON.stringify(search)+'&&!!document.querySelector(".p05-admin,.p07-page,.p06-page")')}
 const tab='[aria-label="بخش‌های مدیریت"] button';
 const hasTab='[...document.querySelectorAll('+JSON.stringify(tab)+')].some(b=>b.textContent==="پیش‌بینی‌ها")';
 const openTab='[...document.querySelectorAll('+JSON.stringify(tab)+')].find(b=>b.textContent==="پیش‌بینی‌ها").click()';
@@ -131,6 +148,45 @@ try{
  assert.equal(body.details.registrationStartsAt,'2026-12-19T18:30:00.000Z');assert.equal(body.details.publicRules,'Synthetic football rules');assert.equal(body.details.prize,'Synthetic prize');
  await waitFor('document.querySelector("form.p05-form [role=status]")?.textContent.includes("پیش‌نویس مسابقه ساخته شد")');
  console.log('CM66_FOOTBALL_DRAFT_E2E_PASS: original closed JSON field, visible validation, exact 3/5 winner targets, ranked 4x2 group rules, Persian dates, one synthetic define, no production requests');
+
+ // CM106: the real published detail route must not be a blank roster-only view.
+ const cm106Id='777c18b8-5500-4bb0-948e-f84377dfd78a';
+ for(const kind of ['football','monster','closed','error','archive']){
+  await navigate('?publication='+kind+'&id='+cm106Id+'&from=directory-active');
+  await waitFor('document.querySelector(".p06-page h1")?.textContent.includes("مصنوعی")');
+  if(kind==='archive'){
+   assert.equal(await ev('!!document.querySelector(".p06-registration-link")'),false);
+   assert.equal(await ev('!!document.querySelector(".p06-event-details")'),false);
+   continue;
+  }
+  if(kind==='error'){
+   await waitFor('document.body.innerText.includes("دریافت اطلاعات ثبت‌نام ناموفق بود")');
+   assert.equal(await ev('!!document.querySelector(".p06-registration-link")'),false);
+   continue;
+  }
+  await waitFor('document.body.innerText.includes("توضیحات واقعی مصنوعی")');
+  assert.equal(await ev('document.body.innerText.includes("جایزه مصنوعی")'),true);
+  assert.equal(await ev('document.body.innerText.includes("شروع مسابقه")'),true);
+  assert.equal(await ev('document.body.innerText.includes("ظرفیت")'),true);
+  await ev('document.querySelector(".p06-event-details summary").click()');
+  assert.equal(await ev('document.body.innerText.includes("قوانین معتبر مصنوعی")'),true);
+  assert.equal(await ev('document.body.innerText.includes("برنامه و نتایج هنوز در این صفحه منتشر نشده‌اند")'),true);
+  assert.equal(await ev('document.documentElement.scrollWidth<=document.documentElement.clientWidth'),true);
+  if(kind==='closed'){
+   assert.equal(await ev('!!document.querySelector(".p06-registration-link")'),false);
+   assert.equal(await ev('document.body.innerText.includes("ثبت‌نام بسته است")'),true);
+  }else{
+   const link=await ev('document.querySelector(".p06-registration-link")?.getAttribute("href")');
+   const dest=new URL(link,'https://platoland.ir');
+   assert.equal(dest.searchParams.get('tournament'),cm106Id);
+   assert.equal(dest.searchParams.get('from'),'publication-detail');
+   assert.equal(dest.searchParams.get('publicationFrom'),'directory-active');
+   assert.equal(await ev('document.body.innerText.includes("ثبت‌نام باز")'),true);
+   assert.equal(await ev('window.__cm65Requests.every(r=>r.id==="'+cm106Id+'"&&(r.method==="GET"||r.method==="READ"))'),true);
+  }
+  if(kind==='monster')assert.equal(await ev('document.querySelector(".p06-roster")?.textContent.includes("بازیکن مصنوعی")'),true);
+ }
+ console.log('CM106_PUBLIC_DETAIL_E2E_PASS: open football and monster, real information, contextual registration link, closed/error/archived fail closed, mobile fit and safe roster');
 }finally{
  chrome?.kill();await server?.close();if(createdHtml)await rm(html,{force:true});if(createdFixture)await rm(fixture,{force:true});await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});
 }
