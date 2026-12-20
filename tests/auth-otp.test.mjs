@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isValidSignupOtp, normalizeSignupOtp } from '../src/authEmailOtp.js';
+import { isValidSignupOtp, normalizeSignupOtp, isSignupEmailCooldown, isEmailUnconfirmed } from '../src/authEmailOtp.js';
 
 test('normalizes Persian and Arabic numerals and whitespace to ASCII digits', () => {
   assert.equal(normalizeSignupOtp('۱۲۳۴ ۵۶۷۸'), '12345678');
@@ -24,6 +24,18 @@ test('normalizes before validating a pasted localized code', () => {
 test('verification guidance appears once with the approved email and spam-folder copy', async () => {
   const { readFile } = await import('node:fs/promises');
   const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
-  const guidance = 'کد تأیید ۸ رقمی به ایمیل شما ارسال شد. لطفاً صندوق ورودی و در صورت عدم دریافت، پوشه هرزنامه (Spam) را بررسی کنید.';
+  const guidance = 'کد تأیید ۸ رقمی را از ایمیل خود وارد کنید. صندوق ورودی و پوشه هرزنامه (Spam) را بررسی کنید؛ اگر کد را دریافت نکرده‌اید، ارسال دوباره را انتخاب کنید.';
   assert.equal(app.split(guidance).length - 1, 1);
+});
+
+test('specific signup email cooldown returns to OTP, generic rate limits do not', () => {
+  assert.equal(isSignupEmailCooldown({code:'over_email_send_rate_limit',status:429}),true);
+  assert.equal(isSignupEmailCooldown({status:429,message:'For security purposes, you can only request this after 54 seconds.'}),true);
+  assert.equal(isSignupEmailCooldown({code:'over_request_rate_limit',status:429,message:'Too many requests'}),false);
+  assert.equal(isSignupEmailCooldown({status:400,message:'Invalid email'}),false);
+});
+test('email-not-confirmed code and legacy message are recognized',()=>{
+  assert.equal(isEmailUnconfirmed({code:'email_not_confirmed'}),true);
+  assert.equal(isEmailUnconfirmed({message:'Email not confirmed'}),true);
+  assert.equal(isEmailUnconfirmed({code:'invalid_credentials',message:'Invalid login credentials'}),false);
 });
