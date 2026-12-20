@@ -1,8 +1,47 @@
-import { PGlite } from '@electric-sql/pglite';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
-const db=new PGlite();
+// Use the repository's existing temporary, runner-local PostgreSQL 17 cluster.
+// This executable deliberately refuses every other host, database and opt-in.
+assert.equal(process.env.CM101_TEST_ONLY,'1','explicit synthetic database opt-in required');
+assert.equal(process.env.PGPORT,'55432');
+assert.equal(process.env.PGDATABASE,'plato_cm101_test');
+assert.ok(process.env.PGPASSWORD,'synthetic PostgreSQL password required');
+const psqlArgs=['-X','-qAt','-v','ON_ERROR_STOP=1','-h','127.0.0.1','-p','55432','-U','postgres','-d','plato_cm101_test','-f','-'];
+const literal=value=>value===null?'null':"E'"+String(value).replaceAll('\\','\\\\').replaceAll("'","''")+"'";
+let role='postgres', testUid=null;
+function run(sql,restoreSession=true){
+ const prefix=restoreSession?('set role '+role+';\n'+(testUid===null?'':'set test.uid='+literal(testUid)+';\n')):'';
+ const result=spawnSync('psql',psqlArgs,{input:prefix+sql+'\n',encoding:'utf8',maxBuffer:8*1024*1024,env:process.env});
+ if(result.error)throw result.error;
+ if(result.status!==0)throw new Error((result.stderr||result.stdout||'psql failed').trim());
+ return result.stdout.trim();
+}
+assert.equal(run("select current_database()||':'||(current_setting('server_version_num')::int/10000);",false),'plato_cm101_test:17');
+assert.equal(run("select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind in ('r','p','v','m');",false),'0','test database must be empty');
+const db={
+ async exec(sql){
+  run(sql);
+  // Only test instructions issuing explicit SET/RESET affect the next invocation.
+  // PostgreSQL auth.uid() uses this exact synthetic user GUC.
+  for(const match of sql.matchAll(/(?:^|;)\s*(reset role|set role\s+(anon|authenticated|service_role|postgres)|set test\.uid\s*=\s*'([^']*)')\s*(?=;|$)/gi)){
+   if(/^reset role/i.test(match[1]))role='postgres';
+   else if(match[2])role=match[2];
+   else if(match[3]!==undefined)testUid=match[3];
+  }
+ },
+ async query(sql,params=[]){
+  const statement=sql.replace(/\$(\d+)/g,(_,n)=>{
+   assert.ok(Number(n)>=1&&Number(n)<=params.length,'missing synthetic parameter');
+   return literal(params[Number(n)-1]);
+  }).trim().replace(/;$/,'');
+  if(/^select\s/i.test(statement))return {rows:JSON.parse(run("select coalesce(json_agg(result),'[]'::json)::text from ("+statement+") result;"))};
+  run(statement+';');
+  return {rows:[]};
+ },
+ async close(){}
+};
 await db.exec(`
 create role anon;
 create role authenticated;
