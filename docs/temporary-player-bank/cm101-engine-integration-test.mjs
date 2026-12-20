@@ -173,7 +173,7 @@ const m=(key,decision,winner,score_one=null,score_two=null)=>({key,stage:'final'
 await db.query("insert into tournament_knockout_draws values ($1,$2)",[t1,JSON.stringify({matches:[m('forfeit',{kind:'forfeit',winner:0},r1),m('double',{kind:'double_no_show'},null),m('tie',{kind:'score',scores:[3,3],tiebreak:[1,0]},r1,3,3)]})]);
 await db.query("insert into tournament_knockout_result_history values ($1,'forfeit','2026-01-02T00:00:00Z')",[t1]);
 const viewTypes=await rows("select attname,format_type(atttypid,atttypmod) typ from pg_attribute where attrelid='public.plato_land_temp_player_match_feed'::regclass and attnum>0 order by attnum");
-await db.exec(readFileSync('docs/temporary-player-bank/cm101-engine-integration-proposed.sql','utf8'));
+await db.exec(readFileSync('supabase/migrations/20261220084000_cm101_engine_player_bank.sql','utf8'));
 assert.deepEqual(await rows("select attname,format_type(atttypid,atttypmod) typ from pg_attribute where attrelid='public.plato_land_temp_player_match_feed'::regclass and attnum>0 order by attnum"),viewTypes);
 await db.exec("set role authenticated; set test.uid='"+uid(1)+"'");
 const engine='engine:'+t1,team='engine:'+t2;
