@@ -11,3 +11,16 @@ export function normalizeSignupOtp(value) {
 export function isValidSignupOtp(value) {
   return /^[0-9]{8}$/.test(String(value ?? ''));
 }
+
+// Only the specific Auth errors enter the OTP recovery path; never bypass server verification.
+export function isSignupEmailCooldown(error) {
+  return error?.code === 'over_email_send_rate_limit' || (Number(error?.status) === 429 && /for security purposes.*after \d+ seconds?/i.test(String(error?.message ?? '')));
+}
+
+export function isEmailUnconfirmed(error) {
+  return error?.code === 'email_not_confirmed' || /email not confirmed/i.test(String(error?.message ?? ''));
+}
+
+export function isSignupEmailAddress(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email ?? ''));
+}
