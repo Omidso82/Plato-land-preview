@@ -1,3 +1,4 @@
+import {adaptiveAnnouncementLink,predictionBack} from './engineNavigation';
 import { fetchTournamentApi } from './tournamentApi';
 import {useEffect,useState,type FormEvent} from 'react';
 import {supabase} from './supabase';
@@ -14,7 +15,7 @@ type Profile={entries:{tournament_id:string;title:string;team_name:string|null;c
 
 export default function UniversalPredictionPage({managedEventId,getToken}:{managedEventId?:string;getToken?:()=>Promise<string>}={}){
   const embedded=managedEventId!==undefined;
-  const owner=embedded||location.pathname==='/universal-prediction-admin';
+  const owner=embedded||location.pathname.replace(/\/+$/,'')==='/universal-prediction-admin';
   const params=new URLSearchParams(location.search);
   const id=managedEventId??params.get('id')??'', selectedPlayer=embedded?'':params.get('player')??'';
   const [questions,setQuestions]=useState<Question[]>([]);
@@ -82,10 +83,12 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
     });
   }
   const Container=embedded?'section':'main';
+  const parent=predictionBack(owner,id,selectedPlayer,params.get('from'));
   return <Container className="p06-page p07-page" dir="rtl" style={embedded?{padding:0,maxWidth:'100%'}:undefined}>
+    {!embedded&&<a className="outline-button" href={parent.href}>{parent.label}</a>}
     {embedded?<h3>مدیریت پیش‌بینی‌های این مسابقه</h3>:<h1>{owner?'مدیریت پیش‌بینی و سوابق بازیکن':'پیش‌بینی مسابقه'}</h1>}
     {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
-    {embedded&&publicationUnavailable&&<p role="status">نسخهٔ عمومی فعال مسابقه در دسترس نیست. برای ساخت پیش‌بینی، ابتدا انتشار آن را در <a href="/tournament-announcements">مرکز اطلاع‌رسانی مسابقات</a> بررسی کنید.</p>}
+    {embedded&&publicationUnavailable&&<p role="status">نسخهٔ عمومی فعال مسابقه در دسترس نیست. برای ساخت پیش‌بینی، ابتدا انتشار آن را در <a href={adaptiveAnnouncementLink(id)}>مرکز اطلاع‌رسانی مسابقات</a> بررسی کنید.</p>}
     {owner&&!embedded&&<section>
       <h2>بانک مرکزی بازیکنان</h2>
       <form onSubmit={event=>{

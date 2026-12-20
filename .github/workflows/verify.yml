@@ -173,6 +173,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Test CM103 contextual return navigation
+        run: node --test tests/cm103-engine-navigation.test.mjs
       - name: Test CM65 prediction tab with synthetic owner and delegate
         run: node tests/cm65-prediction-tab-e2e.mjs
       - name: Start local candidate build and run controlled iPhone guest e2e
