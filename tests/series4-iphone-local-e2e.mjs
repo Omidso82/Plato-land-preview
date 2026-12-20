@@ -75,8 +75,15 @@ try{
   await nav(new URL('/?tournament='+cm52Id+'&cm52=upcoming',base).href);
   await waitText(x=>x.text.includes(cm52Base.title)&&x.text.includes('ثبت‌نام به‌زودی آغاز می‌شود'));
   const check=await ev(`(()=>{const page=document.querySelector('.r09-page'),article=page?.querySelector(':scope > article'),title=article?.querySelector('h1'),a=article?.querySelector('a'),summary=article?.querySelector('summary');if(!page||!article||!title||!a||!summary)return null;summary.click();const bounds=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width}};const all=[...article.querySelectorAll('h1,p,a,summary')];const rangeRects=all.flatMap(e=>{const range=document.createRange();range.selectNodeContents(e);return [...range.getClientRects()].map(r=>({left:r.left,right:r.right}))});return {width:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth,page:bounds(page),article:bounds(article),textsFit:rangeRects.every(r=>r.left>=11&&r.right<=document.documentElement.clientWidth-11),dir:getComputedStyle(page).direction,titleSize:parseFloat(getComputedStyle(title).fontSize),linkColor:getComputedStyle(a).color,linkTarget:a.getAttribute('href'),rulesOpen:summary.parentElement.open,capacity:article.innerText.includes('۱۶'),date:article.innerText.includes('۲۱:۳۰'),registrationHidden:!page.querySelector('form')}})()`);
-  report.checks.push({name:'CM52 upcoming public page fits '+width+'px',pass:!!check&&check.width===width&&check.scrollWidth<=width&&check.page.left>=13&&check.page.right<=width-13&&check.page.width<=920&&check.textsFit&&check.dir==='rtl'&&check.titleSize===(width<=680?24:32)&&check.linkColor==='rgb(240, 217, 145)'&&check.linkTarget==='/#temporary-active'&&check.rulesOpen&&check.capacity&&check.date&&check.registrationHidden,detail:check});
+  report.checks.push({name:'CM52 upcoming public page fits '+width+'px',pass:!!check&&check.width===width&&check.scrollWidth<=width&&check.page.left>=13&&check.page.right<=width-13&&check.page.width<=920&&check.textsFit&&check.dir==='rtl'&&check.titleSize===(width<=680?24:32)&&check.linkColor==='rgb(240, 217, 145)'&&check.linkTarget==='/#temporary-upcoming'&&check.rulesOpen&&check.capacity&&check.date&&check.registrationHidden,detail:check});
   await shot('cm52-monster-upcoming-'+width);
+  if(width===390){
+   await ev('document.querySelector(".r09-page article a").click()');
+   const returned=await waitLocation(href=>href.includes('#temporary-upcoming'));
+   let selected=false;
+   for(let i=0;i<60;i++){selected=await ev('document.querySelector("#temporary-tab-upcoming")?.getAttribute("aria-selected")==="true"');if(selected)break;await delay(200)}
+   report.checks.push({name:'CM103 contextual Back opens the upcoming directory tab',pass:returned.includes('#temporary-upcoming')&&selected,detail:returned});
+  }
  }
  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:3,mobile:true,screenWidth:390,screenHeight:844},session);
  await nav(new URL('/?tournament='+cm52Id+'&cm52=open',base).href);
