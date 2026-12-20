@@ -5,8 +5,8 @@ import { renderTournamentTelegram } from '../src/publishedTournamentTelegram.ts'
 
 Deno.test('publication snapshot, RTL reports, access control and explicit delivery', async()=>{
   const pool=fixturePool();
-  const delivered:string[]=[];
-  const {admin,publication}=services(pool,message=>{delivered.push(message);return Promise.resolve()});
+  const delivered:Array<{message:string;destination:string}>=[];
+  const {admin,publication}=services(pool,(message,destination)=>{delivered.push({message,destination});return Promise.resolve()});
   try {
     const {team,individual,draft,publish}=await makeTournamentFixture(pool);
     const publicPath='/api/published-tournaments?id='+team;
@@ -65,13 +65,36 @@ Deno.test('publication snapshot, RTL reports, access control and explicit delive
     assert(packet.pages.join().includes('كاپیتان')||packet.pages.join().includes('کاپیتان'));
     assert(packet.pages.join().includes('\u2066'+'0'+'\u2069'));
     assert(packet.pages.every((page:string)=>page.length<=3900));
-    const send=(confirmed:boolean,key:string,token='fixture-owner')=>publication(request(reportPath,{kind:'send',confirmed,key,part:0},token));
+    const send=(confirmed:boolean,key:string,token='fixture-owner',destination='test_group')=>publication(request(reportPath,{kind:'send',confirmed,key,part:0,destination},token));
     assertEquals((await send(false,packet.key)).status,400);
     assertEquals((await send(true,packet.key,'fixture-user')).status,403);
     assertEquals((await send(true,'wrong')).status,409);
     const race=await Promise.all([send(true,packet.key),send(true,packet.key)]);
     assertEquals(race.map(result=>result.status).sort(),[200,409]);
-    assertEquals(delivered,[packet.pages[0]]);
+    assertEquals(delivered,[{message:packet.pages[0],destination:'test_group'}]);
+    assertEquals((await send(true,packet.key,'fixture-owner','not_allowed')).status,400);
+    assertEquals((await send(true,packet.key,'fixture-owner','main_channel')).status,200);
+    assertEquals((await send(true,packet.key,'fixture-owner','main_channel')).status,409);
+    assertEquals(delivered,[{message:packet.pages[0],destination:'test_group'},{message:packet.pages[0],destination:'main_channel'}]);
+    const history=await(await get(reportPath,'fixture-owner')).json();
+    assertEquals(history.history.map((row:{destination:string})=>row.destination).sort(),['main_channel','test_group']);
+    // Exact restricted runtime role: owner sees receipts; ordinary JWT sees none.
+    const deliveryRole=await pool.connect();
+    try {
+      await deliveryRole.query('begin');
+      await deliveryRole.query("select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000090',true)");
+      await deliveryRole.query('set local role p08_ir_service');
+      assertEquals((await deliveryRole.query('select count(*)::int count from private.p06_delivery where tournament_id=$1',[team])).rows[0].count,2);
+      await deliveryRole.query('savepoint wrong_actor');
+      let refused=false;
+      try{await deliveryRole.query(`insert into private.p06_delivery(tournament_id,revision,template,part,actor_id,state,destination) values($1,99,'results',0,'00000000-0000-0000-0000-000000000091','reserved','test_group')`,[team]);}catch{refused=true;}
+      assert(refused);await deliveryRole.query('rollback to savepoint wrong_actor');
+      await deliveryRole.query(`insert into private.p06_delivery(tournament_id,revision,template,part,actor_id,state,destination) values($1,99,'results',0,'00000000-0000-0000-0000-000000000090','reserved','test_group')`,[team]);
+      assertEquals((await deliveryRole.query(`update private.p06_delivery set state='sent' where tournament_id=$1 and revision=99 and destination='test_group'`,[team])).rowCount,1);
+      await deliveryRole.query("select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000091',true)");
+      assertEquals((await deliveryRole.query('select count(*)::int count from private.p06_delivery where tournament_id=$1',[team])).rows[0].count,0);
+    }finally{await deliveryRole.query('rollback');deliveryRole.release();}
+
     await pool.query("update public.tournaments set platform_settings=jsonb_set(platform_settings,'{publicBracket}','false') where id=$1",[team]);
     assertEquals((await(await get(publicPath)).json()).knockoutMatches,undefined);
     assertEquals((await send(true,packet.key)).status,409);
@@ -81,3 +104,4 @@ Deno.test('publication snapshot, RTL reports, access control and explicit delive
     assertEquals((await get('/api/published-tournaments?id='+individual)).status,404);
   } finally { await pool.end() }
 });
+

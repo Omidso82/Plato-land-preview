@@ -7,7 +7,9 @@ const fields=['roster','memberNames','groups','groupResults','knockout','knockou
 const isUuid=(id:string)=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
 type Query=GroupPgConnection['query'];
 type Session={auth:{getUser():Promise<{data:{user:{id:string}|null};error:unknown}>}};
-type Sender=(text:string)=>Promise<void>;
+export type TelegramDestination='test_group'|'main_channel';
+export type Sender=(text:string,destination:TelegramDestination)=>Promise<void>;
+export type DeliveryOptions={destinations:readonly TelegramDestination[];send:Sender};
 class RequestError extends Error {constructor(public status:number,message:string){super(message)}}
 const missing=()=>new RequestError(404,'نسخهٔ عمومی برای این مسابقه در دسترس نیست.');
 const ownerOnly=()=>new RequestError(403,'این عملیات فقط برای مالک مجاز است.');
@@ -39,7 +41,7 @@ export async function readActivePublication(query:Query,id:string,lock=false) {
   return doc;
 }
 
-export function createPublicationServer(connect:()=>Promise<GroupPgConnection>,authenticate:(request:Request)=>Session,sender?:Sender,restrictedPublicRead=false) {
+export function createPublicationServer(connect:()=>Promise<GroupPgConnection>,authenticate:(request:Request)=>Session,delivery?:DeliveryOptions,restrictedPublicRead=false) {
   async function transaction<T>(actor:string|undefined,run:(query:Query)=>Promise<T>):Promise<T> {
     const db=await connect();
     try {
@@ -90,7 +92,7 @@ export function createPublicationServer(connect:()=>Promise<GroupPgConnection>,a
         events:(await query(`select t.id,t.title,t.status,coalesce(p.active,false) active
           from private.p02_registration_config c join public.tournaments t on t.id=c.tournament_id
           left join private.p06_publication p on p.tournament_id=t.id
-          where private.is_tournament_public(t.id) order by t.title`)).rows, deliveryEnabled:Boolean(sender),
+          where private.is_tournament_public(t.id) order by t.title`)).rows, deliveryEnabled:Boolean(delivery?.destinations.length),destinations:delivery?.destinations??[],
       })));
       if(!id)throw missing();
       const template=url.searchParams.get('template') as TelegramTemplate;
@@ -98,7 +100,9 @@ export function createPublicationServer(connect:()=>Promise<GroupPgConnection>,a
         if(!telegramTemplates.includes(template))throw new RequestError(400,'قالب اطلاعیه معتبر نیست.');
         const doc=await readActivePublication(query,id,lock);
         const pages=renderTournamentTelegram(doc,template);
-        return {revision:doc.revision,pages,key:await previewKey(doc.revision,template,pages),deliveryEnabled:Boolean(sender)};
+        const history=delivery? (await query<{destination:TelegramDestination|null;state:string;part:number;revision:number;template:string;created_at:string}>(
+          'select destination,state,part,revision,template,created_at from private.p06_delivery where tournament_id=$1 order by created_at desc limit 30',[id])).rows : [];
+        return {revision:doc.revision,pages,key:await previewKey(doc.revision,template,pages),deliveryEnabled:Boolean(delivery?.destinations.length),destinations:delivery?.destinations??[],history};
       };
       if(request.method==='GET')return json(await transaction(actor,query=>preview(query)));
       if(request.method!=='POST')throw new RequestError(405,'روش درخواست پشتیبانی نمی‌شود.');
@@ -129,13 +133,17 @@ export function createPublicationServer(connect:()=>Promise<GroupPgConnection>,a
       }));
       if(body?.kind!=='send'||body.confirmed!==true||!Number.isInteger(body.part)||body.part<0)
         throw new RequestError(400,'تأیید دستی و شمارهٔ بخش پیام لازم است.');
+      const destination=body.destination as TelegramDestination;
       const reservation=await transaction(actor,async query=>{
-        if(!sender)throw new RequestError(409,'مسیر ارسال در این محیط غیرفعال است.');
+        if(!delivery)throw new RequestError(409,'مسیر ارسال در این محیط غیرفعال است.');
+        if(!delivery.destinations.includes(destination))throw new RequestError(400,'مقصد ارسال معتبر و مجاز نیست.');
         const packet=await preview(query,true);
         const text=packet.pages[body.part];
         if(packet.key!==body.key||!text)throw new RequestError(409,'پیش‌نمایش تغییر کرده است. دوباره بررسی کنید.');
-        const inserted=await query(`insert into private.p06_delivery(tournament_id,revision,template,part,actor_id,state)
-          values($1,$2,$3,$4,$5,'reserved') on conflict do nothing`,[id,packet.revision,template,body.part,actor]);
+        const historical=await query(`select 1 from private.p06_delivery where tournament_id=$1 and revision=$2 and template=$3 and part=$4 and destination is null`,[id,packet.revision,template,body.part]);
+        if(historical.rows.length)throw new RequestError(409,'سابقهٔ ارسال با مقصد نامشخص وجود دارد؛ ابتدا بررسی کنید.');
+        const inserted=await query(`insert into private.p06_delivery(tournament_id,revision,template,part,actor_id,state,destination)
+          values($1,$2,$3,$4,$5,'reserved',$6) on conflict do nothing`,[id,packet.revision,template,body.part,actor,destination]);
         if(inserted.rowCount!==1)throw new RequestError(409,'برای این بخش قبلاً درخواست ارسال ثبت شده است.');
         return {text,revision:packet.revision,part:body.part};
       });
@@ -145,15 +153,16 @@ export function createPublicationServer(connect:()=>Promise<GroupPgConnection>,a
         try {
           const live=await preview(query,true);
           if(live.key===body.key && live.revision===reservation.revision) {
-            await sender!(reservation.text);
+            await delivery!.send(reservation.text,destination);
             confirmed=true;
           }
         } catch { /* do not retry an ambiguous attempt */ }
-        await query(`update private.p06_delivery set state=$5 where tournament_id=$1 and revision=$2 and template=$3 and part=$4`,
-          [id,reservation.revision,template,reservation.part,confirmed?'sent':'unconfirmed']);
+        const updated=await query(`update private.p06_delivery set state=$5 where tournament_id=$1 and revision=$2 and template=$3 and part=$4 and destination=$6 and state='reserved'`,
+          [id,reservation.revision,template,reservation.part,confirmed?'sent':'unconfirmed',destination]);
+        if(updated.rowCount!==1)throw new RequestError(409,'سابقهٔ ارسال نیازمند بررسی است؛ دوباره ارسال نکنید.');
         return confirmed;
       });
-      return json({sent:delivered},delivered?200:502);
+      return json({sent:delivered,destination,state:delivered?'sent':'unconfirmed'},delivered?200:502);
     } catch(error){
       if(error instanceof RequestError)return json({error:error.message},error.status);
       if(error instanceof SyntaxError)return json({error:'درخواست معتبر نیست.'},400);
@@ -161,3 +170,4 @@ export function createPublicationServer(connect:()=>Promise<GroupPgConnection>,a
     }
   };
 }
+

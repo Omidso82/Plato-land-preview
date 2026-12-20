@@ -56,3 +56,34 @@ jobs:
         run: bash scripts/start-ci-postgres17.sh plato_cm101_test
       - name: Run CM101 integration fixture only
         run: node docs/temporary-player-bank/cm101-engine-integration-test.mjs
+
+  cm102-telegram:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/cm102-telegram-center-candidate'
+    name: CM102 isolated Telegram and PostgreSQL 17 only
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PGPORT: 55432
+      PGPASSWORD: cm102-ci-synthetic-only
+      PLATO_CI_SOCKET_ONLY: 'true'
+      CM102_FOCUSED_TEST: 'true'
+    steps:
+      - name: Checkout exact manual candidate
+        uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: denoland/setup-deno@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test fail-closed mock Telegram transport
+        run: node --test tests/cm102-telegram-delivery.test.mjs
+      - name: Check tournament Edge types
+        run: deno check --no-lock --node-modules-dir=none --unstable-sloppy-imports supabase/functions/plato-land-tournament-engine/index.ts
+      - name: Install existing P06 PostgreSQL fixture dependency
+        run: python -m pip install 'psycopg[binary]'
+      - name: Start existing runner-local PostgreSQL 17 in Unix-socket-only mode
+        run: bash scripts/start-ci-postgres17.sh plato_cm102_test
+      - name: Test owner-only, destination-specific reservation and restricted runtime permissions
+        run: python tests/p06-publication-db.py

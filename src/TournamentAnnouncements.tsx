@@ -11,7 +11,10 @@ const options:Record<keyof PublicationSections,string>={
   knockout:'براکت و برنامهٔ حذفی',knockoutResults:'نتایج حذفی، فینال و رده‌بندی',
 };
 type Event={id:string;title:string;active:boolean};
-type Preview={pages:string[];key:string;revision:number;deliveryEnabled:boolean};
+type Destination='test_group'|'main_channel';
+const destinationLabels:Record<Destination,string>={test_group:'گروه آزمایشی تلگرام',main_channel:'کانال اصلی تلگرام'};
+const deliveryLabels:Record<string,string>={reserved:'نیازمند بررسی',sent:'ارسال شد',unconfirmed:'تأیید نشده؛ دوباره ارسال نکنید'};
+type Preview={pages:string[];key:string;revision:number;deliveryEnabled:boolean;destinations:Destination[];history?:{destination:Destination|null;state:string;part:number;revision:number;template:string;created_at:string}[]};
 
 export default function TournamentAnnouncements(){
   const [events,setEvents]=useState<Event[]>([]),[id,setId]=useState('');
@@ -19,6 +22,7 @@ export default function TournamentAnnouncements(){
   const [sections,setSections]=useState<PublicationSections>({roster:false,memberNames:false,groups:false,groupResults:false,knockout:false,knockoutResults:false});
   const [status,setStatus]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [confirm,setConfirm]=useState(false),[part,setPart]=useState(0);
+  const [targets,setTargets]=useState<Destination[]>([]);
   const [ready,setReady]=useState(false);
   async function api<T>(eventId:string,kind?:object):Promise<T>{
     const token=(await supabase?.auth.getSession())?.data.session?.access_token;
@@ -40,7 +44,8 @@ export default function TournamentAnnouncements(){
     setBusy(true);setError('');setStatus('');
     try{await work()}catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
-  function clearPreview(){setPreview(undefined);setConfirm(false);setPart(0)}
+  function clearPreview(){setPreview(undefined);setConfirm(false);setPart(0);setTargets([])}
+  const alreadyReserved=(destination:Destination)=>Boolean(preview?.history?.some(item=>item.revision===preview?.revision&&item.template===template&&item.part===part&&(item.destination===null||item.destination===destination)));
   return <main className="p06-page" dir="rtl"><a className="outline-button" href="/account/?page=admin&amp;section=telegram">بازگشت به مرکز تلگرام</a><h1>مرکز اطلاع‌رسانی مسابقات</h1>
     {error&&<p role="alert">{error}</p>}{status&&<p role="status">{status}</p>}
     {id&&import.meta.env.VITE_P07_PREDICTIONS==="true"&&<a href={"/universal-prediction-admin?id="+encodeURIComponent(id)}>مدیریت پیش‌بینی و سوابق</a>}
@@ -72,18 +77,31 @@ export default function TournamentAnnouncements(){
           clearPreview();setPreview(await api<Preview>(id));
         })}>دریافت پیش‌نمایش</button>
         {preview&&(preview.pages.length===0?<p>برای این قالب محتوای منتشرشده‌ای وجود ندارد.</p>:<>
-          {preview.pages.length>1&&<label>بخش پیام<select value={part} disabled={busy} onChange={event=>{setPart(Number(event.target.value));setConfirm(false);}}>
+          {preview.pages.length>1&&<label>بخش پیام<select value={part} disabled={busy} onChange={event=>{setPart(Number(event.target.value));setConfirm(false);setTargets([]);}}>
             {preview.pages.map((_,index)=><option key={index} value={index}>{(index+1).toLocaleString('fa-IR')}</option>)}</select></label>}
           <pre dir="rtl">{preview.pages[part]}</pre>
           <button type="button" className="outline-button" disabled={busy} onClick={()=>void run(async()=>{
             await navigator.clipboard.writeText(preview.pages[part]);setStatus('متن کپی شد.');
           })}>کپی متن</button>
-          {preview.deliveryEnabled?<><label><input type="checkbox" checked={confirm} disabled={busy} onChange={event=>setConfirm(event.target.checked)}/>این بخش از پیش‌نمایش را برای ارسال تأیید می‌کنم</label>
-            <button type="button" className="gold-button" disabled={!confirm||busy} onClick={()=>void run(async()=>{
-              setConfirm(false);await api(id,{kind:'send',confirmed:true,key:preview.key,part});setStatus('ارسال ثبت شد.');
+          {preview.deliveryEnabled?<><fieldset><legend>مقصد ارسال</legend>
+            {(preview.destinations??[]).map(destination=><label key={destination}><input type="checkbox" checked={targets.includes(destination)} disabled={busy||alreadyReserved(destination)}
+              onChange={()=>{setTargets(old=>old.includes(destination)?old.filter(item=>item!==destination):[...old,destination]);setConfirm(false)}}/>{destinationLabels[destination]}{alreadyReserved(destination)?' · سابقهٔ ارسال دارد':''}</label>)}
+          </fieldset><label><input type="checkbox" checked={confirm} disabled={busy||!targets.length} onChange={event=>setConfirm(event.target.checked)}/>این بخش از پیش‌نمایش را برای ارسال به مقصدهای انتخاب‌شده تأیید می‌کنم</label>
+            <button type="button" className="gold-button" disabled={!confirm||busy||!targets.length} onClick={()=>void run(async()=>{
+              const chosen=[...targets];setConfirm(false);setTargets([]);
+              const receipts:string[]=[];
+              // A single owner click can choose both, but serialize each independent destination reservation.
+              for(const destination of chosen){
+                try {await api(id,{kind:'send',confirmed:true,key:preview.key,part,destination});receipts.push(destinationLabels[destination]+' · ارسال شد')}
+                catch {receipts.push(destinationLabels[destination]+' · تأیید نشده؛ دوباره ارسال نکنید')}
+              }
+              setStatus(receipts.join(' | '));setPreview(undefined);
+              try {setPreview(await api<Preview>(id))}catch{setError('تاریخچه دریافت نشد؛ قبل از هر ارسال بررسی کنید.')}
             })}>ارسال این بخش</button></>:<p>ارسال از این محیط فعال نیست.</p>}
+          {preview.history&&<details><summary>تاریخچهٔ ارسال‌ها</summary>{preview.history.length?<ul>{preview.history.map((item,index)=><li key={index}>{item.destination?destinationLabels[item.destination]:'مقصد نامشخص'} · {deliveryLabels[item.state]??'نیازمند بررسی'} · نسخهٔ {item.revision} · {names[item.template as TelegramTemplate]??item.template} · بخش {item.part+1} · {new Date(item.created_at).toLocaleString('fa-IR')}</li>)}</ul>:<p>هنوز سابقه‌ای ثبت نشده است.</p>}</details>}
         </>)}
       </section>
     </>)}
   </main>;
 }
+
