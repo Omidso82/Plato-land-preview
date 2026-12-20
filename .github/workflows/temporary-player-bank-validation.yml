@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.event_name != 'workflow_dispatch' || (github.ref != 'refs/heads/cm101-player-bank-candidate' && github.ref != 'refs/heads/cm102-telegram-center-candidate')
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/cm101-player-bank-candidate'
     name: Typecheck and production build
     runs-on: ubuntu-latest
     steps:
@@ -66,6 +66,7 @@ jobs:
       PGPORT: 55432
       PGPASSWORD: cm102-ci-synthetic-only
       PLATO_CI_SOCKET_ONLY: 'true'
+      CM102_FOCUSED_TEST: 'true'
     steps:
       - name: Checkout exact manual candidate
         uses: actions/checkout@v4
