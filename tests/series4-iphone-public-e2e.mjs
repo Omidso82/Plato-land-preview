@@ -57,6 +57,8 @@ try {
   return null;
  }
  const sourceTournamentRows=await directoryRows('/rest/v1/tournaments',req=>['id','status','game_type','starts_at'].every(field=>req.select?.split(',').includes(field)));
+ const series4Lifecycle=await publicRpcPayload('plato_temp_public_archive_status');
+ if(typeof series4Lifecycle?.series4!=='boolean')throw Error('Missing Series 4 public archive status');
  const menchId='d0c00d7d-c544-42d7-9bc6-a49163f3d430';
  const manchRecord=sourceTournamentRows?.find(row=>row.id===menchId);
  const expectedMenchTab=manchRecord?.status==='completed'?'archive':
@@ -152,14 +154,12 @@ try {
  async function publicRpcPayload(name){
   const deadline=Date.now()+15000;
   while(Date.now()<deadline){
-   const hit=[...events].reverse().find(e=>e.method==='Network.responseReceived'&&requestUrls.get(e.params.requestId)?.path==='/rest/v1/rpc/'+name&&e.params.response.status===200&&events.some(f=>f.method==='Network.loadingFinished'&&f.params.requestId===e.params.requestId));
+   const hit=[...events].reverse().find(e=>e.method==='Network.responseReceived'&&requestUrls.get(e.params.requestId)?.path==='/rest/v1/rpc/'+name&&requestUrls.get(e.params.requestId)?.method==='POST'&&e.params.response.status===200&&events.some(f=>f.method==='Network.loadingFinished'&&f.params.requestId===e.params.requestId));
    if(hit){try{const p=await cdp('Network.getResponseBody',{requestId:hit.params.requestId},sessionId);return JSON.parse(p.base64Encoded?Buffer.from(p.body,'base64').toString('utf8'):p.body)}catch{}}
    await delay(200);
   }
   throw Error('Missing public read-only RPC: '+name);
  }
- const series4Lifecycle=await publicRpcPayload('plato_temp_public_archive_status');
- if(typeof series4Lifecycle?.series4!=='boolean')throw Error('Missing Series 4 public archive status');
  if(series4Lifecycle.series4){
   await evaluate("document.querySelector('#temporary-tab-archive')?.click()");
   let card=null;
