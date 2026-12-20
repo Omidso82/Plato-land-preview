@@ -65,10 +65,14 @@ try:
         db.execute(sql('ops/universal-tournament/p06/20261216050000_publication_candidate.sql'))
         if not p07:
             db.execute('grant usage on schema private to p08_ir_service')
-            db.execute("""create function private.p08_core_managed(uuid,text[]) returns boolean language sql stable security definer set search_path='' as $$ select exists(select 1 from private.p02_registration_config where tournament_id=$1) $$;
+            db.execute("""alter function private.can_manage_tournament_section(uuid,text) security definer;
+                create function private.p08_runtime_uid() returns uuid language sql stable set search_path='' return auth.uid();
+                create function private.p08_core_managed(event_id uuid,sections text[]) returns boolean language sql stable set search_path='' as $$ select private.p08_runtime_uid() is not null and exists(select from private.p02_registration_config c where c.tournament_id=event_id) and exists(select from unnest(sections) s where private.can_manage_tournament_section(event_id,s)) $$;
+                grant select on private.p02_registration_config to p08_ir_service;
+                create policy p08_core_config_read on private.p02_registration_config for select to p08_ir_service using (auth.uid() is not null and (select private.has_role(array['owner']) or private.can_manage_tournament_section(tournament_id,'results')));
                 alter function private.has_role(text[]) security definer;
                 alter function private.is_tournament_public(uuid) security definer;
-                grant execute on function private.p08_core_managed(uuid,text[]) to p08_ir_service;""")
+                grant execute on function private.p08_core_managed(uuid,text[]), private.p08_runtime_uid(), private.can_manage_tournament_section(uuid,text), private.has_role(text[]), private.is_tournament_public(uuid) to p08_ir_service;""")
             db.execute(sql('supabase/migrations/20261220113500_cm102_p06_telegram_destinations.sql'))
         if p07:
             db.execute("alter table public.plato_land_league_series add column if not exists series_name text")
