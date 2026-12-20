@@ -5,7 +5,7 @@ import {formatTehranJalali} from './predictionDateTime';
 import TemporaryPageHeader from './TemporaryPageHeader';
 import {trackDataRead} from './publicReadCache';
 import {projectSeries4Knockout} from './series4KnockoutProjection';
-type Question={exactScore?:{players:[string,string];displayPlayers?:[string,string];target:number};id:string;label:string;type?:'text'|'select'|'number';options?:string[];displayOptions?:string[];required?:boolean;match?:{matchId?:string;stage?:string}};
+type Question={exactScore?:{players:[string,string];displayPlayers?:[string,string];target:number;maxScore?:number};id:string;label:string;type?:'text'|'select'|'number';options?:string[];displayOptions?:string[];required?:boolean;match?:{matchId?:string;stage?:string}};
 type Pair={a:string;b:string};
 function displayQuestion(q:Question,pairs:Record<string,Pair>,series4:boolean,slots:Record<string,string>) {
  if(q.exactScore){
