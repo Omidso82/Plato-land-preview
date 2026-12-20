@@ -213,6 +213,12 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: bash scripts/start-ci-postgres17.sh plato_test
+      - name: Test CM107 live public registration roster and security
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb --host 127.0.0.1 --username postgres plato_cm107
+          psql --host 127.0.0.1 --username postgres --dbname plato_cm107 -v ON_ERROR_STOP=1 -f tests/p08-cm107-live-roster.sql
       - name: Run Series 4 RPC tests in isolated PostgreSQL 17
         env:
           PGPASSWORD: postgres
