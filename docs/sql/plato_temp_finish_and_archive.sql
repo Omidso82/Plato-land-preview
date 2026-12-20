@@ -51,7 +51,7 @@ begin
   end if;
 
   select count(*) filter (where match_id = any(v_matches)
-      and ((score_a = 5 and score_b between 0 and 4) or (score_b = 5 and score_a between 0 and 4))),
+      and ((score_a between 5 and 7 and score_b between 0 and 4) or (score_b between 5 and 7 and score_a between 0 and 4))),
       jsonb_agg(jsonb_build_array(match_id, score_a, score_b, version) order by match_id)
     into v_matched, v_scores from public.plato_land_series4_knockout_scores;
   if v_matched <> v_expected or jsonb_array_length(v_scores) is distinct from v_expected then
