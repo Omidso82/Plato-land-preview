@@ -16,3 +16,11 @@
 .p07-page form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
 .p07-page form label { display: grid; gap: .35rem; min-width: 0; max-width: 100%; }
 .p07-page form input, .p06-page form textarea, .p06-page form select { max-width: 100%; }
+
+.p06-page .p06-event-details{padding:1rem;margin-block:1rem;border:1px solid #625033;border-radius:.75rem;background:#18191c;min-width:0;box-sizing:border-box}
+.p06-page .p06-event-copy{white-space:pre-line;overflow-wrap:anywhere;line-height:1.75}
+.p06-page .p06-registration-status{font-weight:700;color:var(--gold,#e5bf74)}
+.p06-page .p06-registration-link{display:inline-flex;align-items:center;justify-content:center;max-width:100%;margin-block-start:.9rem;text-decoration:none}
+.p06-page .p06-event-details details{margin-block:.75rem}
+.p06-page .p06-event-details summary{cursor:pointer;color:var(--gold,#e5bf74);font-weight:600}
+.p06-page .p06-no-matches{color:#bfb39b;line-height:1.7}
