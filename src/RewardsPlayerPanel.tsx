@@ -18,6 +18,8 @@ const prose=(v:unknown)=>typeof v==='string'?v.replace(/\d/g,d=>'۰۱۲۳۴۵۶�
 const label=(v:unknown)=>typeof v==='string'&&v.trim()?v:'—';
 const date=(v:unknown)=>typeof v==='string'&&Number.isFinite(Date.parse(v))?formatIranDateTime(v):'—';
 const safeError=(v:string)=>/[\u0600-\u06ff]/.test(v)&&!/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(v)?v:'دریافت یا ثبت اطلاعات انجام نشد. دوباره تلاش کنید.';
+const historyReasons:Record<string,string>={daily_activity:'فعالیت روزانه',reward_reservation:'رزرو امتیاز برای جایزه',reward_release:'بازگشت امتیاز رزروشده',reward_delivery:'دریافت جایزه',profile_photo:'تکمیل پروفایل',tournament_registration:'ثبت‌نام قطعی مسابقه',tournament_no_show:'عدم حضور در بازی',tournament_withdrawal:'انصراف غیرمجاز',challenge_award:'برنده چالش',manual_credit:'اعطای امتیاز توسط مالک',manual_debit:'کسر امتیاز توسط مالک',correction:'اصلاح امتیاز'};
+const historySources:Record<string,string>={scanner:'اسکنر',telegram:'تلگرام'};
 const walletFields=[['available','قابل‌استفاده'],['lifetime_earned','کل امتیاز کسب‌شده'],['reserved','رزروشده'],['spent','مصرف‌شده']] as const;
 
 export default function RewardsPlayerPanel({playerStatus,wallet,catalog,requests,history,status,error,notice,busy,onRefresh,onReward}:Props){
@@ -68,7 +70,7 @@ export default function RewardsPlayerPanel({playerStatus,wallet,catalog,requests
       </section>
       <section className="rp-section" aria-labelledby="rp-history-title">
         <h2 id="rp-history-title">تاریخچه امتیاز</h2>
-        {history.length?<div className="rp-records">{history.map((r,i)=><article className="rp-record" key={typeof r.transaction_id==='string'?r.transaction_id:i}><h3>{date(r.created_at)}</h3><dl className="rp-record-details">{([['earned','کسب‌شده'],['available_change','تغییر قابل‌استفاده'],['reserved_change','تغییر رزروشده'],['spent_change','تغییر مصرف‌شده']] as const).map(([k,t])=><div key={k}><dt>{t}</dt><dd>{amount(r[k])}</dd></div>)}</dl></article>)}</div>:<p className="rp-empty">هنوز تراکنش امتیازی ثبت نشده است.</p>}
+        {history.length?<div className="rp-records">{history.map((r,i)=><article className="rp-record" key={typeof r.transaction_id==='string'?r.transaction_id:i}><div className="rp-record-head"><h3>{historyReasons[String(r.reason_key)]||'تراکنش امتیاز'}</h3>{historySources[String(r.source_key)]&&<span className="rp-chip">{historySources[String(r.source_key)]}</span>}</div><p>{date(r.created_at)}</p><dl className="rp-record-details">{([['earned','کسب‌شده'],['available_change','تغییر قابل‌استفاده'],['reserved_change','تغییر رزروشده'],['spent_change','تغییر مصرف‌شده']] as const).map(([k,t])=><div key={k}><dt>{t}</dt><dd>{amount(r[k])}</dd></div>)}</dl></article>)}</div>:<p className="rp-empty">هنوز تراکنش امتیازی ثبت نشده است.</p>}
       </section>
     </>}
   </section>;

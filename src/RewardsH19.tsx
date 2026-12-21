@@ -36,16 +36,17 @@ export default function RewardsH19({userId,mode='admin'}:{userId:string;mode?:'a
  const [active,setActive]=useState<AdminTab>('overview'),[caps,setCaps]=useState<string[]>([]),[rows,setRows]=useState<Row[]>([]),[failedJobs,setFailedJobs]=useState<Row[]>([]),[status,setStatus]=useState('در حال بررسی نشست…'),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0),[wallet,setWallet]=useState<Row|null>(null),[playerStatus,setPlayerStatus]=useState<Row|null>(null),[catalog,setCatalog]=useState<Row[]>([]),[history,setHistory]=useState<Row[]>([]),[requests,setRequests]=useState<Row[]>([]);
  const tokenMap=useRef(new Map<string,string>()),epoch=useRef(0);
  const rpc=useCallback(async(name:string,args:Record<string,unknown>={})=>{if(!supabase)throw new Error('اتصال سایت پیکربندی نشده است.');const {data,error}=await supabase.rpc(name,args as never);if(error)throw new Error(error.message||'درخواست ناموفق بود.');return data;},[]);
+ const loadHistory=useCallback(async()=>{if(!supabase)throw new Error('اتصال سایت پیکربندی نشده است.');const args={p_limit:50,p_offset:0};const {data,error}=await supabase.rpc('rewards_my_history_v2',args as never);if(error?.code==='PGRST202'||error?.code==='42883')return rpc('rewards_my_history',args);if(error)throw new Error(error.message||'دریافت تاریخچه ناموفق بود.');return data;},[rpc]);
  const loadPlayer=useCallback(async()=>{
   const id=++epoch.current;setError('');setNotice('');setStatus('در حال دریافت اطلاعات باشگاه…');setWallet(null);setPlayerStatus(null);setCatalog([]);setHistory([]);setRequests([]);
   let auth;try{auth=await supabase?.auth.getUser();}catch(e){if(id===epoch.current){setStatus('');setError(e instanceof Error?e.message:'بررسی نشست ناموفق بود.');}return;}if(id!==epoch.current)return;if(!auth?.data.user||auth.data.user.id!==userId){setStatus('نشست حساب معتبر نیست.');return;}
-  const calls=await Promise.allSettled([rpc('rewards_my_status_h38'),rpc('rewards_my_wallet'),rpc('rewards_catalog_list'),rpc('rewards_my_requests',{p_limit:50,p_offset:0}),rpc('rewards_my_history',{p_limit:50,p_offset:0})]);
+  const calls=await Promise.allSettled([rpc('rewards_my_status_h38'),rpc('rewards_my_wallet'),rpc('rewards_catalog_list'),rpc('rewards_my_requests',{p_limit:50,p_offset:0}),loadHistory()]);
   if(id!==epoch.current)return;
   const failed=calls.find(x=>x.status==='rejected') as PromiseRejectedResult|undefined;
   if(failed){setError(failed.reason instanceof Error?failed.reason.message:'دریافت اطلاعات ناموفق بود.');setStatus('');return;}
   const values=calls.map(x=>(x as PromiseFulfilledResult<unknown>).value);
   setPlayerStatus(rowsOf(values[0])[0]||null);setWallet(rowsOf(values[1])[0]||null);setCatalog(rowsOf(values[2]));setRequests(rowsOf(values[3]));setHistory(rowsOf(values[4]));setStatus('');
- },[rpc,userId]);
+ },[rpc,userId,loadHistory]);
  const loadAdmin=useCallback(async()=>{
   const id=++epoch.current;setError('');setNotice('');setRows([]);setCaps([]);setPlayerStatus(null);setStatus('در حال دریافت اطلاعات مدیریت…');
   try{
