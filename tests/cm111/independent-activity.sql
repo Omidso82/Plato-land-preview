@@ -373,7 +373,7 @@ DO $$ BEGIN
  IF has_table_privilege('authenticated','rewards.scanner_activity_receipts','select') OR has_function_privilege('authenticated','rewards_private.capture_scanner_activity()','execute') OR has_function_privilege('service_role','rewards_scheduler.run_due_scanner_activity()','execute') THEN RAISE EXCEPTION 'privilege leak'; END IF;
 END $$;
 SET ROLE rewards_report_worker;
-DO $ BEGIN PERFORM id FROM rewards.system_settings FOR SHARE; IF NOT FOUND THEN RAISE EXCEPTION 'worker cannot lock mode'; END IF; BEGIN UPDATE rewards.system_settings SET id=id; RAISE EXCEPTION 'worker unexpectedly wrote mode'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $;
+DO $$ BEGIN PERFORM id FROM rewards.system_settings FOR SHARE; IF NOT FOUND THEN RAISE EXCEPTION 'worker cannot lock mode'; END IF; BEGIN UPDATE rewards.system_settings SET id=id; RAISE EXCEPTION 'worker unexpectedly wrote mode'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $$;
 SELECT rewards_scheduler.run_due_scanner_activity();
 RESET ROLE;
 DO $$ BEGIN IF EXISTS(SELECT 1 FROM rewards.point_transactions) THEN RAISE EXCEPTION 'awarded before end of day'; END IF; END $$;
