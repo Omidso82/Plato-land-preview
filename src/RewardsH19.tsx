@@ -3,6 +3,7 @@ import {supabase} from './supabase';
 import {Activity,AlertTriangle,ArrowRight,CheckCircle2,ChevronLeft,ClipboardList,FileText,Gift,History,Layers,LayoutDashboard,LockKeyhole,PackageCheck,RefreshCw,ShieldCheck,SlidersHorizontal,Users,Wallet} from 'lucide-react';
 import './rewardsAdmin.css';
 import RewardsPlayerPanel from './RewardsPlayerPanel';
+import RewardsMemberLedger from './RewardsMemberLedger';
 import RewardsOwnerManual from './RewardsOwnerManual';
 import {syncClubPhoto} from './syncClubPhoto';
 import RewardsPhotoBackfill from './RewardsPhotoBackfill';
@@ -99,6 +100,7 @@ export default function RewardsH19({userId,mode='admin'}:{userId:string;mode?:'a
  const tokenMap=useRef(new Map<string,string>()),epoch=useRef(0),historyRequest=useRef(0);
  const [historyPage,setHistoryPage]=useState(0),[historyHasMore,setHistoryHasMore]=useState(false),[historyBusy,setHistoryBusy]=useState(false),[historyError,setHistoryError]=useState('');
  const [cm113Queue,setCm113Queue]=useState<Row[]|null>(null);
+ const [expandedMember,setExpandedMember]=useState<string|null>(null);
  const rpc=useCallback(async(name:string,args:Record<string,unknown>={})=>{if(!supabase)throw new Error('اتصال سایت پیکربندی نشده است.');const {data,error}=await supabase.rpc(name,args as never);if(error)throw new Error(error.message||'درخواست ناموفق بود.');return data;},[]);
  const loadHistory=useCallback(async(page=0)=>{if(!supabase)throw new Error('اتصال سایت پیکربندی نشده است.');const args={p_limit:HISTORY_PAGE_SIZE+1,p_offset:page*HISTORY_PAGE_SIZE};const {data,error}=await supabase.rpc('rewards_my_history_v2',args as never);if(error?.code==='PGRST202'||error?.code==='42883')return rpc('rewards_my_history',args);if(error)throw new Error(error.message||'دریافت تاریخچه ناموفق بود.');return data;},[rpc]);
  const loadPlayer=useCallback(async()=>{
@@ -126,7 +128,7 @@ export default function RewardsH19({userId,mode='admin'}:{userId:string;mode?:'a
   finally{if(id===epoch.current&&request===historyRequest.current)setHistoryBusy(false);}
  };
  const loadAdmin=useCallback(async()=>{
-  const id=++epoch.current;setError('');setNotice('');setRows([]);setCaps([]);setPlayerStatus(null);setCm113Queue(null);setStatus('در حال دریافت اطلاعات مدیریت…');
+  const id=++epoch.current;setError('');setNotice('');setRows([]);setCaps([]);setPlayerStatus(null);setCm113Queue(null);setExpandedMember(null);setStatus('در حال دریافت اطلاعات مدیریت…');
   const loadRows=async(name:string,args?:Record<string,unknown>)=>{const result=rowsOf(await rpc(name,args));if(id===epoch.current)setRows(result);};
   try{
    const auth=await supabase?.auth.getUser();if(id!==epoch.current)return;if(!auth?.data.user||auth.data.user.id!==userId){setCaps([]);setPlayerStatus(null);setStatus('نشست حساب معتبر نیست.');return;}
@@ -179,7 +181,7 @@ export default function RewardsH19({userId,mode='admin'}:{userId:string;mode?:'a
   <Readiness rows={rows} mode={playerStatus?.mode}/>
  </>}
 
- {active==='members'&&<><h3>اعضای باشگاه</h3><Table rows={rows}/></>}
+ {active==='members'&&<><h3>اعضای باشگاه</h3><Table rows={rows} actions={r=>{const player=String(r.player_id||'');if(!caps.includes('identity.verify')||!caps.includes('rules.manage')||!player||!['available','lifetime_earned','reserved','spent'].some(k=>Number(r[k])>0))return null;const open=expandedMember===player;return <div className="ra-member-ledger-control"><button type="button" className="outline-button ra-member-ledger-toggle" aria-expanded={open} onClick={()=>setExpandedMember(open?null:player)}>{open?'بستن گردش امتیاز':'مشاهده گردش امتیاز'}</button>{open&&<RewardsMemberLedger key={player} playerId={player} rpc={rpc}/>}</div>}}/></>}
  {active==='identity'&&<><h3>سوابق تأیید هویت قدیمی</h3><p className="info-note">شناسه باشگاه اکنون از پروفایل حساب کاربری خوانده می‌شود. سوابق قبلی فقط برای مشاهده حفظ شده‌اند.</p><Table rows={rows}/></>}
  {active==='tiers'&&<><h3>سطوح عضویت</h3><p className="info-note">سطح‌ها را تعریف و سپس فقط مورد تأییدشده را فعال کنید. هنگام تغییر تنظیمات، باشگاه باید متوقف باشد.</p><Table rows={rows} columnLabels={{name:'نام سطح'}} actions={r=><button type="button" className="outline-button small" disabled={busy} onClick={()=>void setConfigurationFlag('rewards_set_membership_tier_enabled',{p_tier_id:String(r.tier_id),p_enabled:!r.enabled},r.enabled?'غیرفعال‌کردن سطح':'فعال‌کردن سطح')}>{r.enabled?'غیرفعال‌کردن':'فعال‌کردن'}</button>}/><h3>تعریف یا ویرایش سطح</h3><form className="form-panel" onSubmit={submit(async f=>{const d=new FormData(f);await mutate('rewards_set_membership_tier',{p_tier_id:String(d.get('id')||'')||null,p_name:String(d.get('name')),p_threshold:Number(d.get('threshold')),p_reason:String(d.get('reason'))},f);})}><Field label="شناسه سطح برای ویرایش؛ برای مورد جدید خالی بماند" name="id" required={false}/><Field label="نام سطح مصوب" name="name"/><Field label="آستانه مصوب امتیاز" name="threshold" type="number" step="1"/><Field label="دلیل تغییر" name="reason"/><button className="gold-button" disabled={busy}>ذخیره پیش‌نویس</button></form></>}
  {active==='security'&&<><h3>سوابق امنیتی و مدیریتی</h3><Table rows={rows}/></>}
