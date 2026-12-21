@@ -425,10 +425,10 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
           {act('تأیید درخواست',{kind:'review',registrationId:row.id,approved:true},row.is_reserve?'ابتدا متقاضی باید از صف ارتقا یابد.':!row.eligible?'متقاضی واجد شرایط نیست.':undefined)}
           {act('رد درخواست',{kind:'review',registrationId:row.id,approved:false})}
         </div>}
-        {data.owner&&data.capacityManagement?.canWithdraw&&['pending','approved','registered'].includes(row.status)&&
+        {data.capacityManagement?.canWithdraw&&['pending','approved','registered'].includes(row.status)&&
           <button type="button" className="outline-button" disabled={busy} onClick={()=>{
-            if(window.confirm('آیا انصراف این شرکت‌کننده قطعی است؟ سابقه باقی می‌ماند و در صورت خالی شدن ظرفیت، ذخیره واجد شرایط ارتقا می‌یابد.'))void submit({kind:'record-withdrawal',registrationId:row.id});
-          }}>ثبت انصراف</button>}
+            if(window.confirm('آیا حذف این شرکت‌کننده از مسابقه قطعی است؟ سابقه باقی می‌ماند و در صورت خالی شدن ظرفیت، ذخیره واجد شرایط ارتقا می‌یابد.'))void submit({kind:'record-withdrawal',registrationId:row.id});
+          }}>{data.owner?'ثبت انصراف':'حذف از مسابقه'}</button>}
         {data.owner&&data.officialStartRequired&&data.event.status==='ongoing'&&data.rules.capacity_unit==='players'&&!row.is_reserve&&['approved','registered'].includes(row.status)&&<RewardsWithdrawalIncident registrationId={row.id} disabled={busy}/>}
       </article>)}</div>}
       {visibleView==='groups'&&<>

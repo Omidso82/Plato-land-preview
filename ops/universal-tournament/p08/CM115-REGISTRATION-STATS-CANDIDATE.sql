@@ -14,17 +14,23 @@ begin
   return query select t.capacity::integer,
     (select coalesce(sum(r.slot_count),0)::integer from public.registrations r where r.tournament_id=t.id and r.status in ('pending','approved','registered') and not r.is_reserve),
     (select count(*)::integer from public.registrations r where r.tournament_id=t.id and r.status='pending' and r.is_reserve),
-    (v_owner and c.roster_locked_at is null and (t.status='draft' or (t.status='published' and t.registration_open))
+    (v_owner and c.tournament_id is not null and c.roster_locked_at is null and (t.status='draft' or (t.status='published' and t.registration_open))
       and (t.registration_ends_at is null or t.registration_ends_at>clock_timestamp())
       and (t.starts_at is null or t.starts_at>clock_timestamp())
       and not exists(select 1 from public.tournament_knockout_draws d where d.tournament_id=t.id)
       and not exists(select 1 from private.p03_group_stage g where g.tournament_id=t.id)),
-    (v_owner and c.roster_locked_at is null and t.status='published'
+    (private.cm115_can_remove_registration(t.id) and c.tournament_id is not null and c.roster_locked_at is null and t.status='published'
       and (t.starts_at is null or t.starts_at>clock_timestamp())
       and not exists(select 1 from public.tournament_knockout_draws d where d.tournament_id=t.id)
       and not exists(select 1 from private.p03_group_stage g where g.tournament_id=t.id))
-  from public.tournaments t join private.p02_registration_config c on c.tournament_id=t.id where t.id=p_tournament_id;
+  from public.tournaments t left join private.p02_registration_config c on c.tournament_id=t.id where t.id=p_tournament_id;
 end $fn$;
 revoke all on function private.cm115_registration_stats(uuid) from public,anon,authenticated,service_role,p08_ir_service;
-grant execute on function private.cm115_registration_stats(uuid) to p08_ir_service;
+grant execute on function private.cm115_registration_stats(uuid) to p08_ir_service,authenticated;
+create or replace function public.cm115_registration_counts(p_tournament_id uuid)
+returns table(capacity integer,occupied integer,reserves integer) language sql security invoker set search_path='' as $fn$
+ select s.capacity,s.occupied,s.reserves from private.cm115_registration_stats(p_tournament_id) s
+$fn$;
+revoke all on function public.cm115_registration_counts(uuid) from public,anon,authenticated,service_role;
+grant execute on function public.cm115_registration_counts(uuid) to authenticated;
 commit;

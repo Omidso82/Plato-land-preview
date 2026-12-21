@@ -162,6 +162,12 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
       if (updated.rowCount !== 1) throw conflict('زمان فقط برای بازی گروهیِ بدون نتیجه قابل تغییر است.');
       return;
     }
+    if (command.kind==='record-withdrawal') {
+      if(!uuid(command.registrationId))throw new AdminError(400,'شناسه ثبت‌نام معتبر نیست.');
+      requirePermission(permissions,'registrations');
+      await query('select private.p02_record_withdrawal($1,$2)',[id,command.registrationId]);
+      return;
+    }
     if (!owner) throw forbidden();
     switch(command.kind) {
       case 'save-group-seeding': {
@@ -182,10 +188,6 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
         await query('select private.p02_resize_capacity($1,$2,$3)',[id,command.expectedCapacity,command.capacity]);
         return;
       }
-      case 'record-withdrawal':
-        if(!uuid(command.registrationId))throw new AdminError(400,'شناسه ثبت‌نام معتبر نیست.');
-        await query('select private.p02_record_withdrawal($1,$2)',[id,command.registrationId]);
-        return;
       case 'edit-public-rules': {
         if(event.status!=='published')throw conflict('اصلاح متن قوانین فقط پیش از شروع رسمی مجاز است.');
         if(!Number.isSafeInteger(command.expectedRevision)||command.expectedRevision<0||typeof command.text!=='string'||!command.text.trim()||command.text.length>8000||typeof command.reason!=='string'||!command.reason.trim()||command.reason.length>500)throw new AdminError(400,'متن و دلیل اصلاح معتبر نیست.');
