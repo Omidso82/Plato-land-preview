@@ -52,7 +52,7 @@ BEGIN
  PERFORM private.cm113_photo_authorize(p_actor,p_account IS DISTINCT FROM p_actor);
  IF p_account IS NULL OR p_size IS NULL OR p_size NOT BETWEEN 1 AND 2097152 OR p_key IS NULL OR
  p_key !~ ('^plato-land/accounts/'||p_account::text||'/avatars/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$') OR
- p_type IS DISTINCT FROM CASE right(p_key,3) WHEN 'jpg' THEN 'image/jpeg' WHEN 'png' THEN 'image/png' ELSE 'image/webp' END
+ p_type IS DISTINCT FROM (CASE right(p_key,3) WHEN 'jpg' THEN 'image/jpeg' WHEN 'png' THEN 'image/png' ELSE 'image/webp' END)
  THEN RAISE EXCEPTION 'Invalid verified photo metadata' USING ERRCODE='22023'; END IF;
  IF NOT rewards.report_mode_is_active() THEN RETURN 'inactive'; END IF;
  IF NOT EXISTS(SELECT 1 FROM rewards.scoring_rules WHERE rule_key='profile_photo' AND enabled) THEN RETURN 'rule_disabled'; END IF;
