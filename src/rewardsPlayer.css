@@ -54,3 +54,30 @@
 .rp-record-details dd{font-size:14px;font-weight:650;overflow-wrap:anywhere}
 @media(min-width:700px){.rp-wallet{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:360px){.rp-page{gap:16px}.rp-hero,.rp-identity,.rp-reward{padding:12px}.rp-metric{padding:10px}.rp-back,.rp-refresh{padding-inline:9px}.rp-emblem{width:44px;height:44px}.rp-hero-title{gap:8px}}
+
+/* CM114 · bounded transaction list; exact details remain accessible. */
+.rp-history-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rp-history-page{font-size:12px;color:var(--rp-muted);font-variant-numeric:tabular-nums}
+.rp-history-list{display:grid;border:1px solid #494235;background:#191a1c;border-radius:13px;overflow:hidden}
+.rp-page .rp-history-record{display:block;border:0;border-bottom:1px solid #39362f;border-radius:0;padding:0;background:transparent;overflow:hidden}
+.rp-page .rp-history-record:last-child{border-bottom:0}
+.rp-history-record summary{display:grid;grid-template-columns:34px minmax(0,1fr) auto 16px;align-items:center;gap:9px;padding:12px 11px;cursor:pointer;list-style:none;min-height:64px}
+.rp-history-record summary::-webkit-details-marker{display:none}
+.rp-history-record summary:focus-visible{outline:2px solid #f5d477;outline-offset:-3px}
+.rp-history-icon{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:#292720;color:#d9c999}
+.rp-history-icon.rp-history-gain{background:#1c3025;color:#a6e4b7}
+.rp-history-icon.rp-history-loss{background:#382222;color:#f5aca6}
+.rp-history-main{display:grid;gap:2px;line-height:1.55;min-width:0}
+.rp-history-main strong{font-size:14px;overflow-wrap:anywhere}
+.rp-history-meta{font-size:11px;color:var(--rp-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rp-history-delta{font-weight:800;font-size:17px;font-variant-numeric:tabular-nums;direction:ltr;white-space:nowrap;color:#e3d8bd}
+.rp-history-delta.rp-history-gain{color:#a6e4b7}
+.rp-history-delta.rp-history-loss{color:#f5aca6}
+.rp-history-chevron{color:var(--rp-muted);transition:transform .15s ease}
+.rp-history-record[open] .rp-history-chevron{transform:rotate(180deg)}
+.rp-history-detail{display:grid;gap:7px;padding:12px 14px 14px;border-top:1px solid #39362f;background:#171819;font-size:13px;overflow-wrap:anywhere}
+.rp-history-detail .rp-record-details{margin-top:5px;padding-top:8px;border-top:1px solid #39362f}
+.rp-history-pagination{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;text-align:center;font-size:12px;color:var(--rp-muted)}
+.rp-history-pagination button{justify-content:center;min-height:44px}
+@media (max-width:360px){.rp-history-record summary{grid-template-columns:29px minmax(0,1fr) auto 14px;gap:6px;padding:10px 8px}.rp-history-icon{width:29px;height:29px}.rp-history-main strong{font-size:13px}.rp-history-delta{font-size:15px}}
+@media(prefers-reduced-motion:reduce){.rp-history-chevron{transition:none}}
