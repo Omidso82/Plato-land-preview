@@ -54,6 +54,7 @@ try:
         db.execute(sql('tests/p05-admin-fixture.sql'))
         db.execute(sql('ops/universal-tournament/p05/20261216040000_adaptive_admin_candidate.sql'))
         db.execute(sql('ops/universal-tournament/p08/CM62-GROUP-SEEDING-CANDIDATE.sql'))
+        db.execute(sql('ops/universal-tournament/p08/CM115-REGISTRATION-STATS-CANDIDATE.sql'))
         db.execute("""alter table public.matches enable row level security;
           alter table public.tournament_results enable row level security;
           create policy fixture_legacy_matches on public.matches to authenticated using(true) with check(true);
