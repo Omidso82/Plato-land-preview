@@ -20,7 +20,7 @@ CREATE POLICY cm113_event_details_own ON rewards.cm113_event_details FOR SELECT 
 
 GRANT CREATE ON SCHEMA public TO rewards_api_reader;
 CREATE OR REPLACE FUNCTION public.rewards_my_history_v2(p_limit integer DEFAULT 50, p_offset integer DEFAULT 0)
- RETURNS TABLE(transaction_id uuid, earned bigint, available_change bigint, reserved_change bigint, spent_change bigint, created_at timestamp with time zone, reason_key text, source_key text, event_title text, event_note text)
+ RETURNS TABLE(transaction_id uuid, earned bigint, available_change bigint, reserved_change bigint, spent_change bigint, created_at timestamp with time zone, reason_key text, source_key text, event_title text, event_note text, event_date date)
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'pg_catalog'
@@ -39,7 +39,9 @@ BEGIN
          ELSE 'other_transaction' END,
     CASE WHEN e.event_type='daily_activity' AND e.source_ref LIKE 'scanner:%' THEN 'scanner'
          WHEN e.event_type='daily_activity' AND e.source_ref ~ '^[0-9a-fA-F-]{36}$' THEN 'telegram'
-         ELSE NULL::text END,d.public_title,d.public_note
+         WHEN e.event_type IN ('challenge_award','manual_credit','manual_debit') THEN 'owner'
+         WHEN e.event_type='tournament_registration' THEN 'tournament'
+         ELSE NULL::text END,d.public_title,d.public_note,e.activity_date
   FROM rewards.point_transactions t
   LEFT JOIN rewards.activity_events e ON e.id=t.event_id AND e.player_id=t.player_id
   LEFT JOIN rewards.cm113_event_details d ON d.event_id=e.id AND d.player_id=e.player_id
