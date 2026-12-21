@@ -1,0 +1,27 @@
+name: CM117 profile completion award
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/20261221180000_cm117_profile_completion_award.sql'
+      - 'ops/rewards/CM117-ACTIVATE.sql'
+      - 'tests/cm117/**'
+      - '.github/workflows/cm117-profile-completion.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: localtest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/cm117/profile-completion.sql
+        env:
+          PGPASSWORD: localtest
