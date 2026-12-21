@@ -22,6 +22,27 @@ export async function onRequest({request,env}:{request:Request;env:{PLATO_MEDIA_
  const user=await u.json() as {id?:string;email_confirmed_at?:string};
  if(!user.id||!uuid.test(user.id)||!user.email_confirmed_at)return reply(403,{error:"Verified account required"});
  const bucket=env.PLATO_MEDIA_BUCKET;if(!bucket)return reply(503,{error:"Storage unavailable"});
+ if(request.method==="GET"&&new URL(request.url).searchParams.get("award_audit")==="1"){
+ // Exact owner-only existing-photo attestation. No object body or identifiers returned.
+ if(origin!=="https://platoland.ir")return reply(403,{error:"Origin denied"});
+ const authHeaders={Authorization:auth,apikey:"sb_publishable_fuY9xR6e5pGB-6SnoV4-Hg_LNr23RzE"};
+ const role=await fetch("https://dfrppbapaaydbjeflozw.supabase.co/rest/v1/rpc/current_user_role",{method:"POST",headers:{...authHeaders,"Content-Type":"application/json"},body:"{}"});
+ if(!role.ok||!["owner","مالک کل"].includes(await role.json()))return reply(403,{error:"Owner required"});
+ const query=new URL(request.url).searchParams;
+ const account=query.get("account_id")||"",key=query.get("key")||"";
+ const prefix="plato-land/accounts/"+account+"/avatars/";
+ const match=/^([0-9a-f-]{36})\.(jpg|png|webp)$/.exec(key.slice(prefix.length));
+ if(!uuid.test(account)||!key.startsWith(prefix)||!match||!uuid.test(match[1]))return reply(400,{error:"Invalid object"});
+ const q=new URL("https://dfrppbapaaydbjeflozw.supabase.co/rest/v1/profiles");
+ q.searchParams.set("id","eq."+account);q.searchParams.set("select","id,avatar_url");q.searchParams.set("limit","2");
+ const p=await fetch(q,{headers:authHeaders});if(!p.ok)return reply(503,{error:"Profile lookup unavailable"});
+ const rows=await p.json() as {id:string;avatar_url:string}[];
+ if(rows.length!==1||rows[0].id!==account||rows[0].avatar_url!==key)return reply(404,{error:"Profile object changed"});
+ const head=await bucket.head(key),type=head?.httpMetadata?.contentType||"";
+ const expected=({jpg:"image/jpeg",png:"image/png",webp:"image/webp"} as Record<string,string>)[match[2]];
+ if(!head||!Number.isSafeInteger(head.size)||head.size<=0||head.size>max||type!==expected)return reply(404,{error:"Object not verified"});
+ return reply(200,{verified:true,size:head.size,contentType:type});
+ }
  if(request.method==="GET"&&new URL(request.url).searchParams.get("audit")==="1"){
  const authHeaders={Authorization:auth,apikey:"sb_publishable_fuY9xR6e5pGB-6SnoV4-Hg_LNr23RzE"};
  const role=await fetch("https://dfrppbapaaydbjeflozw.supabase.co/rest/v1/rpc/current_user_role",{method:"POST",headers:{...authHeaders,"Content-Type":"application/json"},body:"{}"});
