@@ -41,6 +41,7 @@ BEGIN
          WHEN e.event_type='daily_activity' AND e.source_ref ~ '^[0-9a-fA-F-]{36}$' THEN 'telegram'
          WHEN e.event_type IN ('challenge_award','manual_credit','manual_debit') THEN 'owner'
          WHEN e.event_type='tournament_registration' THEN 'tournament'
+         WHEN e.event_type='profile_photo' THEN 'profile'
          ELSE NULL::text END,d.public_title,d.public_note,e.activity_date
   FROM rewards.point_transactions t
   LEFT JOIN rewards.activity_events e ON e.id=t.event_id AND e.player_id=t.player_id
