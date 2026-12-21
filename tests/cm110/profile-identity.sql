@@ -9,6 +9,8 @@ CREATE UNIQUE INDEX identity_active_account ON rewards.identity_links(auth_user_
 CREATE UNIQUE INDEX identity_active_plato ON rewards.identity_links(normalized_id) WHERE valid_until IS NULL;
 CREATE UNIQUE INDEX identity_active_player ON rewards.identity_links(player_id) WHERE valid_until IS NULL;
 CREATE TABLE rewards.audit_logs(id uuid DEFAULT gen_random_uuid(),actor_id uuid,action text,entity_type text,entity_id uuid,reason text,details jsonb);
+CREATE TABLE rewards.reward_requests(id uuid DEFAULT gen_random_uuid(),player_id uuid,status text);
+ALTER TABLE rewards.reward_requests ENABLE ROW LEVEL SECURITY;
 CREATE TABLE rewards.daily_identity_claims(normalized_id text,activity_date date,player_id uuid,PRIMARY KEY(normalized_id,activity_date));
 CREATE TABLE rewards.activity_events(id uuid DEFAULT gen_random_uuid(),player_id uuid,event_type text,event_key text,activity_date date,source_ref text,status text,UNIQUE(player_id,event_type,activity_date));
 CREATE FUNCTION public.rewards_request_identity_verification(text) RETURNS text LANGUAGE sql AS $$ SELECT 'legacy'::text $$;
@@ -56,7 +58,7 @@ IF NOT FOUND THEN RETURN 'review'; END IF;
 PERFORM rewards.claim_daily_identity(p_id,p_day,p);
 INSERT INTO rewards.activity_events(player_id,event_type,event_key,activity_date,source_ref,status) VALUES(p,'daily_activity',p_day::text,p_day,p_source,'eligible') ON CONFLICT DO NOTHING;
 IF FOUND THEN RETURN 'eligible'; ELSE RETURN 'duplicate'; END IF;
-END; $function$
+END; $function$;
 
 CREATE OR REPLACE FUNCTION rewards.claim_daily_identity(p_id text, p_day date, p_player uuid)
  RETURNS void
@@ -67,7 +69,7 @@ BEGIN
 INSERT INTO rewards.daily_identity_claims VALUES(lower(btrim(p_id)),p_day,p_player) ON CONFLICT DO NOTHING;
 PERFORM 1 FROM rewards.daily_identity_claims WHERE normalized_id=lower(btrim(p_id)) AND activity_date=p_day AND player_id=p_player FOR SHARE;
 IF NOT FOUND THEN RAISE EXCEPTION 'Conflicting daily owner'; END IF;
-END; $function$
+END; $function$;
 
 DO $$ DECLARE d date:=(clock_timestamp() AT TIME ZONE 'Asia/Tehran')::date-1; BEGIN
  IF rewards.ingest_daily_candidate('alpha',d,'synthetic')<>'eligible' OR rewards.ingest_daily_candidate('alpha',d,'synthetic')<>'duplicate' THEN RAISE EXCEPTION 'historical full-day or dedup regression'; END IF;
@@ -82,6 +84,15 @@ DO $$ BEGIN
  BEGIN UPDATE public.profiles SET plato_id='@ALPHA' WHERE id='00000000-0000-4000-8000-000000000003'; RAISE EXCEPTION 'duplicate profile accepted'; EXCEPTION WHEN unique_violation THEN NULL; END;
  BEGIN UPDATE public.profiles SET plato_id='bad id' WHERE id='00000000-0000-4000-8000-000000000003'; RAISE EXCEPTION 'bad id accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
 END $$;
+RESET ROLE;
+INSERT INTO rewards.reward_requests(player_id,status) SELECT id,'pending' FROM rewards.players WHERE auth_user_id='00000000-0000-4000-8000-000000000003';
+SET ROLE authenticated;
+DO $ BEGIN
+ BEGIN UPDATE public.profiles SET plato_id='GammaNew' WHERE id='00000000-0000-4000-8000-000000000003'; RAISE EXCEPTION 'open reward redirected'; EXCEPTION WHEN check_violation THEN NULL; END;
+END $;
+RESET ROLE;
+UPDATE rewards.reward_requests SET status='cancelled';
+SET ROLE authenticated;
 UPDATE public.profiles SET plato_id='GammaNew' WHERE id='00000000-0000-4000-8000-000000000003';
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000005',false);
 DO $$ BEGIN

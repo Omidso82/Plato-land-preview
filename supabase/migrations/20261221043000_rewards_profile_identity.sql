@@ -16,12 +16,14 @@ GRANT CREATE ON SCHEMA rewards_private TO rewards_profile_identity_writer;
 GRANT SELECT(id,plato_id) ON public.profiles TO rewards_profile_identity_writer;
 GRANT SELECT(id,auth_user_id,status) ON rewards.players TO rewards_profile_identity_writer;
 GRANT SELECT(id,email_confirmed_at,deleted_at,banned_until) ON rewards.auth_account_projection TO rewards_profile_identity_writer;
+GRANT SELECT(player_id,status) ON rewards.reward_requests TO rewards_profile_identity_writer;
 GRANT SELECT ON rewards.identity_links TO rewards_profile_identity_writer;
 GRANT INSERT(player_id,auth_user_id,plato_id,valid_from,verified_at),UPDATE(valid_until) ON rewards.identity_links TO rewards_profile_identity_writer;
 GRANT INSERT(actor_id,action,entity_type,entity_id,reason,details) ON rewards.audit_logs TO rewards_profile_identity_writer;
 CREATE POLICY cm110_profile_read ON public.profiles FOR SELECT TO rewards_profile_identity_writer USING (true);
 CREATE POLICY cm110_member_read ON rewards.players FOR SELECT TO rewards_profile_identity_writer USING (true);
 CREATE POLICY cm110_auth_read ON rewards.auth_account_projection FOR SELECT TO rewards_profile_identity_writer USING (true);
+CREATE POLICY cm110_requests_read ON rewards.reward_requests FOR SELECT TO rewards_profile_identity_writer USING (true);
 CREATE POLICY cm110_links_read ON rewards.identity_links FOR SELECT TO rewards_profile_identity_writer USING (true);
 CREATE POLICY cm110_links_insert ON rewards.identity_links FOR INSERT TO rewards_profile_identity_writer WITH CHECK (
  valid_until IS NULL AND valid_from=verified_at AND EXISTS (
@@ -55,8 +57,12 @@ BEGIN
  SELECT m.id INTO member_id FROM rewards.players m JOIN rewards.auth_account_projection a ON a.id=m.auth_user_id
  WHERE m.auth_user_id=p_auth AND m.status='active' AND a.email_confirmed_at IS NOT NULL
  AND a.deleted_at IS NULL AND (a.banned_until IS NULL OR a.banned_until<=clock_timestamp());
- SELECT l.* INTO current_link FROM rewards.identity_links l WHERE l.auth_user_id=p_auth AND l.valid_until IS NULL;
+ SELECT l.* INTO current_link FROM rewards.identity_links l WHERE l.auth_user_id=p_auth AND l.valid_until IS NULL FOR UPDATE;
  IF current_link.id IS NOT NULL AND member_id=current_link.player_id AND canonical_id=current_link.normalized_id THEN RETURN; END IF;
+ -- Delivery uses the current linked ID. Do not redirect an open reward request.
+ IF current_link.id IS NOT NULL AND raw_id IS NOT NULL AND canonical_id IS DISTINCT FROM current_link.normalized_id
+   AND EXISTS(SELECT 1 FROM rewards.reward_requests r WHERE r.player_id=current_link.player_id AND r.status IN ('pending','approved'))
+ THEN RAISE EXCEPTION 'تا پایان درخواست جایزه، تغییر Plato ID ممکن نیست.' USING ERRCODE='23514'; END IF;
  actor:=COALESCE(NULLIF(current_setting('request.jwt.claim.sub',true),''),
    NULLIF(NULLIF(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',''))::uuid;
  stamp:=clock_timestamp();
