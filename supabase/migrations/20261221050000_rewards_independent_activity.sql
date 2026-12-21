@@ -33,6 +33,8 @@ CREATE POLICY scanner_worker_update ON rewards.scanner_activity_receipts FOR UPD
 GRANT SELECT(normalized_id,player_id,valid_from,valid_until,verified_at) ON rewards.identity_links TO rewards_scanner_intake;
 GRANT SELECT(id,status) ON rewards.players TO rewards_scanner_intake;
 GRANT SELECT(id,mode) ON rewards.system_settings TO rewards_scanner_intake;
+GRANT SELECT(id,status,ocr_result) ON public.plato_id_scanner_uploads TO rewards_scanner_intake;
+CREATE POLICY scanner_intake_verified_upload_read ON public.plato_id_scanner_uploads FOR SELECT TO rewards_scanner_intake USING(status='needs_review' AND ocr_result<>'{}'::jsonb);
 CREATE POLICY scanner_intake_link_read ON rewards.identity_links FOR SELECT TO rewards_scanner_intake USING(true);
 CREATE POLICY scanner_intake_member_read ON rewards.players FOR SELECT TO rewards_scanner_intake USING(true);
 CREATE POLICY scanner_intake_mode_read ON rewards.system_settings FOR SELECT TO rewards_scanner_intake USING(true);
@@ -58,6 +60,9 @@ BEGIN
    END IF;
  ELSIF NEW.revision<>1 THEN
    new_status:='review'; detail:=jsonb_build_object('reason','pre_activation_review');
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.plato_id_scanner_uploads u WHERE u.id=NEW.scan_id AND u.status='needs_review' AND u.ocr_result<>'{}'::jsonb) THEN
+   new_status:='review'; detail:=jsonb_build_object('reason','no_server_ocr_evidence');
  END IF;
  SELECT coalesce(array_agg(x ORDER BY x COLLATE "C"),ARRAY[]::text[]) INTO ids
  FROM (SELECT DISTINCT lower(regexp_replace(btrim(v),'^@','')) AS x
