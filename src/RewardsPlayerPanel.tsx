@@ -13,6 +13,7 @@ const states:Record<string,string>={active:'فعال',paused:'متوقف',test:'
 const state=(v:unknown)=>states[String(v)]||'نامشخص';
 const fa=new Intl.NumberFormat('fa-IR');
 const amount=(v:unknown)=>{if(typeof v==='number'&&Number.isFinite(v))return fa.format(v);if(typeof v==='string'&&/^-?\d+$/.test(v))return fa.format(BigInt(v));return '—';};
+const pointValue=(v:unknown):bigint|null=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0?BigInt(v):typeof v==='string'&&/^\d+$/.test(v)?BigInt(v):null;
 const prose=(v:unknown)=>typeof v==='string'?v.replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[Number(d)]).trim():'';
 const label=(v:unknown)=>typeof v==='string'&&v.trim()?v:'—';
 const date=(v:unknown)=>typeof v==='string'&&Number.isFinite(Date.parse(v))?formatIranDateTime(v):'—';
@@ -22,6 +23,8 @@ const walletFields=[['available','قابل‌استفاده'],['lifetime_earned'
 export default function RewardsPlayerPanel({playerStatus,wallet,catalog,requests,history,status,error,notice,busy,onRefresh,onReward}:Props){
   const active=playerStatus?.mode==='active';
   const verified=playerStatus?.identity_status==='verified';
+  const member=playerStatus?.membership_status==='active';
+  const available=pointValue(wallet?.available);
   return <section className="rp-page" dir="rtl" aria-labelledby="rewards-player-title">
     <div className="rp-toolbar"><a className="rp-back" href="/account/"><ArrowRight size={17} aria-hidden="true"/> بازگشت به حساب کاربری</a><button type="button" className="rp-refresh" disabled={busy||!!status} onClick={onRefresh} aria-label="به‌روزرسانی باشگاه"><RefreshCw size={17} aria-hidden="true"/><span>به‌روزرسانی</span></button></div>
     <div className="rp-hero">
@@ -45,12 +48,17 @@ export default function RewardsPlayerPanel({playerStatus,wallet,catalog,requests
           const id=typeof r.reward_id==='string'?r.reward_id:'';
           const name=prose(r.name)||'جایزه';
           const description=prose(r.description);
-          const out=Number(r.stock_remaining)<=0;
+          const stock=pointValue(r.stock_remaining);
+          const required=pointValue(r.points_required);
+          const out=stock===0n;
+          const known=stock!==null&&available!==null&&required!==null;
+          const insufficient=available!==null&&required!==null&&available<required;
+          const canRequest=!busy&&!status&&active&&member&&verified&&known&&!out&&!insufficient&&!!id;
           return <article className="rp-reward" key={id||i}>
             <div className="rp-reward-title"><div className="rp-reward-icon"><Gift size={22} aria-hidden="true"/></div><h3>{name}</h3></div>
             {description&&description!==name&&<p className="rp-description">{description}</p>}
             <dl className="rp-reward-details"><div><dt>امتیاز لازم</dt><dd className="rp-cost">{amount(r.points_required)}</dd></div><div><dt>موجودی</dt><dd>{amount(r.stock_remaining)}</dd></div></dl>
-            <button type="button" className="rp-primary" disabled={busy||!active||!verified||out||!id} onClick={()=>{if(id)onReward(id);}}>{out?'ناموجود':'درخواست جایزه'}</button>
+            <button type="button" className="rp-primary" disabled={!canRequest} onClick={()=>{if(canRequest)onReward(id);}}>{out?'ناموجود':insufficient?'امتیاز ناکافی':!known?'اطلاعات در دسترس نیست':'درخواست جایزه'}</button>
           </article>;
         })}</div>:<p className="rp-empty">در حال حاضر جایزه‌ای برای نمایش وجود ندارد.</p>}
       </section>
