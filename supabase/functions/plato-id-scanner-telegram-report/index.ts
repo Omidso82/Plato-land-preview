@@ -2,6 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { formatTehranPersianHeader } from "../_shared/plato-id-scanner-telegram-format.ts";
 import { buildDailyScannerGroups, formatDailyGroupedTelegramMessages } from "../_shared/plato-id-scanner-daily-report.ts";
 import { buildScannerExcelWorkbook } from "../_shared/plato-id-scanner-xlsx.ts";
+import { scannerClubArchive, scannerClubMessage } from "../_shared/scanner-club-forward.ts";
 
 const TZ = "Asia/Tehran";
 const cors = {
@@ -127,7 +128,9 @@ Deno.serve(async (request: Request) => {
     const duplicates=days.flatMap((day)=>day.duplicates.map((item)=>({
       ...item,date_key:day.date_key,date_label:day.weekday+" | "+day.jalali_date,
     })));
+    const clubArchive=scannerClubArchive(days,isOwner,periodKey,today);
     const fingerprintSource=JSON.stringify({
+      clubArchive,
       periodKey,
       reviewed:revisions.map((revision:any)=>({scan_id:revision.scan_id,revision:revision.revision,status:revision.status})),
       days:days.map((day)=>({date_key:day.date_key,scan_count:day.scan_count,reviewed_images:day.reviewed_images,ids:day.ids,duplicates:day.duplicates})),
@@ -137,9 +140,10 @@ Deno.serve(async (request: Request) => {
     const headerDate = formatTehranPersianHeader(now);
     const header="<b>♛ آیدی‌های فعال PLATO LAND</b>\\n"+escapeHtml(headerDate.weekday)+"\\n"+escapeHtml(headerDate.date)+"\\n\\n";
     const messages=formatDailyGroupedTelegramMessages(days,header);
+    const previewMessages=clubArchive?[...messages,scannerClubMessage(clubArchive,"پس از ارسال")]:messages;
     if(body.action==="preview") return reply({
       preview:true,period_key:periodKey,reviewed_images:reviewedImages,id_count:idCount,
-      unique_id_count:ids.length,duplicate_count:duplicates.length,duplicates,ids,days,messages,
+      unique_id_count:ids.length,duplicate_count:duplicates.length,duplicates,ids,days,messages:previewMessages,club_archive_available:!!clubArchive,
       fingerprint,excel_available:true,
     });
     if(body.action==="send"&&body.preview_fingerprint!==fingerprint) return reply({error:"The report changed after preview. Generate a fresh preview before sending.",stale_preview:true,period_key:periodKey,fingerprint},409);
@@ -153,13 +157,13 @@ Deno.serve(async (request: Request) => {
     const previous=versions?.[0]?.version??null;
     const {data:report,error:reportError}=await admin.from("plato_id_scanner_report_versions").insert({
       report_kind:"telegram_ids",period_key:periodKey,version:(previous??0)+1,previous_version:previous,
-      payload:{period_key:periodKey,from,to,reviewed_images:reviewedImages,id_count:idCount,unique_id_count:ids.length,ids,days,duplicate_count:duplicates.length,duplicates,messages,excel_requested:includeExcel,excel_filename:includeExcel?"PLATO-ID-Report.xlsx":null},
+      payload:{period_key:periodKey,from,to,reviewed_images:reviewedImages,id_count:idCount,unique_id_count:ids.length,ids,days,duplicate_count:duplicates.length,duplicates,messages,club_archive:clubArchive,excel_requested:includeExcel,excel_filename:includeExcel?"PLATO-ID-Report.xlsx":null},
       created_by:auth.user.id,note:"Manual send to PLATO LAND test Telegram group",
     }).select("id,version").single();
     if(reportError) throw reportError;
     const {data:delivery,error:deliveryError}=await admin.from("plato_id_scanner_telegram_deliveries").insert({
       request_id:body.request_id,report_version_id:report.id,destination_key:"test_group",
-      delivery_status:"sending",message_count:messages.length+(includeExcel?1:0),attempts:1,created_by:auth.user.id,
+      delivery_status:"sending",message_count:previewMessages.length+(includeExcel?1:0),attempts:1,created_by:auth.user.id,
     }).select("id").single();
     if(deliveryError) throw deliveryError;
     const messageIds:number[]=[];
@@ -187,9 +191,19 @@ Deno.serve(async (request: Request) => {
         if(!response.ok||!result?.ok) throw new Error(String(result?.description??("Telegram document HTTP "+response.status)).slice(0,500));
         if(Number.isInteger(result.result?.message_id)) messageIds.push(result.result.message_id);
       }
-      const {error:updateError}=await admin.from("plato_id_scanner_telegram_deliveries").update({delivery_status:"sent",message_ids:messageIds,sent_at:new Date().toISOString(),last_error:null}).eq("id",delivery.id);
+      let clubProof:Record<string,number>={};
+      if(clubArchive){
+        const response=await fetch("https://api.telegram.org/bot"+botToken+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chatId,text:scannerClubMessage(clubArchive,report.id),disable_web_page_preview:true})});
+        const result=await response.json().catch(()=>null);
+        const sender=result?.result?.from;
+        const messageId=result?.result?.message_id;
+        if(!response.ok||!result?.ok||sender?.is_bot!==true||!Number.isSafeInteger(sender.id)||sender.id<=0||!Number.isSafeInteger(messageId)||messageId<=0)throw new Error("Club receipt delivery could not be verified.");
+        messageIds.push(messageId);
+        clubProof={club_source_bot_id:sender.id,club_message_id:messageId};
+      }
+      const {error:updateError}=await admin.from("plato_id_scanner_telegram_deliveries").update({delivery_status:"sent",message_ids:messageIds,sent_at:new Date().toISOString(),last_error:null,...clubProof}).eq("id",delivery.id);
       if(updateError) throw updateError;
-      return reply({sent:true,period_key:periodKey,report_version:report.version,report_version_id:report.id,reviewed_images:reviewedImages,id_count:idCount,unique_id_count:ids.length,message_count:messages.length+(includeExcel?1:0),message_ids:messageIds,excel_attached:includeExcel,excel_filename:includeExcel?"PLATO-ID-Report.xlsx":null},200);
+      return reply({sent:true,period_key:periodKey,report_version:report.version,report_version_id:report.id,reviewed_images:reviewedImages,id_count:idCount,unique_id_count:ids.length,message_count:previewMessages.length+(includeExcel?1:0),club_archive_sent:!!clubArchive,message_ids:messageIds,excel_attached:includeExcel,excel_filename:includeExcel?"PLATO-ID-Report.xlsx":null},200);
     } catch(error) {
       await admin.from("plato_id_scanner_telegram_deliveries").update({delivery_status:"failed",message_ids:messageIds,last_error:String(error).slice(0,1000)}).eq("id",delivery.id);
       return reply({sent:false,partial:messageIds.length>0,report_version:report.version,report_version_id:report.id,message_ids:messageIds,excel_attached:false,excel_requested:includeExcel,error:"Telegram delivery failed; a versioned attempt was recorded."},502);
