@@ -1,5 +1,5 @@
 BEGIN;
-GRANT SELECT (id,player_id,event_type,source_ref) ON rewards.activity_events TO rewards_api_reader;
+GRANT SELECT (id,player_id,event_type,source_ref,activity_date) ON rewards.activity_events TO rewards_api_reader;
 CREATE POLICY cm113_history_own_event ON rewards.activity_events FOR SELECT TO rewards_api_reader USING (
  EXISTS(SELECT 1 FROM rewards.players p WHERE p.id=activity_events.player_id AND p.status='active' AND p.auth_user_id=COALESCE(NULLIF(current_setting('request.jwt.claim.sub',true),''),NULLIF(NULLIF(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',''))::uuid)
  OR EXISTS(SELECT 1 FROM rewards.identity_links l WHERE l.player_id=activity_events.player_id AND l.auth_user_id=COALESCE(NULLIF(current_setting('request.jwt.claim.sub',true),''),NULLIF(NULLIF(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',''))::uuid AND l.valid_from<=clock_timestamp() AND l.verified_at<=clock_timestamp() AND (l.valid_until IS NULL OR l.valid_until>clock_timestamp()))
