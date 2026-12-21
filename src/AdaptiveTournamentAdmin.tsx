@@ -3,6 +3,7 @@ import { fetchTournamentApi } from './tournamentApi';
 import { iranJalaliDateTimeToIso, formatIranJalaliDateInput, formatIranClockInput } from './iranDate';
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from './supabase';
+import RewardsWithdrawalIncident from './RewardsWithdrawalIncident';
 import { GroupSeedingEditor } from './GroupSeedingEditor';
 import UniversalPredictionPage from './UniversalPredictionPage';
 import { readGroupStage } from './tournamentGroupStage';
@@ -427,6 +428,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
           <button type="button" className="outline-button" disabled={busy} onClick={()=>{
             if(window.confirm('آیا انصراف این شرکت‌کننده قطعی است؟ سابقه باقی می‌ماند و در صورت خالی شدن ظرفیت، ذخیره واجد شرایط ارتقا می‌یابد.'))void submit({kind:'record-withdrawal',registrationId:row.id});
           }}>ثبت انصراف</button>}
+        {data.owner&&data.officialStartRequired&&data.event.status==='ongoing'&&data.rules.capacity_unit==='players'&&!row.is_reserve&&['approved','registered'].includes(row.status)&&<RewardsWithdrawalIncident registrationId={row.id} disabled={busy}/>}
       </article>)}</div>}
       {visibleView==='groups'&&<>
         {!data.group&&allowed('groups')&&<>

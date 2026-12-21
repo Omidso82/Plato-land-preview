@@ -1,0 +1,39 @@
+name: CM113 history details
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/20261221113000_rewards_history_details.sql'
+      - 'supabase/migrations/20261221114000_rewards_scoring_kernel.sql'
+      - 'supabase/migrations/20261221115000_rewards_registration_owner_rules.sql'
+      - 'supabase/migrations/20261221120000_rewards_manual_awards.sql'
+      - 'supabase/migrations/20261221121000_rewards_verified_profile_photo.sql'
+      - 'supabase/functions/rewards-cm113-photo/**'
+      - 'supabase/migrations/20261221122000_rewards_official_penalties.sql'
+      - 'tests/cm113/**'
+      - '.github/workflows/cm113-history-details.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: localtest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/cm113/official-penalties.sql
+        env:
+          PGPASSWORD: localtest
+  edge-photo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+      - run: deno test supabase/functions/rewards-cm113-photo/index.test.ts
+      - run: deno check supabase/functions/rewards-cm113-photo/index.ts
