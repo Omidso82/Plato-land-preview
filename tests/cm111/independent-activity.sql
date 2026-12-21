@@ -12,7 +12,7 @@ CREATE TABLE rewards.players(id uuid PRIMARY KEY, status text, auth_user_id uuid
 CREATE TABLE rewards.identity_links(id uuid DEFAULT gen_random_uuid(),player_id uuid,auth_user_id uuid,normalized_id text,valid_from timestamptz,valid_until timestamptz,verified_at timestamptz);
 CREATE TABLE rewards.auth_account_projection(id uuid PRIMARY KEY,created_at timestamptz,banned_until timestamptz);
 CREATE TABLE rewards.system_settings(id integer PRIMARY KEY,mode text);
-CREATE TABLE rewards.wallets(player_id uuid PRIMARY KEY,lifetime_earned bigint DEFAULT 0,available bigint DEFAULT 0 CHECK(available>=0),reserved bigint DEFAULT 0,spent bigint DEFAULT 0,CHECK(lifetime_earned=available+reserved+spent));
+CREATE TABLE rewards.wallets(player_id uuid PRIMARY KEY,lifetime_earned bigint DEFAULT 0,available bigint DEFAULT 0 CHECK(available>=0),reserved bigint DEFAULT 0,spent bigint DEFAULT 0,updated_at timestamptz NOT NULL DEFAULT now(),CHECK(lifetime_earned=available+reserved+spent));
 CREATE TABLE rewards.daily_identity_claims(normalized_id text,activity_date date,player_id uuid,PRIMARY KEY(normalized_id,activity_date));
 CREATE TABLE rewards.activity_events(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),player_id uuid,event_type text,event_key text,activity_date date,source_ref text,status text,UNIQUE(player_id,event_type,event_key));
 CREATE TABLE rewards.point_transactions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),player_id uuid,event_id uuid,rule_version_id uuid,operation_key text UNIQUE,delta_earned bigint,delta_available bigint,delta_reserved bigint,delta_spent bigint,reason text,actor_id uuid,created_at timestamptz DEFAULT now());
