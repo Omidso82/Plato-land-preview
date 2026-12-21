@@ -3,6 +3,7 @@
 CREATE ROLE rewards_api_reader NOLOGIN NOBYPASSRLS;
 GRANT USAGE ON SCHEMA rewards TO rewards_api_reader;
 GRANT SELECT ON rewards.players,rewards.identity_links,rewards.point_transactions TO rewards_api_reader;
+ALTER TABLE rewards.activity_events ADD UNIQUE(id,player_id);
 ALTER TABLE rewards.activity_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE rewards.point_transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE rewards.players ENABLE ROW LEVEL SECURITY;
