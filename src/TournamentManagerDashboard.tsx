@@ -18,6 +18,7 @@ export default function TournamentManagerDashboard({ owner = false, legacyOnly =
   const [rows, setRows] = useState<Row[]>([]);
   const [tournaments, setTournaments] = useState<Record<string,{title:string;capacity:number|null;capacityUnit:string}>>({});
   const [permissionsByTournament,setPermissionsByTournament]=useState<Record<string,string[]>>({});
+  const [registrationCounts,setRegistrationCounts]=useState<Record<string,{capacity:number|null;occupied:number;reserves:number}>>({});
   const [competitionTournaments,setCompetitionTournaments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -25,7 +26,7 @@ export default function TournamentManagerDashboard({ owner = false, legacyOnly =
 
   async function load() {
     if (!supabase) { setLoading(false); setError('اتصال پایگاه داده برقرار نیست.'); return; }
-    setLoading(true); setError('');
+    setLoading(true); setError(''); setRegistrationCounts({});
     try {
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       if (authError) throw authError;
@@ -67,6 +68,9 @@ export default function TournamentManagerDashboard({ owner = false, legacyOnly =
       const visibleTournaments=(ts||[]).filter((t:any)=>!legacyOnly||t.platform_settings?.p05_managed!==true);
       const visibleIds=new Set(visibleTournaments.map(t=>t.id));
       const registrationIds=ids.filter(id=>visibleIds.has(id)&&permissionMap[id]?.includes('registrations'));
+      const summaryIds=ids.filter(id=>visibleIds.has(id)&&!permissionMap[id]?.includes('registrations')&&permissionMap[id]?.length);
+      const counts=await Promise.all(summaryIds.map(async id=>{try{const {data,error}=await supabase.rpc('cm115_registration_counts',{p_tournament_id:id});if(error||!Array.isArray(data)||!data[0])return null;return [id,data[0]] as const;}catch{return null;}}));
+      setRegistrationCounts(Object.fromEntries(counts.filter((c):c is NonNullable<typeof c>=>c!==null)));
       let regs:any[]=[];
       if(registrationIds.length){
         const {data,error:regsError}=await supabase.from('registrations')
@@ -128,7 +132,7 @@ export default function TournamentManagerDashboard({ owner = false, legacyOnly =
   }
 
   async function removeRegistration(row: Row) {
-    if (!supabase) return;
+    if (!supabase || (!owner&&!(permissionsByTournament[row.tournament_id]||[]).includes('registration_remove'))) return;
     const label = row.registration_type === 'team'
       ? 'تیم «' + (row.team_name || 'بدون نام') + '»'
       : 'بازیکن «' + (row.display_name || row.plato_id || 'بدون نام') + '»';
@@ -163,6 +167,7 @@ export default function TournamentManagerDashboard({ owner = false, legacyOnly =
         const list = rows.filter(r => r.tournament_id === id);
         const allowed=permissionsByTournament[id]||[];
         const canManageRegistrations=owner||allowed.includes('registrations');
+        const canRemoveRegistration=owner||(canManageRegistrations&&allowed.includes('registration_remove'));
         const canManageGroups=owner||allowed.includes('groups');
         const used = list.filter(r => !r.is_reserve && ['pending','approved','registered'].includes(r.status)).reduce((n,r) => n + (r.slot_count || 1), 0);
         const meta = tournaments[id];
@@ -185,11 +190,11 @@ export default function TournamentManagerDashboard({ owner = false, legacyOnly =
                       {!r.is_reserve && <button type="button" disabled={busy === r.id} onClick={() => void review(r.id, true)}>تأیید</button>}
                       <button type="button" className="reject-button" disabled={busy === r.id} onClick={() => void review(r.id, false)}>رد</button>
                     </>}
-                    <button type="button" className="reject-button" disabled={busy === r.id} onClick={() => void removeRegistration(r)}><Trash2 size={13}/> حذف از مسابقه</button>
+                    {canRemoveRegistration&&<button type="button" className="reject-button" disabled={busy === r.id} onClick={() => void removeRegistration(r)}><Trash2 size={13}/> حذف از مسابقه</button>}
                   </div>
                 </div>
               )}</>
-            : <p className="info-note"><ShieldCheck size={15}/> دسترسی مدیریت ثبت‌نام و مشاهده مدارک برای این مسابقه به حساب شما واگذار نشده است.</p>}
+            : <>{registrationCounts[id]?<p>ظرفیت: {registrationCounts[id].capacity??'نامحدود'} · فهرست اصلی: {registrationCounts[id].occupied} · ذخیره: {registrationCounts[id].reserves}</p>:allowed.length>0?<p>آمار ثبت‌نام در دسترس نیست.</p>:null}<p className="info-note"><ShieldCheck size={15}/> دسترسی مدیریت ثبت‌نام و مشاهده مدارک برای این مسابقه به حساب شما واگذار نشده است.</p></>}
           {!canManageGroups&&<p className="info-note"><ShieldCheck size={15}/> دسترسی گروه‌بندی و قرعه‌کشی برای این مسابقه به حساب شما واگذار نشده است.</p>}
         </section>;
       })

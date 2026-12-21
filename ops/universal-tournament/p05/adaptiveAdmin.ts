@@ -98,19 +98,8 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
     const details=metadata?{description:metadata.description??'',publicRules:metadata.rules??'',prize:metadata.prize_details?.text??'',
       registrationStartsAt:iso(metadata.registration_starts_at),registrationEndsAt:iso(metadata.registration_ends_at),
       startsAt:iso(metadata.starts_at),requireProfileScreenshot:Boolean(metadata.screenshot)}:undefined;
-    const capacityManagement = owner ? (await query<NonNullable<AdaptiveSnapshot['capacityManagement']>>(
-      `select t.capacity,
-       (select coalesce(sum(slot_count),0)::int from public.registrations where tournament_id=t.id and status in ('pending','approved','registered') and not is_reserve) as occupied,
-       (select count(*)::int from public.registrations where tournament_id=t.id and status='pending' and is_reserve) as reserves,
-       (c.roster_locked_at is null and (t.status='draft' or (t.status='published' and t.registration_open))
-        and (t.registration_ends_at is null or t.registration_ends_at>clock_timestamp())
-        and (t.starts_at is null or t.starts_at>clock_timestamp())
-        and not exists(select from public.tournament_knockout_draws where tournament_id=t.id)
-        and not exists(select from private.p03_group_stage where tournament_id=t.id)) as "canEdit",
-       (c.roster_locked_at is null and t.status='published' and (t.starts_at is null or t.starts_at>clock_timestamp())
-        and not exists(select from public.tournament_knockout_draws where tournament_id=t.id)
-        and not exists(select from private.p03_group_stage where tournament_id=t.id)) as "canWithdraw"
-       from public.tournaments t join private.p02_registration_config c on c.tournament_id=t.id where t.id=$1`,[id])).rows[0] : undefined;
+    const capacityManagement = (await query<NonNullable<AdaptiveSnapshot['capacityManagement']>>(
+      'select * from private.cm115_registration_stats($1)',[id])).rows[0];
     const publicRulesEdit = owner && status!=='draft' ? (await query<{state:NonNullable<AdaptiveSnapshot['publicRulesEdit']>}>('select private.p11_read_public_rules($1) as state',[id])).rows[0]?.state : undefined;
     return { teams, details, publicRulesEdit, capacityManagement, event:{id:eventId,title,status,seriesNumber:event.seriesNumber}, rules, owner, permissions, roster,
       pendingMain, seedCandidates, groupSeeding, registrationOpen:event.registration_open, registrationPolicyPending:false, officialStartRequired:Boolean(event.external_series_id), rosterLocked:Boolean(event.roster_locked_at),
@@ -173,6 +162,12 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
       if (updated.rowCount !== 1) throw conflict('زمان فقط برای بازی گروهیِ بدون نتیجه قابل تغییر است.');
       return;
     }
+    if (command.kind==='record-withdrawal') {
+      if(!uuid(command.registrationId))throw new AdminError(400,'شناسه ثبت‌نام معتبر نیست.');
+      requirePermission(permissions,'registrations');
+      await query('select private.p02_record_withdrawal($1,$2)',[id,command.registrationId]);
+      return;
+    }
     if (!owner) throw forbidden();
     switch(command.kind) {
       case 'save-group-seeding': {
@@ -193,10 +188,6 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
         await query('select private.p02_resize_capacity($1,$2,$3)',[id,command.expectedCapacity,command.capacity]);
         return;
       }
-      case 'record-withdrawal':
-        if(!uuid(command.registrationId))throw new AdminError(400,'شناسه ثبت‌نام معتبر نیست.');
-        await query('select private.p02_record_withdrawal($1,$2)',[id,command.registrationId]);
-        return;
       case 'edit-public-rules': {
         if(event.status!=='published')throw conflict('اصلاح متن قوانین فقط پیش از شروع رسمی مجاز است.');
         if(!Number.isSafeInteger(command.expectedRevision)||command.expectedRevision<0||typeof command.text!=='string'||!command.text.trim()||command.text.length>8000||typeof command.reason!=='string'||!command.reason.trim()||command.reason.length>500)throw new AdminError(400,'متن و دلیل اصلاح معتبر نیست.');

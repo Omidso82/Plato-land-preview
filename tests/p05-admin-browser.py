@@ -27,6 +27,12 @@ with sync_playwright() as playwright:
                 expect(page.get_by_text("تعریف مسابقه و قوانین")).to_be_visible()
                 page.get_by_label("انتخاب مسابقه").select_option("00000000-0000-0000-0000-000000000001")
             expect(page.get_by_role("heading", name="گروهی نمونه")).to_be_visible()
+            expect(page.get_by_label("آمار ثبت‌نام")).to_be_visible()
+            if token == "fixture-owner":
+                page.get_by_role("button", name="ثبت‌نام و ذخیره").click()
+                expect(page.locator(".p05-roster-id bdi").first).to_be_visible()
+            else:
+                expect(page.get_by_role("button", name="ذخیره ظرفیت")).to_have_count(0)
             page.get_by_role("button", name="مرحلهٔ گروهی", exact=True).click()
             if token == "fixture-owner":
                 page.get_by_role("button", name="قرعه و برنامهٔ گروهی").click()

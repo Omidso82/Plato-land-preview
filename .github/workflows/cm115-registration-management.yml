@@ -1,0 +1,30 @@
+name: CM115 registration management
+on:
+  pull_request:
+    paths:
+      - 'ops/universal-tournament/p08/CM115-*.sql'
+      - 'ops/universal-tournament/p05/adaptiveAdmin.ts'
+      - 'src/AdaptiveTournamentAdmin.tsx'
+      - 'src/TournamentManagerDashboard.tsx'
+      - 'src/App.tsx'
+      - 'tests/cm115/**'
+      - '.github/workflows/cm115-registration-management.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-scope:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: localtest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/cm115/scoped-registration.sql
+        env:
+          PGPASSWORD: localtest

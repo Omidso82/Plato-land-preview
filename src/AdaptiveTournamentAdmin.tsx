@@ -340,11 +340,10 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
       {visibleView==='overview'&&<div className="p05-actions">
         {data.rules.team&&<p>تیمی · {data.rules.team.size} عضو در هر تیم · {data.rules.team.mode==='member_matrix'?'نتیجهٔ ترکیبی اعضا':'بازی مشترک تیم‌ها'}</p>}
         <p>ثبت‌نام {data.registrationOpen?'باز است':'بسته است'}. فهرست {data.rosterLocked?'تأیید شده است':'هنوز تأیید نشده است'}.</p>
-        {data.owner&&<>
-          {data.capacityManagement&&<div className="p05-card">
+        {data.capacityManagement&&<div className="p05-card" aria-label="آمار ثبت‌نام">
             <h3>ظرفیت و صف ذخیره</h3>
             <p>ظرفیت: {data.capacityManagement.capacity?.toLocaleString('fa-IR')} · فهرست اصلی: {data.capacityManagement.occupied.toLocaleString('fa-IR')} · ذخیره: {data.capacityManagement.reserves.toLocaleString('fa-IR')}</p>
-            {data.capacityManagement.canEdit?<form key={data.capacityManagement.capacity} className="p05-form" onSubmit={event=>{
+            {data.owner&&(data.capacityManagement.canEdit?<form key={data.capacityManagement.capacity} className="p05-form" onSubmit={event=>{
               event.preventDefault();
               const capacity=Number(new FormData(event.currentTarget).get('capacity'));
               const current=data.capacityManagement!;
@@ -355,8 +354,9 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
               <label>ظرفیت {data.rules.capacity_unit==='teams'?'تیم':'بازیکن'}<input type="number" inputMode="numeric" name="capacity" min={Math.max(2,data.capacityManagement.occupied)} max={128} defaultValue={data.capacityManagement.capacity} required disabled={busy}/></label>
               <small>کاهش ظرفیت، بازیکنان اصلی را حذف یا به ذخیره منتقل نمی‌کند.</small>
               <button className="gold-button" disabled={busy}>ذخیره ظرفیت</button>
-            </form>:<small>مهلت تغییر ظرفیت به پایان رسیده است.</small>}
+            </form>:<small>مهلت تغییر ظرفیت به پایان رسیده است.</small>)}
           </div>}
+        {data.owner&&<>
           {data.event.status==='draft'&&data.details&&!data.registrationOpen&&<details className="p05-card" key={data.event.id}>
             <summary>ویرایش اطلاعات پیش‌نویس</summary>
             <form className="p05-form" onSubmit={event=>{
@@ -408,9 +408,10 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
         </>}
       </div>}
       {visibleView==='roster'&&<div className="p05-list">{!data.roster?.length&&<p>درخواستی ثبت نشده است.</p>}{data.roster?.map(row=><article key={row.id}>
-        <h3>{data.teams?.find(team=>team.registrationId===row.id)?.name||row.display_name||row.plato_id}</h3>
+        <h3 className="p05-roster-name">{data.teams?.find(team=>team.registrationId===row.id)?.name||row.display_name||'بازیکن'}</h3>
+        {!data.teams?.some(team=>team.registrationId===row.id)&&<small className="p05-roster-id">Plato ID: <bdi dir="ltr">{row.plato_id||'—'}</bdi></small>}
         {data.teams?.find(team=>team.registrationId===row.id)?.members.map(member=><div key={member.platoId}>
-          <span>{member.name} <bdi>{member.platoId}</bdi> {member.captain?'· کاپیتان':''}</span>
+          <strong className="p05-roster-name">{member.name} {member.captain?'· کاپیتان':''}</strong><small className="p05-roster-id">Plato ID: <bdi dir="ltr">{member.platoId}</bdi></small>
           {data.owner&&!member.captain&&!data.rosterLocked&&data.rules.team?.roster_changes==='replace_member_before_lock'&&
             <details><summary>جایگزینی عضو</summary><form className="p05-form" onSubmit={event=>{
               event.preventDefault();const fields=new FormData(event.currentTarget);
@@ -424,10 +425,10 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
           {act('تأیید درخواست',{kind:'review',registrationId:row.id,approved:true},row.is_reserve?'ابتدا متقاضی باید از صف ارتقا یابد.':!row.eligible?'متقاضی واجد شرایط نیست.':undefined)}
           {act('رد درخواست',{kind:'review',registrationId:row.id,approved:false})}
         </div>}
-        {data.owner&&data.capacityManagement?.canWithdraw&&['pending','approved','registered'].includes(row.status)&&
+        {data.capacityManagement?.canWithdraw&&['pending','approved','registered'].includes(row.status)&&
           <button type="button" className="outline-button" disabled={busy} onClick={()=>{
-            if(window.confirm('آیا انصراف این شرکت‌کننده قطعی است؟ سابقه باقی می‌ماند و در صورت خالی شدن ظرفیت، ذخیره واجد شرایط ارتقا می‌یابد.'))void submit({kind:'record-withdrawal',registrationId:row.id});
-          }}>ثبت انصراف</button>}
+            if(window.confirm('آیا حذف این شرکت‌کننده از مسابقه قطعی است؟ سابقه باقی می‌ماند و در صورت خالی شدن ظرفیت، ذخیره واجد شرایط ارتقا می‌یابد.'))void submit({kind:'record-withdrawal',registrationId:row.id});
+          }}>{data.owner?'ثبت انصراف':'حذف از مسابقه'}</button>}
         {data.owner&&data.officialStartRequired&&data.event.status==='ongoing'&&data.rules.capacity_unit==='players'&&!row.is_reserve&&['approved','registered'].includes(row.status)&&<RewardsWithdrawalIncident registrationId={row.id} disabled={busy}/>}
       </article>)}</div>}
       {visibleView==='groups'&&<>

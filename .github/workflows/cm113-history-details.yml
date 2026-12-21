@@ -10,6 +10,7 @@ on:
       - 'supabase/functions/rewards-cm113-photo/**'
       - 'supabase/migrations/20261221122000_rewards_official_penalties.sql'
       - 'tests/cm113/**'
+      - 'ops/rewards/CM115-OWNER-MEMBER-HISTORY-CANDIDATE.sql'
       - '.github/workflows/cm113-history-details.yml'
 permissions:
   contents: read
@@ -27,7 +28,7 @@ jobs:
           --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
     steps:
       - uses: actions/checkout@v4
-      - run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/cm113/official-penalties.sql
+      - run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/cm113/cm115-owner-history.sql
         env:
           PGPASSWORD: localtest
   edge-photo:

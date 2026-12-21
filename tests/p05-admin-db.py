@@ -54,6 +54,10 @@ try:
         db.execute(sql('tests/p05-admin-fixture.sql'))
         db.execute(sql('ops/universal-tournament/p05/20261216040000_adaptive_admin_candidate.sql'))
         db.execute(sql('ops/universal-tournament/p08/CM62-GROUP-SEEDING-CANDIDATE.sql'))
+        db.execute("create table public.tournament_manager_access(tournament_id uuid,user_id uuid,permissions_configured boolean); create table public.tournament_manager_section_permissions(tournament_id uuid,user_id uuid,permission_key text);")
+        removal_sql=sql('ops/universal-tournament/p08/CM115-REMOVAL-ACCESS-CANDIDATE.sql')
+        db.execute(re.search(r"^create or replace function private.cm115_can_remove_registration\(.*?^grant execute on function private.cm115_can_remove_registration\(uuid\) to authenticated,p08_ir_service;",removal_sql,re.M|re.S).group())
+        db.execute(sql('ops/universal-tournament/p08/CM115-REGISTRATION-STATS-CANDIDATE.sql'))
         db.execute("""alter table public.matches enable row level security;
           alter table public.tournament_results enable row level security;
           create policy fixture_legacy_matches on public.matches to authenticated using(true) with check(true);
