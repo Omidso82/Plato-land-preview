@@ -24,14 +24,7 @@ BEGIN
          WHEN t.operation_key LIKE 'reward:deliver:%' THEN 'reward_delivery'
          ELSE 'other_transaction' END,
     CASE WHEN e.event_type='daily_activity' AND e.source_ref LIKE 'scanner:%' THEN 'scanner'
-         WHEN e.event_type='daily_activity' AND e.source_ref ~ '^[0-9a-fA-F-]{36}
-  WHERE EXISTS (SELECT 1 FROM rewards.players p WHERE p.id=t.player_id AND p.auth_user_id=actor AND p.status='active')
-     OR EXISTS (SELECT 1 FROM rewards.identity_links l WHERE l.player_id=t.player_id AND l.auth_user_id=actor
-      AND l.valid_from<=clock_timestamp() AND l.verified_at<=clock_timestamp()
-      AND (l.valid_until IS NULL OR l.valid_until>clock_timestamp()))
-  ORDER BY t.created_at DESC,t.id DESC LIMIT p_limit OFFSET p_offset;
-END $function$
- THEN 'telegram'
+         WHEN e.event_type='daily_activity' AND e.source_ref ~ '^[0-9a-fA-F-]{36}$' THEN 'telegram'
          ELSE NULL::text END
   FROM rewards.point_transactions t
   LEFT JOIN rewards.activity_events e ON e.id=t.event_id AND e.player_id=t.player_id
