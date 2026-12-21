@@ -55,4 +55,26 @@ DO $$BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.rewards_my_history_v2() WHERE event_title='ساخت پروفایل معتبر' AND earned=10 AND available_change=10) THEN RAISE EXCEPTION 'Player history title missing'; END IF;
 END$$;
 RESET ROLE;
+-- Synthetic fixture only: even if a historical canonical identifier could be reassigned,
+-- source uniqueness refuses a second profile reward across different member IDs.
+UPDATE rewards.identity_links SET valid_until=clock_timestamp() WHERE player_id='00000000-0000-4000-8000-000000000505' AND valid_until IS NULL;
+UPDATE public.profiles SET plato_id='ALTERNATE-ID' WHERE id='00000000-0000-4000-8000-000000000515';
+INSERT INTO rewards.players VALUES('00000000-0000-4000-8000-000000000506','active','00000000-0000-4000-8000-000000000516');
+INSERT INTO rewards.auth_account_projection(id,created_at,banned_until) VALUES('00000000-0000-4000-8000-000000000516',now()-interval '1 day',NULL);
+INSERT INTO rewards.wallets(player_id) VALUES('00000000-0000-4000-8000-000000000506');
+INSERT INTO public.profiles(id,display_name,plato_id) VALUES('00000000-0000-4000-8000-000000000516','Duplicate identity fixture','FUTURE-ID');
+INSERT INTO rewards.identity_links(player_id,auth_user_id,normalized_id,valid_from,verified_at)
+VALUES ('00000000-0000-4000-8000-000000000506','00000000-0000-4000-8000-000000000516','future-id',now()-interval '1 second',now()-interval '1 second');
+DO $BEGIN
+ IF private.cm117_reconcile_profile_completion(100)<>0 THEN RAISE EXCEPTION 'Canonical ID duplicate awarded'; END IF;
+ IF (SELECT available FROM rewards.wallets WHERE player_id='00000000-0000-4000-8000-000000000506')<>0 THEN RAISE EXCEPTION 'Duplicate account wallet changed'; END IF;
+END$;
+-- Test fixture makes email confirmation nullable, as in production.
+ALTER TABLE rewards.auth_account_projection ALTER COLUMN email_confirmed_at DROP NOT NULL;
+UPDATE rewards.identity_links SET normalized_id='new-id' WHERE player_id='00000000-0000-4000-8000-000000000506' AND valid_until IS NULL;
+UPDATE public.profiles SET plato_id='NEW-ID' WHERE id='00000000-0000-4000-8000-000000000516';
+UPDATE rewards.auth_account_projection SET email_confirmed_at=NULL WHERE id='00000000-0000-4000-8000-000000000516';
+DO $BEGIN IF private.cm117_reconcile_profile_completion(100)<>0 THEN RAISE EXCEPTION 'Unconfirmed email awarded'; END IF; END$;
+UPDATE rewards.auth_account_projection SET email_confirmed_at=clock_timestamp() WHERE id='00000000-0000-4000-8000-000000000516';
+DO $BEGIN IF private.cm117_reconcile_profile_completion(100)<>1 THEN RAISE EXCEPTION 'Newly confirmed unique profile not awarded'; END IF; END$;
 SELECT 'CM117 verified profile: eligibility, once, pause, ACL, future reconciliation, wallet + history PASS' AS result;
