@@ -58,7 +58,7 @@ try{
  assert.equal(await ev('!!document.querySelector(".rp-verified")&&!document.querySelector(".rp-identity-form")'),true);
  assert.equal(await ev('document.querySelector(".rp-verified strong").textContent'),'Synthetic-ID');
  assert.equal(await ev('document.querySelectorAll(".rp-record").length'),2);
- assert.equal(await ev('document.querySelector("#rp-history-title").parentElement.innerText.includes("فعالیت روزانه")&&document.querySelector("#rp-history-title").parentElement.innerText.includes("اسکنر")'),true);
+ assert.equal(await ev('document.querySelector(".rp-history").innerText.includes("فعالیت روزانه")&&document.querySelector(".rp-history").innerText.includes("اسکنر")'),true);
  assert.equal(await ev('!window.__cm108Calls.some(x=>x.name==="rewards_my_history")'),true);
  assert.equal(await ev(clean),true);assert.equal(await ev(fit),true);
  assert.equal(await ev('!document.querySelector(".rp-reward button").disabled&&document.querySelectorAll(".rp-reward button")[1].disabled'),true);
@@ -70,7 +70,7 @@ try{
  await ev('document.querySelector(".rp-refresh").click()');await waitFor('window.__cm108Calls.filter(x=>x.name==="rewards_my_wallet").length>'+before);
  await navigate('legacy');
  assert.equal(await ev('window.__cm108Calls.some(x=>x.name==="rewards_my_history_v2")&&window.__cm108Calls.some(x=>x.name==="rewards_my_history")'),true);
- assert.equal(await ev('document.querySelector("#rp-history-title").parentElement.innerText.includes("تراکنش امتیاز")'),true);
+ assert.equal(await ev('document.querySelector(".rp-history").innerText.includes("تراکنش امتیاز")'),true);
  assert.equal(await ev(clean),true);
  await navigate('paused');
  assert.equal(await ev('[...document.querySelectorAll(".rp-reward button")].every(b=>b.disabled)'),true);
@@ -101,7 +101,7 @@ try{
  assert.equal(await ev('document.querySelectorAll(".rp-history-record").length'),5);
  console.log('CM114_HISTORY_PASS: 17 events, 5-per-page with lookahead, correct offsets 0/5/10/15, back, refresh, loss and expandable details');
  const adminFit='document.documentElement.scrollWidth<=document.documentElement.clientWidth&&[...document.querySelectorAll(".ra-page,.ra-main,.ra-hero,.ra-check,.ra-mode-card,.ra-data-card,.ra-page .form-panel,.ra-page input:not([type=checkbox]),.ra-page select,.ra-page textarea")].filter(e=>e.getClientRects().length).every(e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&e.scrollWidth<=e.clientWidth+3})';
- async function adminNav(){await cdp('Page.navigate',{url:'http://127.0.0.1:4191/'+html+'?kind=admin'},session);await waitFor('document.querySelectorAll(".ra-check").length===6&&document.querySelectorAll(".ra-nav-item").length===14');}
+ async function adminNav(){await cdp('Page.navigate',{url:'http://127.0.0.1:4191/'+html+'?kind=admin'},session);await waitFor('document.querySelectorAll(".ra-check").length===6&&document.querySelectorAll(".ra-nav-item").length===14&&!document.querySelector(".ra-refresh").disabled');}
  for(const width of [320,390,430,900,1200]){
    await cdp('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<700,screenWidth:width,screenHeight:844},session);
    await adminNav();
@@ -109,7 +109,7 @@ try{
    assert.equal(await ev('!document.querySelector(".ra-readiness").innerText.includes("daily_activity_rule_missing")&&document.querySelector(".ra-readiness").innerText.includes("۵ از ۵ آماده")'),true);
    assert.equal(await ev('document.querySelector(".ra-readiness").innerText.includes("باشگاه فعال است")'),true);
    await ev('[...document.querySelectorAll(".ra-nav-item")].find(b=>b.textContent.includes("قوانین امتیاز")).click()');
-   await waitFor('document.querySelectorAll(".ra-page form input[name=amount]").length===4');
+   await waitFor('document.querySelectorAll(".ra-page form input[name=amount]").length===4&&!document.querySelector(".ra-refresh").disabled');
    assert.equal(await ev(adminFit),true,'admin rules overflow '+width);
    assert.equal(await ev('document.querySelectorAll(".ra-page input[name=enabled]").length===4&&[...document.querySelectorAll(".ra-page input[name=enabled]")].every(e=>e.checked)'),true);
    assert.equal(await ev('document.querySelector(".ra-data-card").innerText.includes("فعالیت روزانه")'),true);
@@ -117,8 +117,8 @@ try{
    assert.equal(await ev('document.querySelector(".ra-data-card details").open&&document.querySelector(".ra-data-card details").innerText.includes("a1111111-1111-4111-8111-111111111111")'),true);
    assert.equal(await ev(adminFit),true,'expanded technical details overflow '+width);
    await ev('document.querySelector(".ra-subnav button").click()');
-   await waitFor('document.querySelectorAll(".ra-check").length===6');
-   await ev('[...document.querySelectorAll(".ra-nav-item")].find(b=>b.textContent.includes("اعضا و هویت")).click()');
+   await waitFor('document.querySelectorAll(".ra-check").length===6&&!document.querySelector(".ra-refresh").disabled');
+   if(width<850){await ev('(()=>{const s=document.querySelector(".ra-mobile-switch select");s.value="members";s.dispatchEvent(new Event("change",{bubbles:true}));})()');}else await ev('[...document.querySelectorAll(".ra-nav-item")].find(b=>b.textContent.includes("اعضا و هویت")).click()');
    await waitFor('document.querySelectorAll(".ra-data-card").length===8');
    assert.equal(await ev(adminFit),true,'admin members overflow '+width);
    await ev('[...document.querySelectorAll(".ra-pagination button")].find(b=>b.textContent.includes("بعدی")).click()');

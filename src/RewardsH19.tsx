@@ -127,25 +127,26 @@ export default function RewardsH19({userId,mode='admin'}:{userId:string;mode?:'a
  };
  const loadAdmin=useCallback(async()=>{
   const id=++epoch.current;setError('');setNotice('');setRows([]);setCaps([]);setPlayerStatus(null);setCm113Queue(null);setStatus('در حال دریافت اطلاعات مدیریت…');
+  const loadRows=async(name:string,args?:Record<string,unknown>)=>{const result=rowsOf(await rpc(name,args));if(id===epoch.current)setRows(result);};
   try{
    const auth=await supabase?.auth.getUser();if(id!==epoch.current)return;if(!auth?.data.user||auth.data.user.id!==userId){setCaps([]);setPlayerStatus(null);setStatus('نشست حساب معتبر نیست.');return;}
    const permissionRows=rowsOf(await rpc('rewards_manager_capabilities'));if(id!==epoch.current)return;const permissionList=permissionRows.map(x=>String(x.permission_key||''));setCaps(permissionList);
-   let managerJobs:Row[]=[];if(permissionList.includes('activity.review')){try{managerJobs=rowsOf(await rpc('rewards_manager_jobs',{p_limit:100,p_offset:0}));if(id!==epoch.current)return;setFailedJobs(managerJobs.filter(x=>x.status==='failed'&&Number(x.attempts)>=4));}catch{setFailedJobs([]);}}else setFailedJobs([]);
+   let managerJobs:Row[]=[];if(permissionList.includes('activity.review')){try{managerJobs=rowsOf(await rpc('rewards_manager_jobs',{p_limit:100,p_offset:0}));if(id!==epoch.current)return;setFailedJobs(managerJobs.filter(x=>x.status==='failed'&&Number(x.attempts)>=4));}catch{if(id===epoch.current)setFailedJobs([]);}}else setFailedJobs([]);
    const required=adminTabs.find(t=>t.id===active)?.permission;if(required&&!permissionList.includes(required)){setActive('overview');setStatus('');return;}
    const meta=rowsOf(await rpc('rewards_my_status_h38'));if(id!==epoch.current)return;setPlayerStatus(meta[0]||null);
-   if(active==='overview'&&permissionList.includes('settings.manage'))setRows(rowsOf(await rpc('rewards_manager_launch_readiness')));else if(active==='overview'){const results=await Promise.allSettled([rpc('rewards_manager_rules',{p_limit:1,p_offset:0}),rpc('rewards_manager_catalog',{p_limit:1,p_offset:0}),rpc('rewards_manage_requests',{p_limit:1,p_offset:0}),Promise.resolve(managerJobs)]);if(id!==epoch.current)return;setRows([{بخش:'قوانین امتیاز',وضعیت:results[0].status==='fulfilled'?(rowsOf(results[0].value).length?'ثبت‌شده':'خالی'):'نامشخص'},{بخش:'جوایز',وضعیت:results[1].status==='fulfilled'?(rowsOf(results[1].value).length?'ثبت‌شده':'خالی'):'نامشخص'},{بخش:'درخواست‌ها',وضعیت:results[2].status==='fulfilled'?(rowsOf(results[2].value).length?'ثبت‌شده':'خالی'):'نامشخص'},{بخش:'پردازش‌ها',وضعیت:results[3].status==='fulfilled'?(rowsOf(results[3].value).length?'ثبت‌شده':'خالی'):'نامشخص'}]);}
+   if(active==='overview'&&permissionList.includes('settings.manage'))await loadRows('rewards_manager_launch_readiness');else if(active==='overview'){const results=await Promise.allSettled([rpc('rewards_manager_rules',{p_limit:1,p_offset:0}),rpc('rewards_manager_catalog',{p_limit:1,p_offset:0}),rpc('rewards_manage_requests',{p_limit:1,p_offset:0}),Promise.resolve(managerJobs)]);if(id!==epoch.current)return;setRows([{بخش:'قوانین امتیاز',وضعیت:results[0].status==='fulfilled'?(rowsOf(results[0].value).length?'ثبت‌شده':'خالی'):'نامشخص'},{بخش:'جوایز',وضعیت:results[1].status==='fulfilled'?(rowsOf(results[1].value).length?'ثبت‌شده':'خالی'):'نامشخص'},{بخش:'درخواست‌ها',وضعیت:results[2].status==='fulfilled'?(rowsOf(results[2].value).length?'ثبت‌شده':'خالی'):'نامشخص'},{بخش:'پردازش‌ها',وضعیت:results[3].status==='fulfilled'?(rowsOf(results[3].value).length?'ثبت‌شده':'خالی'):'نامشخص'}]);}
    else if(active==='rules'){const configured=rowsOf(await rpc('rewards_manager_rules',{p_limit:100,p_offset:0}));if(id!==epoch.current)return;setRows(configured);try{const q=rowsOf(await rpc('rewards_cm113_registration_queue',{p_retry:false}));if(id===epoch.current)setCm113Queue(q);}catch{if(id===epoch.current)setCm113Queue(null);}}
-   else if(active==='budgets')setRows(rowsOf(await rpc('rewards_manager_budgets',{p_limit:100,p_offset:0})));
-   else if(active==='catalog')setRows(rowsOf(await rpc('rewards_manager_catalog',{p_limit:100,p_offset:0})));
-   else if(active==='requests')setRows(rowsOf(await rpc('rewards_manage_requests',{p_limit:100,p_offset:0})));
-   else if(active==='delivery')setRows(rowsOf(await rpc('rewards_delivery_queue')));
-   else if(active==='reviews')setRows(rowsOf(await rpc('rewards_manager_reviews',{p_limit:100,p_offset:0})));
-   else if(active==='jobs'||active==='reports')setRows(rowsOf(await rpc('rewards_manager_report_reconciliation',{p_limit:100,p_offset:0})));
-   else if(active==='members')setRows(rowsOf(await rpc('rewards_manager_members_h38',{p_limit:100,p_offset:0})));
-   else if(active==='identity')setRows(rowsOf(await rpc('rewards_manager_identity_queue',{p_limit:100,p_offset:0})));
-   else if(active==='tiers')setRows(rowsOf(await rpc('rewards_manager_tiers',{p_limit:100,p_offset:0})));
-   else if(active==='security')setRows(rowsOf(await rpc('rewards_manager_security_audit',{p_limit:100,p_offset:0})));
-   setStatus('');
+   else if(active==='budgets')await loadRows('rewards_manager_budgets',{p_limit:100,p_offset:0});
+   else if(active==='catalog')await loadRows('rewards_manager_catalog',{p_limit:100,p_offset:0});
+   else if(active==='requests')await loadRows('rewards_manage_requests',{p_limit:100,p_offset:0});
+   else if(active==='delivery')await loadRows('rewards_delivery_queue');
+   else if(active==='reviews')await loadRows('rewards_manager_reviews',{p_limit:100,p_offset:0});
+   else if(active==='jobs'||active==='reports')await loadRows('rewards_manager_report_reconciliation',{p_limit:100,p_offset:0});
+   else if(active==='members')await loadRows('rewards_manager_members_h38',{p_limit:100,p_offset:0});
+   else if(active==='identity')await loadRows('rewards_manager_identity_queue',{p_limit:100,p_offset:0});
+   else if(active==='tiers')await loadRows('rewards_manager_tiers',{p_limit:100,p_offset:0});
+   else if(active==='security')await loadRows('rewards_manager_security_audit',{p_limit:100,p_offset:0});
+   if(id===epoch.current)setStatus('');
   }catch(e){if(id===epoch.current){setError(e instanceof Error?e.message:'دریافت اطلاعات مدیریت ناموفق بود.');setStatus('');}}
  },[active,rpc,userId]);
  useEffect(()=>{void(mode==='player'?loadPlayer():loadAdmin());return()=>{epoch.current++;};},[mode,loadAdmin,loadPlayer,reload]);
@@ -159,15 +160,16 @@ export default function RewardsH19({userId,mode='admin'}:{userId:string;mode?:'a
  const submit=(fn:(f:HTMLFormElement)=>Promise<void>)=>(e:React.FormEvent<HTMLFormElement>)=>{e.preventDefault();void fn(e.currentTarget);};
  const tabTitle=adminTabs.find(t=>t.id===active)?.label||'نمای کلی';
  const isActive=playerStatus?.mode==='active';
- const navItem=(t:typeof adminTabs[number])=>{const Icon=adminIcons[t.id];return <button type="button" className="ra-nav-item" aria-pressed={t.id===active} key={t.id} onClick={()=>setActive(t.id)}><span className="ra-nav-symbol"><Icon size={20} aria-hidden="true"/></span><span className="ra-nav-text"><strong>{t.label}</strong><small>{adminDescriptions[t.id]}</small></span><ChevronLeft size={16} aria-hidden="true"/></button>;};
+ const selectAdminTab=(next:AdminTab)=>{if(next===active||busy||status)return;epoch.current++;setRows([]);setCm113Queue(null);setError('');setNotice('');setStatus('در حال دریافت اطلاعات مدیریت…');setActive(next);};
+ const navItem=(t:typeof adminTabs[number])=>{const Icon=adminIcons[t.id];return <button type="button" className="ra-nav-item" aria-pressed={t.id===active} key={t.id} disabled={busy||!!status} onClick={()=>selectAdminTab(t.id)}><span className="ra-nav-symbol"><Icon size={20} aria-hidden="true"/></span><span className="ra-nav-text"><strong>{t.label}</strong><small>{adminDescriptions[t.id]}</small></span><ChevronLeft size={16} aria-hidden="true"/></button>;};
  return <section className="ra-page" dir="rtl" aria-labelledby="rewards-admin-title">
   <header className="ra-hero"><div className="ra-hero-main"><span className="ra-hero-icon"><Gift size={27} aria-hidden="true"/></span><div><h2 id="rewards-admin-title">مدیریت باشگاه بازیکنان</h2><p>کنترل امتیازها، جوایز و فعالیت بازیکنان</p></div></div><div className="ra-hero-actions">{playerStatus&&<span className={'ra-state '+(isActive?'ra-state-good':'ra-state-warn')}><span className="ra-dot"/> {stateLabels[String(playerStatus.mode)]||'نامشخص'}</span>}<button type="button" className="outline-button ra-refresh" disabled={busy||!!status} onClick={()=>setReload(x=>x+1)}><RefreshCw size={17} aria-hidden="true"/> به‌روزرسانی</button></div></header>
   {status&&<p role="status" className="ra-message">{status}</p>}{error&&<p role="alert" className="auth-inline-error ra-message">{error}</p>}{notice&&<p role="status" className="ra-message ra-success">{notice}</p>}
-  {failedJobs.length>0&&<div role="alert" className="ra-alert"><AlertTriangle size={22} aria-hidden="true"/><div><strong>{numberText(failedJobs.length)} گزارش پس از چهار تلاش ناموفق مانده است.</strong><p>برای بررسی خطا و بازپردازش مجاز، فهرست پردازش گزارش‌ها را باز کنید.</p></div><button type="button" className="outline-button" onClick={()=>setActive('jobs')}>مشاهدهٔ پردازش گزارش‌ها</button></div>}
+  {failedJobs.length>0&&<div role="alert" className="ra-alert"><AlertTriangle size={22} aria-hidden="true"/><div><strong>{numberText(failedJobs.length)} گزارش پس از چهار تلاش ناموفق مانده است.</strong><p>برای بررسی خطا و بازپردازش مجاز، فهرست پردازش گزارش‌ها را باز کنید.</p></div><button type="button" className="outline-button" disabled={busy||!!status} onClick={()=>selectAdminTab('jobs')}>مشاهدهٔ پردازش گزارش‌ها</button></div>}
   <div className={'ra-layout'+(active==='overview'?' ra-layout-overview':'')}>
    <nav aria-label="مدیریت باشگاه" className="ra-sidebar" aria-busy={!!status}>{allowedTabs.filter(t=>t.id==='overview').map(navItem)}{adminGroups.map(group=>{const tabs=group.ids.flatMap(id=>allowedTabs.filter(t=>t.id===id));return tabs.length?<section className="ra-nav-group" key={group.label}><h3>{group.label}</h3><div className="ra-nav-grid">{tabs.map(navItem)}</div></section>:null;})}</nav>
    <div className="ra-main">
-    <div className={'ra-subnav'+(active==='overview'?' ra-subnav-overview':'')}>{active!=='overview'&&<button type="button" className="outline-button" onClick={()=>setActive('overview')}><ArrowRight size={17} aria-hidden="true"/> بازگشت به نمای کلی</button>}<label className="ra-mobile-switch">بخش مدیریت<select value={allowedTabs.some(t=>t.id===active)?active:'overview'} disabled={!!status} onChange={e=>setActive(e.target.value as AdminTab)}>{allowedTabs.map(t=><option value={t.id} key={t.id}>{t.label}</option>)}</select></label></div>
+    <div className={'ra-subnav'+(active==='overview'?' ra-subnav-overview':'')}>{active!=='overview'&&<button type="button" className="outline-button" disabled={busy||!!status} onClick={()=>selectAdminTab('overview')}><ArrowRight size={17} aria-hidden="true"/> بازگشت به نمای کلی</button>}<label className="ra-mobile-switch">بخش مدیریت<select value={allowedTabs.some(t=>t.id===active)?active:'overview'} disabled={!!status} onChange={e=>selectAdminTab(e.target.value as AdminTab)}>{allowedTabs.map(t=><option value={t.id} key={t.id}>{t.label}</option>)}</select></label></div>
     <div className="ra-content-heading"><h3>{tabTitle}</h3></div>
     <div className="rewards-admin-content" key={active}>
  {(active==='overview'||allowedTabs.some(t=>t.id===active))&&<>
