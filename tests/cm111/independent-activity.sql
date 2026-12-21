@@ -3,7 +3,8 @@ CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
 CREATE ROLE rewards_report_worker NOLOGIN NOBYPASSRLS;
 CREATE SCHEMA rewards; CREATE SCHEMA rewards_private; CREATE SCHEMA rewards_scheduler; CREATE SCHEMA cron;
 CREATE FUNCTION cron.schedule(text,text,text) RETURNS bigint LANGUAGE sql AS $$ SELECT 1::bigint $$;
-CREATE TABLE public.plato_id_scanner_uploads(id uuid PRIMARY KEY,operator_id uuid);
+CREATE TABLE public.plato_id_scanner_uploads(id uuid PRIMARY KEY,operator_id uuid,status text NOT NULL DEFAULT 'needs_review',ocr_result jsonb NOT NULL DEFAULT '{"ids":[]}'::jsonb);
+ALTER TABLE public.plato_id_scanner_uploads ENABLE ROW LEVEL SECURITY;
 CREATE TABLE public.plato_id_scanner_review_revisions(id uuid PRIMARY KEY,scan_id uuid REFERENCES public.plato_id_scanner_uploads,revision integer,reviewer_id uuid,status text,canonical_ids jsonb,UNIQUE(scan_id,revision));
 ALTER TABLE public.plato_id_scanner_review_revisions ENABLE ROW LEVEL SECURITY;
 GRANT INSERT,SELECT ON public.plato_id_scanner_review_revisions TO authenticated;
@@ -26,9 +27,41 @@ CREATE TABLE public.plato_id_scanner_telegram_deliveries(id uuid PRIMARY KEY,rep
 CREATE FUNCTION rewards.scanner_forward_archive(uuid) RETURNS TABLE(archive_date text,source_bot_id bigint,plato_ids text[]) LANGUAGE sql AS $$ SELECT '1405-09-10'::text,123::bigint,ARRAY['gamma']::text[] $$;
 CREATE TABLE rewards.report_job_runs(report_id uuid PRIMARY KEY,status text,attempts integer DEFAULT 1,last_run_at timestamptz DEFAULT clock_timestamp(),result jsonb,error_state text,retry_generation integer DEFAULT 0,generation_start_attempt integer DEFAULT 0);
 CREATE TABLE rewards.daily_review_queue(report_id uuid,normalized_id text,activity_date date,reason text,PRIMARY KEY(report_id,normalized_id,activity_date));
-CREATE FUNCTION rewards.validate_report_source(p_report uuid) RETURNS void LANGUAGE plpgsql AS $$ BEGIN
- IF NOT EXISTS(SELECT 1 FROM public.plato_land_active_ids_reports r JOIN rewards.trusted_report_sources t ON t.bot_id=r.source_bot_id AND t.sender_id=r.sender_telegram_id AND t.enabled WHERE r.id=p_report) THEN RAISE EXCEPTION 'Untrusted source'; END IF;
-END $$;
+CREATE OR REPLACE FUNCTION rewards.scanner_forward_provenance_matches(p_report uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+  SELECT EXISTS(
+    SELECT 1 FROM public.plato_land_active_ids_reports r
+    CROSS JOIN LATERAL rewards.scanner_forward_archive(r.scanner_delivery_id) a
+    WHERE r.id=p_report AND a.archive_date=r.archive_date
+      AND a.source_bot_id=r.source_bot_id AND a.plato_ids=r.plato_ids
+      AND cardinality(a.plato_ids)=r.declared_count
+      AND EXISTS(SELECT 1 FROM rewards.trusted_report_sources t WHERE t.sender_id=r.sender_telegram_id AND t.enabled)
+  );
+$function$
+;
+CREATE OR REPLACE FUNCTION rewards.validate_report_source(p_report uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog'
+AS $function$
+DECLARE r public.plato_land_active_ids_reports%ROWTYPE;
+BEGIN
+SELECT * INTO r FROM public.plato_land_active_ids_reports WHERE id=p_report FOR SHARE;
+IF NOT FOUND OR r.source_bot_id IS NULL OR r.sender_telegram_id IS NULL OR r.telegram_update_id IS NULL OR r.received_at IS NULL THEN RAISE EXCEPTION 'Missing provenance'; END IF;
+IF r.scanner_delivery_id IS NOT NULL THEN
+  IF NOT rewards.scanner_forward_provenance_matches(p_report) THEN RAISE EXCEPTION 'Untrusted scanner receipt'; END IF;
+ELSE
+  PERFORM 1 FROM rewards.trusted_report_sources WHERE bot_id=r.source_bot_id AND sender_id=r.sender_telegram_id AND enabled FOR SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Untrusted source'; END IF;
+END IF;
+IF EXISTS(SELECT 1 FROM public.plato_land_active_ids_reports x WHERE x.id<>r.id AND x.source_bot_id=r.source_bot_id AND x.telegram_update_id=r.telegram_update_id) THEN RAISE EXCEPTION 'Duplicate source update'; END IF;
+END; $function$
+;
+
 CREATE OR REPLACE FUNCTION rewards.guard_late_daily(p_player uuid, p_day date)
  RETURNS void
  LANGUAGE plpgsql
@@ -354,10 +387,12 @@ INSERT INTO rewards.scoring_rules VALUES ('00000000-0000-4000-8000-000000000021'
 INSERT INTO rewards.scoring_rule_versions VALUES('00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000021',10,'daily',NULL,'{}',now()-interval '10 days',NULL,10,70,310);
 INSERT INTO rewards.persian_calendar VALUES('1405-09-01',(now() AT TIME ZONE 'Asia/Tehran')::date-10),('1405-09-10',(now() AT TIME ZONE 'Asia/Tehran')::date-2),('1405-10-01',(now() AT TIME ZONE 'Asia/Tehran')::date+20);
 INSERT INTO rewards.trusted_report_sources VALUES(123,456,true);
-INSERT INTO public.plato_id_scanner_uploads VALUES
+INSERT INTO public.plato_id_scanner_uploads(id,operator_id) VALUES
  ('00000000-0000-4000-8000-000000000031','00000000-0000-4000-8000-000000000011'),
  ('00000000-0000-4000-8000-000000000032','00000000-0000-4000-8000-000000000011'),
- ('00000000-0000-4000-8000-000000000033','00000000-0000-4000-8000-000000000011');
+ ('00000000-0000-4000-8000-000000000033','00000000-0000-4000-8000-000000000011'),
+ ('00000000-0000-4000-8000-000000000034','00000000-0000-4000-8000-000000000011');
+UPDATE public.plato_id_scanner_uploads SET status='uploaded',ocr_result='{}' WHERE id='00000000-0000-4000-8000-000000000034';
 \ir ../../supabase/migrations/20261221050000_rewards_independent_activity.sql
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000011',false);
@@ -367,9 +402,11 @@ INSERT INTO public.plato_id_scanner_review_revisions VALUES
 -- Correct a review before the day closes: only the latest revision is eligible.
 INSERT INTO public.plato_id_scanner_review_revisions VALUES
  ('00000000-0000-4000-8000-000000000043','00000000-0000-4000-8000-000000000032',2,'00000000-0000-4000-8000-000000000011','approved','["ALPHA","beta","unknown"]');
+INSERT INTO public.plato_id_scanner_review_revisions VALUES ('00000000-0000-4000-8000-000000000045','00000000-0000-4000-8000-000000000034',1,'00000000-0000-4000-8000-000000000011','approved','["gamma"]');
 RESET ROLE;
 DO $$ BEGIN
- IF (SELECT count(*) FROM rewards.scanner_activity_receipts)<>3 OR NOT EXISTS(SELECT 1 FROM rewards.scanner_activity_receipts WHERE review_id='00000000-0000-4000-8000-000000000041' AND matched_count=1 AND normalized_ids=ARRAY['alpha','unknown'] AND activity_date=(clock_timestamp() AT TIME ZONE 'Asia/Tehran')::date) OR NOT EXISTS(SELECT 1 FROM rewards.scanner_activity_receipts WHERE review_id='00000000-0000-4000-8000-000000000042' AND status='superseded') THEN RAISE EXCEPTION 'intake matching or revision'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM rewards.scanner_activity_receipts WHERE review_id='00000000-0000-4000-8000-000000000045' AND status='review') THEN RAISE EXCEPTION 'raw upload must not award'; END IF;
+ IF (SELECT count(*) FROM rewards.scanner_activity_receipts)<>4 OR NOT EXISTS(SELECT 1 FROM rewards.scanner_activity_receipts WHERE review_id='00000000-0000-4000-8000-000000000041' AND matched_count=1 AND normalized_ids=ARRAY['alpha','unknown'] AND activity_date=(clock_timestamp() AT TIME ZONE 'Asia/Tehran')::date) OR NOT EXISTS(SELECT 1 FROM rewards.scanner_activity_receipts WHERE review_id='00000000-0000-4000-8000-000000000042' AND status='superseded') THEN RAISE EXCEPTION 'intake matching or revision'; END IF;
  IF has_table_privilege('authenticated','rewards.scanner_activity_receipts','select') OR has_function_privilege('authenticated','rewards_private.capture_scanner_activity()','execute') OR has_function_privilege('service_role','rewards_scheduler.run_due_scanner_activity()','execute') THEN RAISE EXCEPTION 'privilege leak'; END IF;
 END $$;
 SET ROLE rewards_report_worker;
@@ -381,6 +418,8 @@ DO $$ BEGIN IF EXISTS(SELECT 1 FROM rewards.point_transactions) THEN RAISE EXCEP
 UPDATE rewards.scanner_activity_receipts SET activity_date=(now() AT TIME ZONE 'Asia/Tehran')::date-2;
 -- Telegram native report credits gamma and alpha before Scanner. Scanner still credits beta independently.
 INSERT INTO public.plato_land_active_ids_reports(archive_date,declared_count,plato_ids,source_bot_id,sender_telegram_id,telegram_update_id) VALUES('1405-09-10',2,ARRAY['alpha','gamma'],123,456,1);
+INSERT INTO public.plato_id_scanner_telegram_deliveries VALUES('00000000-0000-4000-8000-000000000051','00000000-0000-4000-8000-000000000052',clock_timestamp());
+DO $$ BEGIN IF public.rewards_import_scanner_forward('00000000-0000-4000-8000-000000000052','1405-09-10',1,123,456,2)<>'accepted' THEN RAISE EXCEPTION 'forwarded scanner and native Telegram lists wrongly conflict'; END IF; END $$;
 SET ROLE rewards_report_worker;
 SELECT rewards_scheduler.run_new_telegram_activity();
 SELECT rewards_scheduler.run_due_scanner_activity();
@@ -397,5 +436,5 @@ UPDATE rewards.system_settings SET mode='paused';
 SET ROLE authenticated;
 INSERT INTO public.plato_id_scanner_review_revisions VALUES ('00000000-0000-4000-8000-000000000044','00000000-0000-4000-8000-000000000033',1,'00000000-0000-4000-8000-000000000011','approved','["alpha"]');
 RESET ROLE;
-DO $$ BEGIN IF (SELECT count(*) FROM rewards.scanner_activity_receipts)<>3 THEN RAISE EXCEPTION 'paused receipt'; END IF; END $$;
+DO $$ BEGIN IF (SELECT count(*) FROM rewards.scanner_activity_receipts)<>4 THEN RAISE EXCEPTION 'paused receipt'; END IF; END $$;
 SELECT 'CM111 independent sources, end-of-day, cross-source dedup, revisions, ACL and pause PASS' AS result;
