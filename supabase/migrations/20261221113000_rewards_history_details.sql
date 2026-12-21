@@ -18,7 +18,7 @@ BEGIN
   IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 OR p_offset IS NULL OR p_offset NOT BETWEEN 0 AND 10000 THEN RAISE EXCEPTION 'Invalid pagination'; END IF;
   RETURN QUERY
   SELECT t.id,t.delta_earned,t.delta_available,t.delta_reserved,t.delta_spent,t.created_at,
-    CASE WHEN e.event_type='daily_activity' THEN 'daily_activity'
+    CASE WHEN e.event_type IN ('daily_activity','profile_photo','tournament_registration','tournament_no_show','tournament_withdrawal','challenge_award','manual_credit','manual_debit','correction') THEN e.event_type
          WHEN t.operation_key LIKE 'reward:reserve:%' THEN 'reward_reservation'
          WHEN t.operation_key LIKE 'reward:release:%' THEN 'reward_release'
          WHEN t.operation_key LIKE 'reward:deliver:%' THEN 'reward_delivery'
