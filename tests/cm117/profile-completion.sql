@@ -41,14 +41,14 @@ VALUES('00000000-0000-4000-8000-000000000505','00000000-0000-4000-8000-000000000
 UPDATE rewards.auth_account_projection SET banned_until=now()+interval '1 day' WHERE id='00000000-0000-4000-8000-000000000515';
 DO $$BEGIN IF private.cm117_reconcile_profile_completion(100)<>0 THEN RAISE EXCEPTION 'Banned account awarded'; END IF; END$$;
 UPDATE rewards.auth_account_projection SET banned_until=NULL WHERE id='00000000-0000-4000-8000-000000000515';
-DO $DECLARE first_run integer; retry_run integer; actual_balance bigint; BEGIN
+DO $$DECLARE first_run integer; retry_run integer; actual_balance bigint; BEGIN
  first_run:=private.cm117_reconcile_profile_completion(100);
  IF first_run<>1 THEN RAISE EXCEPTION 'Future profile first award expected 1 got %',first_run; END IF;
  retry_run:=private.cm117_reconcile_profile_completion(100);
  IF retry_run<>0 THEN RAISE EXCEPTION 'Future profile retry expected 0 got %',retry_run; END IF;
  SELECT available INTO actual_balance FROM rewards.wallets WHERE player_id='00000000-0000-4000-8000-000000000505';
  IF actual_balance<>10 THEN RAISE EXCEPTION 'Future profile wallet expected 10 got %',actual_balance; END IF;
- END$;
+ END$$;
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000515',false);
 DO $$BEGIN
@@ -65,16 +65,16 @@ INSERT INTO rewards.wallets(player_id) VALUES('00000000-0000-4000-8000-000000000
 INSERT INTO public.profiles(id,display_name,plato_id) VALUES('00000000-0000-4000-8000-000000000516','Duplicate identity fixture','FUTURE-ID');
 INSERT INTO rewards.identity_links(player_id,auth_user_id,normalized_id,valid_from,verified_at)
 VALUES ('00000000-0000-4000-8000-000000000506','00000000-0000-4000-8000-000000000516','future-id',now()-interval '1 second',now()-interval '1 second');
-DO $BEGIN
+DO $$BEGIN
  IF private.cm117_reconcile_profile_completion(100)<>0 THEN RAISE EXCEPTION 'Canonical ID duplicate awarded'; END IF;
  IF (SELECT available FROM rewards.wallets WHERE player_id='00000000-0000-4000-8000-000000000506')<>0 THEN RAISE EXCEPTION 'Duplicate account wallet changed'; END IF;
-END$;
+END$$;
 -- Test fixture makes email confirmation nullable, as in production.
 ALTER TABLE rewards.auth_account_projection ALTER COLUMN email_confirmed_at DROP NOT NULL;
 UPDATE rewards.identity_links SET normalized_id='new-id' WHERE player_id='00000000-0000-4000-8000-000000000506' AND valid_until IS NULL;
 UPDATE public.profiles SET plato_id='NEW-ID' WHERE id='00000000-0000-4000-8000-000000000516';
 UPDATE rewards.auth_account_projection SET email_confirmed_at=NULL WHERE id='00000000-0000-4000-8000-000000000516';
-DO $BEGIN IF private.cm117_reconcile_profile_completion(100)<>0 THEN RAISE EXCEPTION 'Unconfirmed email awarded'; END IF; END$;
+DO $$BEGIN IF private.cm117_reconcile_profile_completion(100)<>0 THEN RAISE EXCEPTION 'Unconfirmed email awarded'; END IF; END$$;
 UPDATE rewards.auth_account_projection SET email_confirmed_at=clock_timestamp() WHERE id='00000000-0000-4000-8000-000000000516';
-DO $BEGIN IF private.cm117_reconcile_profile_completion(100)<>1 THEN RAISE EXCEPTION 'Newly confirmed unique profile not awarded'; END IF; END$;
+DO $$BEGIN IF private.cm117_reconcile_profile_completion(100)<>1 THEN RAISE EXCEPTION 'Newly confirmed unique profile not awarded'; END IF; END$$;
 SELECT 'CM117 verified profile: eligibility, once, pause, ACL, future reconciliation, wallet + history PASS' AS result;
