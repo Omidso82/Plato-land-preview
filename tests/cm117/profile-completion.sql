@@ -41,7 +41,14 @@ VALUES('00000000-0000-4000-8000-000000000505','00000000-0000-4000-8000-000000000
 UPDATE rewards.auth_account_projection SET banned_until=now()+interval '1 day' WHERE id='00000000-0000-4000-8000-000000000515';
 DO $$BEGIN IF private.cm117_reconcile_profile_completion(100)<>0 THEN RAISE EXCEPTION 'Banned account awarded'; END IF; END$$;
 UPDATE rewards.auth_account_projection SET banned_until=NULL WHERE id='00000000-0000-4000-8000-000000000515';
-DO $$BEGIN IF private.cm117_reconcile_profile_completion(100)<>1 OR private.cm117_reconcile_profile_completion(100)<>0 OR (SELECT available FROM rewards.wallets WHERE player_id='00000000-0000-4000-8000-000000000505')<>10 THEN RAISE EXCEPTION 'Future profile or retry failure'; END IF; END$$;
+DO $DECLARE first_run integer; retry_run integer; actual_balance bigint; BEGIN
+ first_run:=private.cm117_reconcile_profile_completion(100);
+ IF first_run<>1 THEN RAISE EXCEPTION 'Future profile first award expected 1 got %',first_run; END IF;
+ retry_run:=private.cm117_reconcile_profile_completion(100);
+ IF retry_run<>0 THEN RAISE EXCEPTION 'Future profile retry expected 0 got %',retry_run; END IF;
+ SELECT available INTO actual_balance FROM rewards.wallets WHERE player_id='00000000-0000-4000-8000-000000000505';
+ IF actual_balance<>10 THEN RAISE EXCEPTION 'Future profile wallet expected 10 got %',actual_balance; END IF;
+ END$;
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000515',false);
 DO $$BEGIN
