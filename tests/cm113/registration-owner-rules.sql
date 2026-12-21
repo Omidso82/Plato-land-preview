@@ -40,7 +40,7 @@ SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000011'
 SELECT public.rewards_cm113_configure_rule('tournament_registration',10,true,'Approved registration amount');
 SELECT public.rewards_cm113_configure_rule('profile_photo',20,false,'Keep pending source disabled');
 DO $$BEGIN
- BEGIN PERFORM public.rewards_cm113_configure_rule('tournament_no_show',20,true,'Premature activation'); RAISE EXCEPTION 'Unready source activated'; EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+ BEGIN PERFORM public.rewards_cm113_configure_rule('unknown_rule',20,true,'Invalid rule'); RAISE EXCEPTION 'Unknown rule activated'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
 END$$;
 RESET ROLE;
 UPDATE rewards.system_settings SET mode='active' WHERE id=1;

@@ -40,7 +40,7 @@ BEGIN
     CASE WHEN e.event_type='daily_activity' AND e.source_ref LIKE 'scanner:%' THEN 'scanner'
          WHEN e.event_type='daily_activity' AND e.source_ref ~ '^[0-9a-fA-F-]{36}$' THEN 'telegram'
          WHEN e.event_type IN ('challenge_award','manual_credit','manual_debit') THEN 'owner'
-         WHEN e.event_type='tournament_registration' THEN 'tournament'
+         WHEN e.event_type IN ('tournament_registration','tournament_no_show','tournament_withdrawal') OR (e.event_type='correction' AND e.source_ref LIKE 'official:%') THEN 'tournament'
          WHEN e.event_type='profile_photo' THEN 'profile'
          ELSE NULL::text END,d.public_title,d.public_note,e.activity_date
   FROM rewards.point_transactions t

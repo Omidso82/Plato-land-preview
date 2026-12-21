@@ -43,8 +43,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path='pg_catalog' AS $fn$
 DECLARE actor uuid:=private.cm113_assert_owner(); r rewards.scoring_rules%ROWTYPE; v rewards.scoring_rule_versions%ROWTYPE; changed_at timestamptz; next_ver integer;
 BEGIN
  IF p_key NOT IN ('profile_photo','tournament_registration','tournament_no_show','tournament_withdrawal') OR p_key IS NULL OR p_points IS NULL OR p_points<0 OR p_points>9007199254740991 OR p_enabled IS NULL OR nullif(btrim(p_reason),'') IS NULL OR length(p_reason)>500 THEN RAISE EXCEPTION 'Invalid rule configuration' USING ERRCODE='22023'; END IF;
- -- Other adapters are not ready; require verified integration before enabling.
- IF p_enabled AND p_key NOT IN ('tournament_registration','profile_photo') THEN RAISE EXCEPTION 'Rule source adapter not ready' USING ERRCODE='55000'; END IF;
+ -- All four adapters are bundled in the gated release. Rules are seeded disabled.
  PERFORM pg_advisory_xact_lock(hashtextextended('rewards.system.mode',0));
  SELECT * INTO STRICT r FROM rewards.scoring_rules WHERE rule_key=p_key FOR UPDATE;
  changed_at:=clock_timestamp();
