@@ -57,10 +57,21 @@ INSERT INTO rewards.scoring_rule_versions(id,rule_id,points,frequency,conditions
 SELECT '00000000-0000-4000-8000-000000000116','00000000-0000-4000-8000-000000000102',12,'event','{}',effective_until FROM rewards.scoring_rule_versions WHERE id='00000000-0000-4000-8000-000000000112';
 INSERT INTO rewards.activity_events(id,player_id,event_type,event_key,source_ref,status,occurred_at) VALUES
  ('00000000-0000-4000-8000-000000000129','00000000-0000-4000-8000-000000000105','tournament_registration','reg4','fixture','eligible',clock_timestamp());
-DO $BEGIN
+DO $$BEGIN
  IF (SELECT applied_points FROM rewards.cm113_score_trusted_event('00000000-0000-4000-8000-000000000129'))<>12 THEN RAISE EXCEPTION 'Prospective version'; END IF;
  IF (SELECT applied_points FROM rewards.cm113_score_trusted_event('00000000-0000-4000-8000-000000000121'))<>10 THEN RAISE EXCEPTION 'Historical amount changed'; END IF;
-END$;
+END$$;
+-- Player sees the real reason, never raw internal identifiers or private source data.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000115',false);
+DO $$BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.rewards_my_history_v2() h WHERE h.reason_key='tournament_no_show' AND h.earned=-10)
+ OR NOT EXISTS(SELECT 1 FROM public.rewards_my_history_v2() h WHERE h.reason_key='profile_photo' AND h.earned=20)
+ OR NOT EXISTS(SELECT 1 FROM public.rewards_my_history_v2() h WHERE h.reason_key='tournament_withdrawal' AND h.earned=-15)
+ OR NOT EXISTS(SELECT 1 FROM public.rewards_my_history_v2() h WHERE h.reason_key='tournament_registration' AND h.earned=12)
+ THEN RAISE EXCEPTION 'Scoring history labels missing'; END IF;
+END$$;
+RESET ROLE;
 UPDATE rewards.system_settings SET mode='paused' WHERE id=1;
 DO $$BEGIN IF (SELECT outcome FROM rewards.cm113_score_trusted_event('00000000-0000-4000-8000-000000000126'))<>'inactive' THEN RAISE EXCEPTION 'Pause guard'; END IF; END$$;
 SELECT 'CM113 kernel — zero floor, no debt, reserve preservation, one-time photo, confirmed event, role isolation PASS' AS result;
