@@ -87,9 +87,9 @@ END $$;
 RESET ROLE;
 INSERT INTO rewards.reward_requests(player_id,status) SELECT id,'pending' FROM rewards.players WHERE auth_user_id='00000000-0000-4000-8000-000000000003';
 SET ROLE authenticated;
-DO $ BEGIN
+DO $$ BEGIN
  BEGIN UPDATE public.profiles SET plato_id='GammaNew' WHERE id='00000000-0000-4000-8000-000000000003'; RAISE EXCEPTION 'open reward redirected'; EXCEPTION WHEN check_violation THEN NULL; END;
-END $;
+END $$;
 RESET ROLE;
 UPDATE rewards.reward_requests SET status='cancelled';
 SET ROLE authenticated;
