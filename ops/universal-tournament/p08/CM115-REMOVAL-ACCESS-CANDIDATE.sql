@@ -329,6 +329,16 @@ begin
 end;
 $function$;
 
+-- Maintain exact existing production execution boundaries.
+revoke all on function private.p02_registration_guard() from public,anon,authenticated,service_role,p08_ir_service;
+revoke all on function private.p02_fill_capacity_reserves(uuid) from public,anon,authenticated,service_role,p08_ir_service;
+revoke all on function private.p02_record_withdrawal(uuid,uuid) from public,anon,authenticated,service_role,p08_ir_service;
+grant execute on function private.p02_record_withdrawal(uuid,uuid) to p08_ir_service;
+revoke all on function public.remove_tournament_registration(uuid) from public,anon,authenticated,service_role;
+grant execute on function public.remove_tournament_registration(uuid) to authenticated,service_role;
+revoke all on function public.save_tournament_manager_access(uuid,jsonb) from public,anon,authenticated,service_role;
+grant execute on function public.save_tournament_manager_access(uuid,jsonb) to authenticated,service_role;
+
 -- Preserve legitimate own pending deletion; assigned managers need the independent removal grant.
 alter policy registrations_delete on public.registrations using (
   (player_id=(select auth.uid()) and status='pending')
