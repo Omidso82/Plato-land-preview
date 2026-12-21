@@ -1,0 +1,32 @@
+name: CM109 manual scanner forward
+on:
+  pull_request:
+    paths:
+      - 'supabase/functions/**'
+      - 'supabase/migrations/20261221033000_scanner_manual_forward.sql'
+      - 'tests/cm109/**'
+      - '.github/workflows/cm109-scanner-forward.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: localtest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno test tests/cm109/scanner-club-forward.test.ts
+      - run: deno check --node-modules-dir=none supabase/functions/plato-id-scanner-telegram-report/index.ts supabase/functions/plato-land-active-ids-receiver/index.ts
+      - run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/cm109/scanner-forward.sql
+        env:
+          PGPASSWORD: localtest
