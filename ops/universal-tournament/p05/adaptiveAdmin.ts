@@ -98,19 +98,19 @@ export function createAdaptiveAdmin(connect: () => Promise<GroupPgConnection>, a
     const details=metadata?{description:metadata.description??'',publicRules:metadata.rules??'',prize:metadata.prize_details?.text??'',
       registrationStartsAt:iso(metadata.registration_starts_at),registrationEndsAt:iso(metadata.registration_ends_at),
       startsAt:iso(metadata.starts_at),requireProfileScreenshot:Boolean(metadata.screenshot)}:undefined;
-    const capacityManagement = owner ? (await query<NonNullable<AdaptiveSnapshot['capacityManagement']>>(
+    const capacityManagement = (await query<NonNullable<AdaptiveSnapshot['capacityManagement']>>(
       `select t.capacity,
        (select coalesce(sum(slot_count),0)::int from public.registrations where tournament_id=t.id and status in ('pending','approved','registered') and not is_reserve) as occupied,
        (select count(*)::int from public.registrations where tournament_id=t.id and status='pending' and is_reserve) as reserves,
-       (c.roster_locked_at is null and (t.status='draft' or (t.status='published' and t.registration_open))
+       ($2::boolean and c.roster_locked_at is null and (t.status='draft' or (t.status='published' and t.registration_open))
         and (t.registration_ends_at is null or t.registration_ends_at>clock_timestamp())
         and (t.starts_at is null or t.starts_at>clock_timestamp())
         and not exists(select from public.tournament_knockout_draws where tournament_id=t.id)
         and not exists(select from private.p03_group_stage where tournament_id=t.id)) as "canEdit",
-       (c.roster_locked_at is null and t.status='published' and (t.starts_at is null or t.starts_at>clock_timestamp())
+       ($2::boolean and c.roster_locked_at is null and t.status='published' and (t.starts_at is null or t.starts_at>clock_timestamp())
         and not exists(select from public.tournament_knockout_draws where tournament_id=t.id)
         and not exists(select from private.p03_group_stage where tournament_id=t.id)) as "canWithdraw"
-       from public.tournaments t join private.p02_registration_config c on c.tournament_id=t.id where t.id=$1`,[id])).rows[0] : undefined;
+       from public.tournaments t join private.p02_registration_config c on c.tournament_id=t.id where t.id=$1`,[id,owner])).rows[0];
     const publicRulesEdit = owner && status!=='draft' ? (await query<{state:NonNullable<AdaptiveSnapshot['publicRulesEdit']>}>('select private.p11_read_public_rules($1) as state',[id])).rows[0]?.state : undefined;
     return { teams, details, publicRulesEdit, capacityManagement, event:{id:eventId,title,status,seriesNumber:event.seriesNumber}, rules, owner, permissions, roster,
       pendingMain, seedCandidates, groupSeeding, registrationOpen:event.registration_open, registrationPolicyPending:false, officialStartRequired:Boolean(event.external_series_id), rosterLocked:Boolean(event.roster_locked_at),

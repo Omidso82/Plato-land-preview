@@ -197,6 +197,9 @@ Deno.test('adaptive API scopes roles and completes group and direct team tournam
     assertEquals(scopedSchedule.data.knockout,undefined);
     assertEquals(scopedSchedule.data.teams,undefined);
     assertEquals(scopedSchedule.data.roster,undefined);
+    const ownerCapacity=(await call(90,id(1))).data.capacityManagement;
+    assertEquals(scopedSchedule.data.capacityManagement,{capacity:ownerCapacity.capacity,occupied:ownerCapacity.occupied,reserves:ownerCapacity.reserves,canEdit:false,canWithdraw:false});
+    assertEquals((await call(94,id(1),{kind:'resize-capacity',expectedCapacity:ownerCapacity.capacity,capacity:ownerCapacity.capacity+1})).status,403);
     assertEquals(Object.keys(scopedSchedule.data.schedule[0]).sort(),['editable','id','label','scheduledAt']);
     const matchId = scopedSchedule.data.schedule[0].id;
     const time = '2027-01-01T10:00:00Z';
