@@ -28,11 +28,17 @@ function Action({ label, reason, busy, onClick }: { label:string;reason?:string;
     {reason && <small>{reason}</small>}</div>;
 }
 
-function ResultForm({ submit, busy, action, matchId, revision, stageRevision, scores, winner, disabled, scoreTiebreak, noShow, group, matrix }: {
+function resultParticipant(displayName?:string|null,platoId?:string|null):string {
+  const name=displayName?.trim(),id=platoId?.trim();
+  return name&&id&&name!==id ? name+' · '+id : name||id||'جایگاه تعیین‌نشده';
+}
+
+function ResultForm({ submit, busy, action, matchId, revision, stageRevision, scores, participants, winner, disabled, scoreTiebreak, noShow, group, matrix }: {
   submit:Submit;busy:boolean;action:'group-result'|'knockout-result';matchId:string;revision:number;
-  stageRevision?:number;scores:[number|null,number|null];winner?:string|null;disabled?:boolean;scoreTiebreak?:boolean;
+  stageRevision?:number;scores:[number|null,number|null];participants:[string,string];winner?:string|null;disabled?:boolean;scoreTiebreak?:boolean;
   noShow:string;group?:boolean; matrix?:boolean;
 }) {
+  const [first,second]=participants;
   function send(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data=new FormData(event.currentTarget);
@@ -65,13 +71,13 @@ function ResultForm({ submit, busy, action, matchId, revision, stageRevision, sc
   return <form className="p05-result" onSubmit={send} key={revision}>
     <fieldset disabled={busy||disabled}><legend>{revision?'اصلاح نتیجه':'ثبت نتیجه'}</legend>
       <label>نوع نتیجه<select name="mode" defaultValue={matrix?(noShow==='double_no_show'?'double_no_show':noShow==='manual_review'?'review_pending':'forfeit-one'):'score'}><option value="score" disabled={matrix}>امتیاز</option>
-        {(noShow==='forfeit'||noShow==='manual_review')&&<><option value="forfeit-one">عدم حضور بازیکن دوم</option><option value="forfeit-two">عدم حضور بازیکن اول</option></>}
+        {(noShow==='forfeit'||noShow==='manual_review')&&<><option value="forfeit-one">عدم حضور {second}</option><option value="forfeit-two">عدم حضور {first}</option></>}
         {(noShow==='double_no_show'||(group&&noShow==='manual_review'))&&<option value="double_no_show">عدم حضور دوطرفه</option>}
         {noShow==='manual_review'&&<option value="review_pending">ارجاع عدم حضور به بررسی</option>}</select></label>
-      {!matrix&&<div className="p05-fields"><label>امتیاز اول<input type="number" min="0" name="one" defaultValue={scores[0]??''}/></label>
-        <label>امتیاز دوم<input type="number" min="0" name="two" defaultValue={scores[1]??''}/></label></div>}
-      {!matrix&&scoreTiebreak&&(group?<label>برندهٔ تساوی‌شکن<select name="group-tie"><option value="">تعیین نشده</option><option value="0">بازیکن اول</option><option value="1">بازیکن دوم</option></select></label>
-        :<div className="p05-fields"><label>تساوی‌شکن اول<input type="number" min="0" name="tie-one"/></label><label>تساوی‌شکن دوم<input type="number" min="0" name="tie-two"/></label></div>)}
+      {!matrix&&<div className="p05-fields"><label><span>امتیاز <bdi>{first}</bdi></span><input type="number" min="0" name="one" defaultValue={scores[0]??''}/></label>
+        <label><span>امتیاز <bdi>{second}</bdi></span><input type="number" min="0" name="two" defaultValue={scores[1]??''}/></label></div>}
+      {!matrix&&scoreTiebreak&&(group?<label>برندهٔ تساوی‌شکن<select name="group-tie"><option value="">تعیین نشده</option><option value="0">{first}</option><option value="1">{second}</option></select></label>
+        :<div className="p05-fields"><label><span>تساوی‌شکن <bdi>{first}</bdi></span><input type="number" min="0" name="tie-one"/></label><label><span>تساوی‌شکن <bdi>{second}</bdi></span><input type="number" min="0" name="tie-two"/></label></div>)}
       <label>دلیل اصلاح یا ارجاع<input name="reason" maxLength={300} required={revision>0}/></label>
       <button className="gold-button" type="submit">{revision?'ذخیره اصلاح':'ذخیره نتیجه'}</button>
     </fieldset>
@@ -110,10 +116,10 @@ function TeamResultForm({ teams, phase, matchId, revision, stageRevision, busy, 
     {pairs.map(([a,b],index)=><div className="p05-fields" key={a.platoId+'-'+b.platoId}>
       <label>{a.name}<input aria-label={a.name+' مقابل '+b.name} name={'a'+index} type="number" min={0} required={!memberForfeit}/></label>
       <label>{b.name}<input aria-label={b.name+' مقابل '+a.name} name={'b'+index} type="number" min={0} required={!memberForfeit}/></label>{memberForfeit&&<label>عدم حضور<select name={'forfeit'+index}><option value="">بازی انجام شد</option>
-        <option value="0">بازیکن دوم حاضر نشد</option><option value="1">بازیکن اول حاضر نشد</option></select></label>}
+        <option value="0">عدم حضور {resultParticipant(b.name,b.platoId)}</option><option value="1">عدم حضور {resultParticipant(a.name,a.platoId)}</option></select></label>}
     </div>)}
-    {phase==='knockout'&&allowTiebreak&&<div className="p05-fields"><label>تساوی‌شکن اول<input type="number" name="tieA" min={0}/></label>
-      <label>تساوی‌شکن دوم<input type="number" name="tieB" min={0}/></label></div>}
+    {phase==='knockout'&&allowTiebreak&&<div className="p05-fields"><label><span>تساوی‌شکن <bdi>{one.name}</bdi></span><input type="number" name="tieA" min={0}/></label>
+      <label><span>تساوی‌شکن <bdi>{two.name}</bdi></span><input type="number" name="tieB" min={0}/></label></div>}
     <label>دلیل اصلاح<input name="reason" maxLength={300}/></label>
     <button className="gold-button" disabled={busy}>ذخیره نتیجهٔ ترکیبی</button>
   </form>;
@@ -279,6 +285,10 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   try { draftRules=readTournamentRules(JSON.parse(rulesText)); } catch { draftRules=undefined; }
   const name=(playerId:string)=>data?.group?.groups.flatMap(group=>group.entrants).find(player=>player.playerId===playerId)?.displayName
     ||data?.group?.groups.flatMap(group=>group.entrants).find(player=>player.playerId===playerId)?.publicId||'جایگاه تعیین‌نشده';
+  const groupResultParticipant=(playerId:string)=>{
+    const entrant=data?.group?.groups.flatMap(group=>group.entrants).find(player=>player.playerId===playerId);
+    return resultParticipant(entrant?.displayName,entrant?.publicId);
+  };
 
   const seedControls=data?.seedCandidates?.length>0&&<fieldset><legend>ترتیب سیدها</legend><ol>{seedOrder.map((player,index)=><li key={player}>
             {data.seedCandidates.find(row=>row.player_id===player)?.display_name||data.seedCandidates.find(row=>row.player_id===player)?.plato_id}
@@ -471,6 +481,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
               revision={match.revision} stageRevision={data.group.revision} busy={busy} submit={submit} memberForfeit={Boolean(data.rules.team.member_forfeit_score)}/>}
             {resultAccess&&!closed&&officialResultAllowed&&<ResultForm matrix={data.rules.team?.mode==='member_matrix'} submit={submit} busy={busy} action="group-result" matchId={match.id} group
               revision={match.revision} stageRevision={data.group.revision} scores={[match.player_one_score,match.player_two_score]}
+               participants={[groupResultParticipant(match.player_one_id),groupResultParticipant(match.player_two_id)]}
               scoreTiebreak={data.rules.group.score.winner_method==='tiebreak'} noShow={data.rules.group.score.no_show}/>}
           </details>)}</div>
         </article>)}
@@ -512,6 +523,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
               revision={revision} busy={busy} submit={submit} memberForfeit={Boolean(data.rules.team.member_forfeit_score)} allowTiebreak={rule.winner_method==='tiebreak'}/>}
               {!closed&&resultAccess&&officialResultAllowed&&<ResultForm matrix={data.rules.team?.mode==='member_matrix'} submit={submit} busy={busy} action="knockout-result" matchId={match.id} revision={match.recordedDecision?revision:0}
                 stageRevision={revision} disabled={!a||!b} winner={match.winnerRegistrationId} scores={[match.scoreOne,match.scoreTwo]}
+                 participants={[resultParticipant(a?.displayName,a?.platoId),resultParticipant(b?.displayName,b?.platoId)]}
                 scoreTiebreak={rule.winner_method==='tiebreak'} noShow={rule.no_show}/>}</details>;
           })}
           <ol>{knockoutRankings(data.knockout.plan).map(row=><li key={row.placement}>رتبه {row.placement} · {row.entrants.map(entrant=>entrant.displayName).join('، ')}</li>)}</ol>
