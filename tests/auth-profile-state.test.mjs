@@ -84,3 +84,22 @@ test('registration requires a saved profile for the active authenticated user', 
     profileUserId: 'another-user', profile,
   }), false);
 });
+
+// CM132: input and storage limits are intentionally distinct.
+import {AVATAR_INPUT_MAX,AVATAR_UPLOAD_MAX,validateAvatarInput,avatarDimensions} from '../src/profileAvatarCompression.js';
+test('avatar accepts supported input through 10 MiB but upload ceiling is 500 KiB', () => {
+  assert.equal(AVATAR_INPUT_MAX,10*1024*1024);
+  assert.equal(AVATAR_UPLOAD_MAX,500*1024);
+  for(const type of ['image/jpeg','image/png','image/webp']) assert.doesNotThrow(()=>validateAvatarInput({type,size:AVATAR_INPUT_MAX}));
+  assert.throws(()=>validateAvatarInput({type:'image/jpeg',size:AVATAR_INPUT_MAX+1}));
+  assert.throws(()=>validateAvatarInput({type:'image/svg+xml',size:100}));
+  assert.throws(()=>validateAvatarInput({type:'image/jpeg',size:0}));
+});
+test('avatar resize preserves aspect ratio, does not upscale and rejects pathological dimensions', () => {
+  assert.deepEqual(avatarDimensions(4000,3000),[1024,768]);
+  assert.deepEqual(avatarDimensions(3000,4000),[768,1024]);
+  assert.deepEqual(avatarDimensions(100,50),[100,50]);
+  assert.deepEqual(avatarDimensions(100,4000),[26,1024]);
+  assert.throws(()=>avatarDimensions(10000,10000));
+  assert.throws(()=>avatarDimensions(0,100));
+});
