@@ -1,6 +1,6 @@
 import type { PublicEntrant, TournamentReadMatch, TournamentReadModel, TournamentSlot } from './tournamentReadModel.ts';
 
-type PublicPlayer = { display_name?: string; plato_id?: string };
+type PublicPlayer = { display_name?: string; plato_id?: string; display_plato_id?: string | null };
 
 export type PublicMatch = {
   feeders?: Array<{ match_key: string; outcome: string } | null>;
@@ -75,7 +75,7 @@ export function publicBracketForDiagram(model: PublicKnockoutReadModel): PublicB
     const players = match.slots.map(slot => {
       const entrant = slot.entrant;
       if (!entrant) return null;
-      const player = { display_name: entrant.displayName, plato_id: entrant.publicId };
+      const player = { display_name: entrant.displayName, plato_id: entrant.publicId, display_plato_id: entrant.platoId ?? null };
       if (slot.kind === 'bye' && entrant.publicId) {
         byes.set(entrant.publicId, { display_name: entrant.displayName ?? '', plato_id: entrant.publicId });
       }

@@ -1,6 +1,8 @@
 /** Public read contract. Match IDs are stable within their tournament. */
 export type PublicEntrant = {
   publicId?: string;
+  /** Public game handle; distinct from the stable opaque match reference. */
+  platoId?: string;
   displayName?: string;
 };
 

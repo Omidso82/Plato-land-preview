@@ -92,13 +92,13 @@ export default function PublicKnockoutDiagram({bracket}:{bracket:PublicBracket})
           style={{left:0,top:layout.finalCard.y+HEADING,width:W,height:H}}>
           <strong className="pkd-champion-title"><span className="pkd-trophy" aria-hidden="true">🏆</span> قهرمان مسابقات</strong>
           {champion ? <><bdi className="pkd-champion-name" title={champion.display_name||champion.plato_id}>{champion.display_name||champion.plato_id}</bdi>
-            {champion.display_name&&<bdi className="pkd-champion-id">{champion.plato_id}</bdi>}
+            {champion.display_name&&(champion.display_plato_id===undefined?champion.plato_id:champion.display_plato_id)&&<bdi className="pkd-champion-id" dir="ltr">{champion.display_plato_id===undefined?champion.plato_id:champion.display_plato_id}</bdi>}
             <small>مقام اول</small></> : <span>در انتظار تعیین قهرمان</span>}
         </article>}
         {layout.cards.map(({match:m,x,y})=><article className="pkd-card" key={m.key} data-match={m.key} data-stage={m.stage} style={{left:x,top:y+HEADING,width:W,height:H}} dir="rtl">
           <small className="pkd-match-name">{m.stage==='third_place'?'رده‌بندی · ':''}{m.key}</small>
           {([m.player_one,m.player_two] as const).map((p,i)=><div className="pkd-player" key={i} data-player={p?.plato_id} data-winner={!!p?.plato_id && m.winner_plato_id===p.plato_id || undefined}>
-            <span className="pkd-name" title={p?.display_name||p?.plato_id||''}><bdi>{p?.display_name||p?.plato_id||(m.feeders?.[i] ? `${m.feeders[i]!.outcome === 'loser' ? 'بازنده' : 'برنده'}ٔ ${m.feeders[i]!.match_key}` : 'در انتظار صعود')}</bdi>{p?.display_name && p.plato_id && <em><bdi>{p.plato_id}</bdi></em>}</span>
+            <span className="pkd-name" title={p?.display_name||p?.plato_id||''}><bdi>{p?.display_name||p?.plato_id||(m.feeders?.[i] ? `${m.feeders[i]!.outcome === 'loser' ? 'بازنده' : 'برنده'}ٔ ${m.feeders[i]!.match_key}` : 'در انتظار صعود')}</bdi>{p?.display_name && (p.display_plato_id===undefined?p.plato_id:p.display_plato_id) && <em><bdi dir="ltr">{p.display_plato_id===undefined?p.plato_id:p.display_plato_id}</bdi></em>}</span>
             {!m.feeders?.[i] && p?.plato_id && bracket.bye_entrants.some(b=>b.plato_id===p.plato_id) && <small className="pkd-bye">صعود مستقیم</small>}
             <strong>{(i===0?m.score_one:m.score_two)??'—'}</strong>
           </div>)}
