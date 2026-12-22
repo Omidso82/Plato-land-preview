@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { PublicMatch, PublicBracket } from './PublicTournamentKnockout';
 import './publicKnockoutDiagram.css';
 
-const W = 168, H = 100, GAP = 24, ROW = 108, HEADING = 32;
+const W = 168, H = 100, GAP = 24, ROW = 108, HEADING = 32, BOTTOM_PAD = 8;
 export function layoutBracket(matches: PublicMatch[]) {
   const stages = [...new Set(matches.map(m => m.stage))].sort((a,b) => {
     const order = (s:string) => s === 'preliminary' ? 10000 : s === 'final' ? 0 : s === 'third_place' ? 0 : Number(s.slice(1)) || 0;
@@ -82,8 +82,8 @@ export default function PublicKnockoutDiagram({bracket}:{bracket:PublicBracket})
         {layout.stages.map(stage=><option key={stage} value={stage}>{labels[stage]||stage}</option>)}
       </select>
     </div>
-    <div className="pkd-scroll" ref={ref} dir="rtl" tabIndex={0} role="region" aria-label="مراحل نمودار حذفی"><div className="pkd-extent" style={{width:layout.width*scale,height:(layout.height+HEADING)*scale}}>
-      <div className="pkd-canvas" dir="ltr" style={{width:layout.width,height:layout.height+HEADING,transform:`scale(${scale})`}}>
+    <div className="pkd-scroll" ref={ref} dir="rtl" tabIndex={0} role="region" aria-label="مراحل نمودار حذفی"><div className="pkd-extent" style={{width:layout.width*scale,height:(layout.height+HEADING+BOTTOM_PAD)*scale}}>
+      <div className="pkd-canvas" dir="ltr" style={{width:layout.width,height:layout.height+HEADING+BOTTOM_PAD,transform:`scale(${scale})`}}>
         {layout.stages.map((s,i)=>s!=='champion'&&<div className="pkd-heading" key={s} data-stage={s} style={{left:(layout.stages.length-1-i)*(W+GAP),width:W}}>{labels[s]||s}</div>)}
         <svg className="pkd-lines" width={layout.width} height={layout.height} style={{top:HEADING}} aria-hidden="true">{layout.edges.map(e=><path key={e.key} d={e.path}/>)}
           {layout.finalCard&&<path className="pkd-champion-line" d={`M ${layout.finalCard.x} ${layout.finalCard.y+H/2} H ${W}`}/>}

@@ -39,7 +39,7 @@ try {
     }));
     assert(metrics.rtl&&metrics.documentFits&&metrics.scale>=.89);
     assert.equal(metrics.scrollLeft,0);
-    assert(metrics.height<=Math.ceil((108*(n===32?16:n===24?12:n===15?8:8)+32)*metrics.scale)+20);
+    assert(metrics.height<=Math.ceil((108*(n===32?16:n===24?12:n===15?8:8)+32+8)*metrics.scale)+20);
     const geometry=await page.locator('.pkd-card').evaluateAll(cards=>cards.map(card=>({
       stage:card.dataset.stage, x:card.offsetLeft, y:card.offsetTop, bottom:card.offsetTop+card.offsetHeight,
       fits:card.scrollHeight<=card.clientHeight,
@@ -72,6 +72,32 @@ try {
     }
     await page.close();
     console.log('PASS',n,width,'BYE',expected.length);
+  }
+  // Reproduce the actual P06 wrapper (generic article styles), 20 entrants,
+  // three-digit Domino scores, and the final border on iPhone-sized viewports.
+  for(const width of [360,390,430,1440]){
+    const page=await browser.newPage({viewport:{width,height:844},isMobile:width<600,hasTouch:width<600,reducedMotion:'reduce'});
+    await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+    await page.goto(origin+'/tests/r14/index.html?n=20&publication');
+    await page.locator('.pkd-card').first().waitFor();
+    await page.evaluate(()=>document.fonts.ready);
+    assert.equal(await page.locator('.pkd-card').count(),19);
+    for(const zoom of [false,true]){
+      if(zoom)await page.getByRole('button',{name:'بزرگ‌نمایی',exact:true}).click();
+      const bounds=await page.locator('.pkd-extent').evaluate(extent=>{
+        const outer=extent.getBoundingClientRect();
+        const cards=[...extent.querySelectorAll('.pkd-card,.pkd-champion')];
+        const scores=[...extent.querySelectorAll('.pkd-player strong')].filter(el=>el.textContent==='100');
+        return {bottomGap:outer.bottom-Math.max(...cards.map(el=>el.getBoundingClientRect().bottom)),
+          cardsFit:cards.every(el=>{const box=el.getBoundingClientRect(),css=getComputedStyle(el);return box.top>=outer.top-1&&box.bottom<=outer.bottom-1&&css.marginTop==='0px'&&css.marginBottom==='0px'&&el.scrollHeight<=el.clientHeight+1}),
+          scores:scores.length,scoreFits:scores.every(el=>{const css=getComputedStyle(el),b=el.getBoundingClientRect(),scale=el.closest('.pkd-card').getBoundingClientRect().width/168;return css.whiteSpace==='nowrap'&&b.height<=parseFloat(css.lineHeight)*scale+1&&el.scrollWidth<=el.clientWidth+1}),
+          aligned:[...extent.querySelectorAll('.pkd-name')].filter(e=>e.querySelector('em')).every(e=>{const a=e.querySelector(':scope > bdi'),b=e.querySelector('em > bdi');return getComputedStyle(a).textAlign==='right'&&getComputedStyle(b).textAlign==='right'&&Math.abs(a.getBoundingClientRect().right-b.getBoundingClientRect().right)<1})};
+      });
+      assert(bounds.cardsFit&&bounds.bottomGap>=6&&bounds.scores>0&&bounds.scoreFits&&bounds.aligned,JSON.stringify({width,zoom,bounds}));
+    }
+    await page.screenshot({path:evidence+'/publication-20-'+width+'.png',fullPage:true});
+    await page.close();
+    console.log('PASS P06 20 players / full bottom border / single-line 100',width);
   }
   for(const width of [390,1440]){
     const page=await browser.newPage({viewport:{width,height:844},isMobile:width<600,hasTouch:width<600,reducedMotion:'reduce'});
