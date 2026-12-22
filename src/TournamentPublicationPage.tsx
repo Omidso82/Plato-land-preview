@@ -65,14 +65,44 @@ export default function TournamentPublicationPage(){
   const parent=id?publicationBack(id,origin,detail?.archived||detail?.status==='completed'||detail?.status==='cancelled'):publicDirectoryBack(null,archive?'archive':'active');
   useEffect(()=>{
     const abort=new AbortController();
-    fetchTournamentApi('/api/published-tournaments'+(id?'?id='+encodeURIComponent(id):''),{signal:abort.signal})
-      .then(async response=>{
+    let pending=false;
+    setDetail(undefined);setListing(undefined);setError('');
+    async function refresh(){
+      if(pending)return;
+      pending=true;
+      try{
+        const response=await fetchTournamentApi('/api/published-tournaments'+(id?'?id='+encodeURIComponent(id):''),{signal:abort.signal});
         if(!response.ok)throw Error('نسخهٔ عمومی مسابقه در دسترس نیست.');
         const value=await response.json();
-        if(!abort.signal.aborted){if(id)setDetail(value);else setListing(value)}
-      }).catch(e=>{if(!abort.signal.aborted)setError(e.message)});
-    return()=>abort.abort();
+        if(!abort.signal.aborted){if(id)setDetail(value);else setListing(value);setError('');}
+      }catch(e){if(!abort.signal.aborted)setError(e instanceof Error?e.message:'دریافت اطلاعات ناموفق بود.');}
+      finally{pending=false;}
+    }
+    const visible=()=>{if(!document.hidden)void refresh();};
+    void refresh();
+    // Refresh only the already-public snapshot; publication permissions remain unchanged.
+    const timer=id?window.setInterval(visible,30_000):undefined;
+    window.addEventListener('focus',visible);
+    return()=>{abort.abort();window.clearInterval(timer);window.removeEventListener('focus',visible);};
   },[id]);
+  const hasPublishedSchedule=Boolean(detail?.groups?.length||detail?.bracket||detail?.groupMatches?.length||detail?.knockoutMatches?.length);
+  const showDetailsFirst=!hasPublishedSchedule||experience?.registration_available===true;
+  const eventDetails=detail&&!detail.archived&&detail.status!=='completed'&&detail.status!=='cancelled'&&<section className="p06-event-details" aria-label="اطلاعات و ثبت‌نام مسابقه">
+        {experienceError?<><p role="alert">دریافت اطلاعات ثبت‌نام ناموفق بود.</p><button className="outline-button" type="button" onClick={()=>setExperienceRetry(n=>n+1)}>تلاش دوباره</button></>
+          :experience===undefined?<p role="status">در حال دریافت اطلاعات ثبت‌نام…</p>
+          :experience===null?<p role="status">اطلاعات تکمیلی این مسابقه در دسترس نیست.</p>
+          :<>
+            <p className="p06-registration-status" role="status">{statusLabel(experience)}</p>
+            {experience.game&&<p>{persianDisplayText(experience.game)}</p>}
+            {experience.description&&<p className="p06-event-copy">{persianDisplayText(experience.description)}</p>}
+            {experience.registration_starts_at&&<p>شروع ثبت‌نام: {tehranDate.format(new Date(experience.registration_starts_at))}</p>}
+            {experience.starts_at&&<p>شروع مسابقه: {tehranDate.format(new Date(experience.starts_at))}</p>}
+            <p>ظرفیت: {experience.capacity==null?'نامحدود':fa(experience.capacity)}</p>
+            {experience.prize&&<p className="p06-event-copy">جایزه: {persianDisplayText(experience.prize)}</p>}
+            {experience.rules&&<details><summary>قوانین مسابقه</summary><p className="p06-event-copy">{persianDisplayText(experience.rules)}</p></details>}
+            {experience.registration_available&&experience.status==='published'&&!experience.bracket&&<a className="gold-button p06-registration-link" href={publicationRegistrationLink(detail.id,origin)}>ثبت‌نام مسابقه</a>}
+          </>}
+      </section>;
   return <><PublicSiteHeader current="tournaments"/><main className="p06-page" dir="rtl">
     <a className="outline-button" href={parent.href}>{parent.label}</a>
     <h1>{detail?.title||'مسابقات منتشرشده'}</h1>
@@ -88,27 +118,8 @@ export default function TournamentPublicationPage(){
     </>}
     {detail&&<>
       <p>{detail.team?'تیمی':'انفرادی'} · {detail.format==='groups_knockout'?'گروهی و حذفی':'حذفی مستقیم'} · {detail.archived?'بایگانی':EVENT_STATUS[detail.status]}</p>
-      {!detail.archived&&detail.status!=='completed'&&detail.status!=='cancelled'&&<section className="p06-event-details" aria-label="اطلاعات و ثبت‌نام مسابقه">
-        {experienceError?<><p role="alert">دریافت اطلاعات ثبت‌نام ناموفق بود.</p><button className="outline-button" type="button" onClick={()=>setExperienceRetry(n=>n+1)}>تلاش دوباره</button></>
-          :experience===undefined?<p role="status">در حال دریافت اطلاعات ثبت‌نام…</p>
-          :experience===null?<p role="status">اطلاعات تکمیلی این مسابقه در دسترس نیست.</p>
-          :<>
-            <p className="p06-registration-status" role="status">{statusLabel(experience)}</p>
-            {experience.game&&<p>{persianDisplayText(experience.game)}</p>}
-            {experience.description&&<p className="p06-event-copy">{persianDisplayText(experience.description)}</p>}
-            {experience.registration_starts_at&&<p>شروع ثبت‌نام: {tehranDate.format(new Date(experience.registration_starts_at))}</p>}
-            {experience.starts_at&&<p>شروع مسابقه: {tehranDate.format(new Date(experience.starts_at))}</p>}
-            <p>ظرفیت: {experience.capacity==null?'نامحدود':fa(experience.capacity)}</p>
-            {experience.prize&&<p className="p06-event-copy">جایزه: {persianDisplayText(experience.prize)}</p>}
-            {experience.rules&&<details><summary>قوانین مسابقه</summary><p className="p06-event-copy">{persianDisplayText(experience.rules)}</p></details>}
-            {experience.registration_available&&experience.status==='published'&&!experience.bracket&&<a className="gold-button p06-registration-link" href={publicationRegistrationLink(detail.id,origin)}>ثبت‌نام مسابقه</a>}
-          </>}
-      </section>}
+      {showDetailsFirst&&eventDetails}
       {!detail.groups?.length&&!detail.bracket&&!detail.groupMatches?.length&&!detail.knockoutMatches?.length&&<p className="p06-no-matches">برنامه و نتایج هنوز در این صفحه منتشر نشده‌اند.</p>}
-      {detail.roster?.length>0&&<section><h2>{detail.team?'تیم‌ها':'بازیکنان'}</h2><ul className="p06-roster">
-        {detail.roster.map(entrant=><li key={entrant.publicId}><strong><bdi>{entrantLabel(entrant)}</bdi></strong>
-          {entrant.members?.length>0&&<ul>{entrant.members.map((member,i)=><li key={i}><bdi>{member.name}</bdi> {member.captain?'· کاپیتان':''}</li>)}</ul>}
-        </li>)}</ul></section>}
       {detail.groups?.length>0&&<section><h2>گروه‌ها، برنامه و نتایج</h2>{detail.groups.map(group=><article key={group.id}>
         <h3>گروه <bdi>{group.id}</bdi></h3>
         <p>{group.entrants.map(entrantLabel).join('، ')}</p>
@@ -122,6 +133,11 @@ export default function TournamentPublicationPage(){
         رتبهٔ {fa(row.placement)} · {row.entrants.map(entrantLabel).join('، ')}</li>)}</ol></section>}
       {detail.bracket&&<PublicKnockoutDiagram bracket={publicBracketForDiagram(detail.bracket)}/>}
       {detail.knockoutMatches?.length>0&&<section><h2>برنامه و نتایج حذفی</h2><MatchList matches={detail.knockoutMatches}/></section>}
+      {detail.roster?.length>0&&<section><h2>{detail.team?'تیم‌ها':'بازیکنان'}</h2><ul className="p06-roster">
+        {detail.roster.map(entrant=><li key={entrant.publicId}><strong><bdi>{entrantLabel(entrant)}</bdi></strong>
+          {entrant.members?.length>0&&<ul>{entrant.members.map((member,i)=><li key={i}><bdi>{member.name}</bdi> {member.captain?'· کاپیتان':''}</li>)}</ul>}
+        </li>)}</ul></section>}
+      {!showDetailsFirst&&eventDetails}
     </>}
   </main><PublicSiteFooter/></>;
 }
