@@ -31,6 +31,7 @@ import PlayerTournamentHub from './PlayerTournamentHub';
 import { supabase, supabaseConfigured } from './supabase';
 import {syncClubPhoto} from './syncClubPhoto';
 import {compressAvatar,validateAvatarInput} from './profileAvatarCompression.js';
+import {avatarUploadUrl,readAvatarMedia} from './profileAvatarMedia.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {useAuthProfile} from './AuthProfileContext';
 import {canSubmitTournamentRegistration,isAuthenticatedSession,syncPrimaryRegistrationIdentity} from './authProfileState.js';
@@ -64,7 +65,7 @@ function avatarStoragePath(value:string){
 }
 async function getPrivateAvatarUrl(value:string,userId:string,accessToken?:string){
  if(!value||!supabase)return '';
- if(value.startsWith('plato-land/accounts/'+userId+'/avatars/')){if(!accessToken)return '';try{const response=await fetch('https://plato-land-media-pages.pages.dev/api/profile-avatar?key='+encodeURIComponent(value),{headers:{Authorization:'Bearer '+accessToken},cache:'no-store'});return response.ok?URL.createObjectURL(await response.blob()):''}catch{return ''}}
+ if(value.startsWith('plato-land/accounts/'+userId+'/avatars/')){const blob=await readAvatarMedia(window.location.origin,import.meta.env.VITE_IR_LOCAL_AVATAR_READ==='true',value,userId,accessToken||'');return blob?URL.createObjectURL(blob):''}
  const path=avatarStoragePath(value);
  if(!path||!path.startsWith(userId+'/'))return '';
  const {data,error}=await supabase.storage.from('avatars').createSignedUrl(path,3600);
@@ -390,7 +391,7 @@ function App({publicAccountEntry=false,initialPage,initialAdminSection,tournamen
    const {data:{session:currentSession}}=await supabase.auth.getSession();
    if(!currentSession||currentSession.user.id!==session.user.id)throw new Error('نشست حساب تغییر کرده است؛ دوباره وارد شو.');
    let response:Response;
-   try{response=await fetch('https://plato-land-media-pages.pages.dev/api/profile-avatar',{method:'POST',headers:{Authorization:'Bearer '+currentSession.access_token,'Content-Type':compressed.type},body:compressed,cache:'no-store',redirect:'error'});}
+   try{response=await fetch(avatarUploadUrl(window.location.origin,import.meta.env.VITE_IR_LOCAL_AVATAR_READ==='true',import.meta.env.VITE_IR_LOCAL_AVATAR_UPLOAD==='true'),{method:'POST',headers:{Authorization:'Bearer '+currentSession.access_token,'Content-Type':compressed.type},body:compressed,cache:'no-store',redirect:'error'});}
    catch{throw new Error('ارتباط با سرور عکس برقرار نشد؛ اتصال اینترنت را بررسی کن و دوباره تلاش کن.');}
    if(!response.ok)throw new Error(response.status===401||response.status===403?'ذخیرهٔ عکس مجاز نشد؛ دوباره وارد حساب شو و تلاش کن.':'سرور عکس پاسخ موفق نداد؛ دوباره تلاش کن.');
    const result=await response.json().catch(()=>null);
