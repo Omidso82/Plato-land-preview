@@ -19,3 +19,6 @@
 .p05-seed-editor{display:grid;gap:.75rem;min-width:0}.p05-seed-row h4{margin:.25rem 0;color:#eac67e}.p05-seed-row strong,.p05-seed-row small{overflow-wrap:anywhere}.p05-seed-row .p05-fields label{min-width:6.5rem}.p05-seed-editor>label select{max-width:100%}
 
 .p05-admin .p05-roster-name{display:block;margin:0;overflow-wrap:anywhere}.p05-admin .p05-roster-id{margin:.25rem 0 .55rem;overflow-wrap:anywhere}.p05-admin .p05-roster-id bdi{font-variant-numeric:tabular-nums;unicode-bidi:isolate}
+
+/* Result-input labels must remain readable for long mixed-direction player names. */
+.p05-admin .p05-result label bdi,.p05-admin .p05-form label bdi{overflow-wrap:anywhere;word-break:normal;unicode-bidi:isolate}
