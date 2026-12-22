@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'jsr:@std/assert';
-import { adaptPublicKnockout, type PublicBracket } from '../src/publicTournamentReadAdapter.ts';
+import { adaptPublicKnockout, publicBracketForDiagram, type PublicBracket } from '../src/publicTournamentReadAdapter.ts';
 import { planKnockout, type KnockoutSlot } from '../src/tournamentKnockout.ts';
 import type { TournamentReadModel } from '../src/tournamentReadModel.ts';
 
@@ -83,4 +83,16 @@ Deno.test('the read contract can represent a drawn score and independent tiebrea
   assertEquals(result?.scores, [1, 1]);
   assertEquals(result?.winnerPublicId, model.standings?.[0].entrant.publicId);
   assertEquals(result?.decision, { method: 'tiebreak', scores: [3, 4] });
+});
+
+Deno.test('public game handle is separate from the opaque winner and bye references', () => {
+  const model=adaptPublicKnockout('cm124',bracketFixture(15,'E'));
+  const first=model.matches[0];
+  const entrant=first.slots[0].entrant!;
+  entrant.platoId='Synthetic_Handle';
+  const output=publicBracketForDiagram(model);
+  assertEquals(output.matches[0].player_one?.plato_id,entrant.publicId);
+  assertEquals(output.matches[0].player_one?.display_plato_id,'Synthetic_Handle');
+  assertEquals(output.matches[0].winner_plato_id,entrant.publicId);
+  assertEquals(output.matches[0].player_two?.display_plato_id,null);
 });

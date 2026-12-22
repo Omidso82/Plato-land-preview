@@ -52,3 +52,8 @@
 .pkd-champion-id { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #b9b3a5; font-size: 11px; }
 .pkd-champion small { color: #e8c673; }
 .pkd-champion-title { display: flex; align-items: center; gap: 4px; color: #e8c673; }
+
+/* Match identity stays right-aligned regardless of bidi text direction. */
+.pkd-name, .pkd-name > bdi, .pkd-name em, .pkd-name em > bdi { width:100%; min-width:0; text-align:right; }
+.pkd-name em > bdi { display:block; overflow:hidden; text-overflow:ellipsis; }
+.pkd-champion-name, .pkd-champion-id { width:100%; text-align:right; }

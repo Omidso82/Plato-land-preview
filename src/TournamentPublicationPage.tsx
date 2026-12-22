@@ -22,8 +22,8 @@ function MatchList({ matches }: { matches:PublishedMatch[] }) {
     return <li key={match.matchId}>
       <p>{stageLabel(match.stage)} {match.groupId&&<bdi>{match.groupId}</bdi>} · {matchWhen(match)}</p>
       <div className="p06-pair">
-        <span><bdi>{a}</bdi>{result&&<strong aria-label={'امتیاز '+a}>{result.scores[0]===null?'—':fa(result.scores[0])}</strong>}</span>
-        <span><bdi>{b}</bdi>{result&&<strong aria-label={'امتیاز '+b}>{result.scores[1]===null?'—':fa(result.scores[1])}</strong>}</span>
+        <span><span className="p06-match-identity"><bdi>{a}</bdi>{match.slots[0].entrant?.platoId&&<bdi className="p06-plato-id" dir="ltr">{match.slots[0].entrant.platoId}</bdi>}</span>{result&&<strong aria-label={'امتیاز '+a}>{result.scores[0]===null?'—':fa(result.scores[0])}</strong>}</span>
+        <span><span className="p06-match-identity"><bdi>{b}</bdi>{match.slots[1].entrant?.platoId&&<bdi className="p06-plato-id" dir="ltr">{match.slots[1].entrant.platoId}</bdi>}</span>{result&&<strong aria-label={'امتیاز '+b}>{result.scores[1]===null?'—':fa(result.scores[1])}</strong>}</span>
       </div>
       {winner&&<small>برنده · <bdi>{entrantLabel(winner)}</bdi></small>}
       {result?.decision?.method==='tiebreak'&&result.decision.scores&&<p>تساوی‌شکن · <bdi>{result.decision.scores.map(fa).join(' : ')}</bdi></p>}
