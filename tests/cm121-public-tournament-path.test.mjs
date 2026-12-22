@@ -4,7 +4,9 @@ import {readFile} from 'node:fs/promises';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import ts from 'typescript';
-import * as n from '../src/engineNavigation.ts';
+const navigationSource=await readFile(new URL('../src/engineNavigation.ts',import.meta.url),'utf8');
+const navigationCompiled=ts.transpileModule(navigationSource,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+const n=new Function('exports',navigationCompiled+'\nreturn exports;')({});
 
 const id='91000000-0000-4000-8000-000000000001';
 const other='91000000-0000-4000-8000-000000000002';
