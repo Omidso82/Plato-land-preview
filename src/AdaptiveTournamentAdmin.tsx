@@ -9,7 +9,7 @@ import UniversalPredictionPage from './UniversalPredictionPage';
 import { readGroupStage } from './tournamentGroupStage';
 import { knockoutRankings, resolveKnockoutSlot } from './tournamentKnockout';
 import type { TeamLeg } from './teamMatch';
-import { footballTournamentRulePreset, tournamentRulePreset, withFootballGoalTargets, withDominoScoreTarget } from './tournamentRulePresets';
+import { footballTournamentRulePreset, tournamentRulePreset, withFootballGoalTargets, withDominoScoreTarget, withThirdPlacePrize } from './tournamentRulePresets';
 import { readTournamentRules } from './tournamentRules';
 import type { AdaptiveSnapshot, AdminCommand, AdminEvent, AdminGame, AdminSeries, TournamentDraftDetails } from './adaptiveTournamentContract';
 import './adaptiveTournamentAdmin.css';
@@ -162,6 +162,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   const [defineError,setDefineError]=useState(''),[defineNotice,setDefineNotice]=useState('');
   const [footballRegular,setFootballRegular]=useState('3'),[footballFinal,setFootballFinal]=useState('5');
   const [dominoTarget,setDominoTarget]=useState('');
+  const [thirdPlacePrize,setThirdPlacePrize]=useState('');
   const readOnly=listing?.readOnly===true||(import.meta.env.VITE_P08_API_TRANSPORT==='supabase'&&listing?.readOnly!==false);
   const busy=submitting||readOnly;
   const autoSeries=listing?.games!==undefined;
@@ -218,7 +219,9 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
       const rules=readTournamentRules(JSON.parse(rulesText));
       if(!rules||rules.format!==format||rules.game_code!==selectedSeries?.game_code||rules.capacity_unit!==(teamMode?'teams':'players'))throw new Error('قوانین با قالب انتخاب‌شده سازگار نیستند.');
       if(rules.game_code==='domino'&&(!dominoTarget||Number(dominoTarget)!==rules.knockout.score.winner_min))throw new Error('تعداد برد یا امتیاز لازم برای دومینو را تعیین کنید.');
-      void submit({kind:'define',rules,title:String(fields.get('title')),...(autoSeries?{gameCode:selectedSeries?.game_code}:{seriesId:String(fields.get('series'))}),capacity:Number(fields.get('capacity')),
+      const configuredRules=withThirdPlacePrize(rules,thirdPlacePrize);
+      if(!configuredRules)throw new Error('مشخص کنید آیا مقام سوم جایزه دارد یا خیر.');
+      void submit({kind:'define',rules:configuredRules,title:String(fields.get('title')),...(autoSeries?{gameCode:selectedSeries?.game_code}:{seriesId:String(fields.get('series'))}),capacity:Number(fields.get('capacity')),
         details:readDetailsForm(fields)});
     }catch(e){setDefineError(e instanceof SyntaxError?'متن تنظیمات JSON معتبر نیست.':String((e as Error).message))}
   }
@@ -232,13 +235,13 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   const predictionAccess=Boolean(import.meta.env.VITE_P07_PREDICTIONS==='true'&&listing?.owner&&data?.owner&&data.event.id===id&&!readOnly);
   const sections=[['overview','وضعیت'],...(allowed('registrations')?[['roster','ثبت‌نام و ذخیره']]:[]),
     ...(grouped&&(allowed('groups')||allowed('results'))?[['groups','مرحلهٔ گروهی']]:[]),
-    ...(resultAccess||allowed('groups')&&allowed('schedule')?[['knockout','حذفی، فینال و رده‌بندی']]:[]),
+    ...(resultAccess||allowed('groups')&&allowed('schedule')?[['knockout',data?.rules.knockout.third_place?'حذفی، فینال و رده‌بندی':'حذفی و فینال']]:[]),
     ...(data?.schedule?[['schedule','زمان‌بندی']]:[]),
     ...(predictionAccess?[['predictions','پیش‌بینی‌ها']]:[])];
   const visibleView=sections.some(([key])=>key===view)?view:'overview';
   const act=(label:string,command:AdminCommand,reason?:string)=><Action label={label} reason={reason} busy={busy} onClick={()=>void submit(command)}/>;
   function selectSeries(id:string) {
-    setSeriesId(id);setDefineError('');setDefineNotice('');setFootballRegular('3');setFootballFinal('5');setDominoTarget('');
+    setSeriesId(id);setDefineError('');setDefineNotice('');setFootballRegular('3');setFootballFinal('5');setDominoTarget('');setThirdPlacePrize('');
     const game=gameOptions.find(series=>series.id===id)?.game_code;
     const preset=game==='football'?footballTournamentRulePreset():game?tournamentRulePreset(game):undefined;
     setFormat(preset?.format??'groups_knockout');
@@ -331,6 +334,11 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
         {format==='groups_knockout'&&<label>روش قرعه‌کشی<select disabled={!draftRules||busy} value={draftRules?.seeding??'random'} onChange={event=>{
           if(draftRules)setRulesText(JSON.stringify({...draftRules,seeding:event.target.value},null,2));
         }}><option value="ranked">سیدبندی بر اساس آمار بازیکنان</option><option value="random">قرعه‌کشی تصادفی</option></select></label>}
+        <label>جایزهٔ مقام سوم<select name="thirdPlacePrize" required value={thirdPlacePrize} onChange={event=>{
+          const choice=event.target.value;setThirdPlacePrize(choice);setDefineError('');setDefineNotice('');
+          const next=draftRules&&withThirdPlacePrize(draftRules,choice);
+          if(next)setRulesText(JSON.stringify(next,null,2));
+        }}><option value="">انتخاب کنید</option><option value="none">ندارد — بدون بازی رده‌بندی</option><option value="awarded">دارد — بازی رده‌بندی برگزار شود</option></select></label>
         <DraftDetailsFields/>
         <details><summary>تنظیمات پیشرفته قوانین موتور</summary><label>قوانین نسخه‌دار (JSON)<textarea dir="ltr" rows={8} value={rulesText} onChange={event=>editAdvancedRules(event.target.value)}/></label></details>
         {defineError&&<p role="alert" className="p05-error">{defineError}</p>}{defineNotice&&<p role="status">{defineNotice}</p>}

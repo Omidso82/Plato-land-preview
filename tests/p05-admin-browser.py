@@ -44,6 +44,7 @@ with sync_playwright() as playwright:
                 page.get_by_label("سری رسمی").select_option("00000000-0000-0000-0000-000000000012")
                 page.get_by_label("شرکت‌کننده").select_option("teams")
                 page.get_by_label("ظرفیت تیم").fill("16")
+                page.get_by_label("جایزهٔ مقام سوم").select_option("none")
                 page.get_by_role("button", name="ساخت پیش‌نویس").click()
                 expect(page.get_by_role("heading", name="تیم مرورگر")).to_be_visible()
                 expect(page.get_by_text("بازی مشترک تیم‌ها", exact=False)).to_be_visible()

@@ -1,5 +1,5 @@
 import { applyKnockoutDecision, planKnockout, resolveKnockoutSlot, knockoutRankings, type KnockoutEntrant } from '../src/tournamentKnockout.ts';
-import { tournamentRulePreset } from '../src/tournamentRulePresets.ts';
+import { tournamentRulePreset, withThirdPlacePrize } from '../src/tournamentRulePresets.ts';
 import { readTournamentRules } from '../src/tournamentRules.ts';
 import { publicTournamentStatus } from '../src/publicTournamentStatus.ts';
 
@@ -153,4 +153,32 @@ Deno.test('Monster draft defaults to direct elimination and one decisive win', (
     try { applyKnockoutDecision(plan,first.id,rules,{kind:'score',scores}); } catch { rejected=true; }
     assert(rejected,'invalid Monster score must be rejected');
   }
+});
+
+Deno.test('CM122 champion-only 20-player Domino has 19 fixtures and automatically advances every official winner',()=>{
+  const preset=tournamentRulePreset('domino')!;
+  const {group,...rest}=preset;
+  const rules=withThirdPlacePrize({...rest,format:'knockout_only'},'none')!;
+  assert(!rules.knockout.third_place,'No third prize means no third-place match');
+  assert(!withThirdPlacePrize(rules,''),'Prize decision must be explicit');
+  assert(withThirdPlacePrize(rules,'awarded')?.knockout.third_place===true,'Third prize can enable the playoff');
+  let plan=planKnockout(players.slice(0,20),seededRandom,rules.knockout.third_place);
+  assert(plan.matches.length===19&&!plan.matches.some(m=>m.stage==='third_place'),'Champion-only fixtures');
+  assert(plan.preliminaryCount===4&&plan.byeCount===12,'20-player preliminary and byes');
+  let results=0,links=0;
+  for(const stage of ['preliminary','R16','R8','R4','final']){
+    for(const match of plan.matches.filter(m=>m.stage===stage)){
+      const a=resolveKnockoutSlot(match.slotOne,plan.matches),b=resolveKnockoutSlot(match.slotTwo,plan.matches);
+      assert(a&&b,'Both entrants resolve automatically');
+      const winner=results%2===0?a:b;
+      plan=applyKnockoutDecision(plan,match.id,rules,{kind:'score',scores:results%2===0?[1,0]:[0,1]});
+      assert(plan.matches.find(m=>m.id===match.id)?.winnerRegistrationId===winner.registrationId,'Stored winner');
+      for(const next of plan.matches)for(const slot of [next.slotOne,next.slotTwo])if(slot.kind==='winner'&&slot.matchId===match.id){
+        assert(resolveKnockoutSlot(slot,plan.matches)?.registrationId===winner.registrationId,'Automatic downstream winner');links++;
+      }
+      results++;
+    }
+  }
+  assert(results===19&&links===18,'All results and winner links checked');
+  assert(Boolean(plan.matches.find(m=>m.stage==='final')?.winnerRegistrationId),'Champion resolved');
 });
