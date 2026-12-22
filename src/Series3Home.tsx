@@ -2,6 +2,7 @@ import React,{useEffect,useState} from 'react';
 import Series3Gallery from './Series3Gallery';
 import {supabase} from './supabase';
 import type {PublicTournamentEntry} from './PublicTournamentDirectory';
+import {tournamentLifecycleState} from './engineNavigation';
 
 type TournamentRow={
  id:string;title:string;game_type:string|null;series_name:string|null;description:string|null;rules:string|null;prize_details:unknown;
@@ -30,8 +31,7 @@ function lifecycleEntry(row:TournamentRow, now:number):PublicTournamentEntry|nul
  const starts=row.registration_starts_at?Date.parse(row.registration_starts_at):null;
  const ends=row.registration_ends_at?Date.parse(row.registration_ends_at):null;
  const eventStart=row.starts_at?Date.parse(row.starts_at):null;
- const registrationReady=row.registration_open===true&&(starts===null||starts<=now)&&(ends===null||ends>now)&&(eventStart===null||eventStart>now);
- const state=status==='ongoing'?'active':status==='completed'||status==='cancelled'?'archive':registrationReady?'registration':'published';
+ const state=tournamentLifecycleState(status,row.registration_open===true,starts,ends,eventStart,now);
  const format=[row.starts_at?'آغاز مسابقه: '+persianDateTime(row.starts_at):'',row.registration_starts_at?'ثبت‌نام از: '+persianDateTime(row.registration_starts_at):''].filter(Boolean).join(' · ');
  return {id:'tournament-'+row.id,knockoutId:row.id,title:row.title||'مسابقه',game:game||'بازی',state,href:'/?tournament='+encodeURIComponent(row.id),format:format||undefined,description:row.description||'',rules:row.rules||'',prizeDetails:publicPrizeText(row.prize_details)||undefined,registrationStartsAt:row.registration_starts_at||undefined,startsAt:row.starts_at||undefined,capacity:row.capacity};
 }
