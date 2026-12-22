@@ -31,6 +31,25 @@ export function tournamentExperienceBack(id:string,from:string|null,publicationF
   return publicDirectoryBack(from,fallback);
 }
 export const directoryPublicationLink=(id:string,view:DirectoryView)=>enginePublicationLink(id,directoryOrigin(view));
+// One public destination: registration stays in the registration experience;
+// once closed, a published snapshot is the authoritative program/results page.
+export function directoryTournamentLink(href:string,id:string|undefined,state:string,view:DirectoryView,publicationIds:ReadonlySet<string>){
+  const eventId=validEventId(id);
+  const closed=state==='published'||state==='active'||state==='archive'||state==='cancelled';
+  return closed&&eventId&&publicationIds.has(eventId)?directoryPublicationLink(eventId,view):engineExperienceLink(href,view);
+}
+export function experiencePublicationLink(id:string,from:string|null,publicationFrom:string|null,publicationIds:ReadonlySet<string>){
+  const eventId=validEventId(id);
+  return eventId&&publicationIds.has(eventId)?enginePublicationLink(eventId,(from==='publication-detail'?publicationFrom:from)??undefined):'';
+}
+export function tournamentLifecycleState(status:string,registrationOpen:boolean,starts:number|null,ends:number|null,eventStart:number|null,now:number) {
+  if(status==='ongoing')return 'active' as const;
+  if(status==='completed')return 'archive' as const;
+  if(status==='cancelled')return 'cancelled' as const;
+  if(registrationOpen&&(starts===null||starts<=now)&&(ends===null||ends>now)&&(eventStart===null||eventStart>now))return 'registration' as const;
+  if(starts!==null&&starts>now&&(ends===null||ends>now)&&(eventStart===null||eventStart>now))return 'upcoming' as const;
+  return 'published' as const;
+}
 export function publicationBack(id:string,from:string|null,archived=false):ParentLink {
   if((from==='telegram'||from==='telegram-adaptive')&&validEventId(id))return {href:query('/tournament-announcements',{id,from:from==='telegram-adaptive'?'adaptive-predictions':'telegram'}),label:'بازگشت به مرکز اطلاع‌رسانی مسابقات'};
   if(from==='publication-active'||from==='publication-archive')return {href:query('/tournament-publication',{view:from==='publication-archive'?'archive':'active'}),label:'بازگشت به فهرست مسابقات منتشرشده'};
