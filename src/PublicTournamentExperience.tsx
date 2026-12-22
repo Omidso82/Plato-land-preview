@@ -1,10 +1,12 @@
-import {tournamentExperienceBack} from './engineNavigation';
+import {tournamentExperienceBack,experiencePublicationLink} from './engineNavigation';
 import { persianDisplayText } from './persianDisplayText';
 import { useEffect, useState, type ReactNode } from 'react';
 import { supabase } from './supabase';
 import PublicKnockoutDiagram from './PublicKnockoutDiagram';
 import './publicTournamentExperience.css';
 import type { PublicBracket } from './publicTournamentReadAdapter';
+import {fetchTournamentApi} from './tournamentApi';
+import {publicPublicationIds} from './publishedTournament';
 
 export type Experience = {
   title: string;
@@ -48,16 +50,35 @@ export default function PublicTournamentExperience({ tournamentId, registration 
   const [experience, setExperience] = useState<Experience | null | undefined>();
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [publicationState,setPublicationState]=useState<'idle'|'checking'|'unpublished'|'error'>('idle');
 
   useEffect(() => {
     let alive = true;
     let pending = false;
+    const controller=new AbortController();
     async function refresh() {
       if (pending) return;
       pending = true;
       try {
         const data = await readTournamentExperience(tournamentId);
-        if (alive) { setExperience(data); setError(false); }
+        if (!alive)return;
+        setExperience(data); setError(false);
+        if(!data||data.registration_available||data.registration_upcoming||import.meta.env.VITE_P06_PUBLICATION!=='true'){
+          setPublicationState('idle');return;
+        }
+        // Existing registration and detail URLs follow the same published destination
+        // after closing; never expose unpublished engine information.
+        setPublicationState('checking');
+        try {
+          const response=await fetchTournamentApi('/api/published-tournaments',{signal:controller.signal});
+          if(!response.ok)throw Error('Publications unavailable');
+          const ids=publicPublicationIds(await response.json());
+          if(!alive)return;
+          const params=new URLSearchParams(location.search);
+          const href=experiencePublicationLink(tournamentId,params.get('from'),params.get('publicationFrom'),ids);
+          if(href){window.location.replace(href);return;}
+          setPublicationState('unpublished');
+        } catch {if(alive)setPublicationState('error');}
       } catch {
         if (alive) { setExperience(undefined); setError(true); }
       } finally {
@@ -71,6 +92,7 @@ export default function PublicTournamentExperience({ tournamentId, registration 
     const timer = window.setInterval(refreshVisible, 15_000);
     return () => {
       alive = false;
+      controller.abort();
       clearInterval(timer);
       window.removeEventListener('focus', refreshVisible);
       document.removeEventListener('visibilitychange', refreshVisible);
@@ -98,6 +120,11 @@ export default function PublicTournamentExperience({ tournamentId, registration 
         </>}
     </article>
     {experience?.bracket ? <PublicKnockoutDiagram bracket={experience.bracket}/>
-      : experience?.registration_available ? registration : null}
+      : experience?.registration_available ? registration : experience&&!experience.registration_upcoming&&experience.status!=='cancelled' ? <article aria-label="برنامه و نتایج مسابقه">
+        <h2>برنامه و نتایج</h2>
+        {publicationState==='checking'||publicationState==='idle'&&import.meta.env.VITE_P06_PUBLICATION==='true'?<p role="status">در حال بررسی برنامهٔ منتشرشده…</p>
+          :publicationState==='error'?<><p role="alert">دریافت برنامه و نتایج ناموفق بود.</p><button className="outline-button" type="button" onClick={()=>setRetry(value=>value+1)}>تلاش دوباره</button></>
+          :<p>برنامه، قرعه‌کشی و نتایج پس از انتشار رسمی در همین مسیر نمایش داده می‌شوند.</p>}
+      </article> : null}
   </div>;
 }
