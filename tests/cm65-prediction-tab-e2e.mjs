@@ -117,6 +117,13 @@ try{
  assert.equal(await ev('document.querySelector("input[name=footballFinalGoals]").value'),'5');
  await fill('textarea[name=publicRules]','Synthetic football rules');
  await fill('input[name=prize]','Synthetic prize');
+ // Explicit third-prize selection controls the fixture, independent of free-form prize text.
+ assert.equal(await ev('document.querySelector("select[name=thirdPlacePrize]").required'),true);
+ assert.equal(await ev('document.querySelector("select[name=thirdPlacePrize]").value'),'');
+ await fill('select[name=thirdPlacePrize]','none');
+ assert.equal(await ev('JSON.parse(document.querySelector("form.p05-form details textarea").value).knockout.third_place'),false);
+ await fill('select[name=thirdPlacePrize]','awarded');
+ assert.equal(await ev('JSON.parse(document.querySelector("form.p05-form details textarea").value).knockout.third_place'),true);
  await fill('input[name=registrationStartDate]','1405/09/28');
  await fill('input[name=registrationStartTime]','22:00');
  await fill('input[name=registrationEndDate]','1405/10/02');
@@ -135,6 +142,9 @@ try{
  assert.equal(await ev('document.querySelector("textarea[name=publicRules]").value'),'Synthetic football rules');
  await fill('select[name=series]','monster');await waitFor('!document.querySelector("input[name=footballRegularGoals]")');
  await fill('select[name=series]','football');await waitFor('!!document.querySelector("input[name=footballRegularGoals]")');
+ assert.equal(await ev('document.querySelector("form.p05-form").checkValidity()'),false);
+ assert.equal(await ev('window.__cm65Requests.filter(r=>r.method==="POST").length'),0);
+ await fill('select[name=thirdPlacePrize]','awarded');
  assert.equal(await ev('document.querySelector("form.p05-form").checkValidity()'),true);
  await ev('document.querySelector("form.p05-form button.gold-button").click()');
  await waitFor('window.__cm65Requests.some(r=>r.body?.kind==="define")');
@@ -144,7 +154,7 @@ try{
  assert.deepEqual(body.rules.group.points,{win:3,draw:1,loss:0});assert.equal(body.rules.group.score.allow_draw,true);
  assert.equal(body.rules.group.score.winner_min,3);assert.equal(body.rules.group.score.max,3);assert.equal(body.rules.group.score.loser_max,2);
  assert.equal(body.rules.knockout.score.winner_min,3);assert.equal(body.rules.knockout.stage_scores.final.winner_min,5);assert.equal(body.rules.knockout.stage_scores.final.max,5);
- assert.equal(body.rules.knockout.stage_scores.third_place.winner_min,5);assert.equal(body.rules.knockout.stage_scores.third_place.loser_max,4);
+ assert.equal(body.rules.knockout.third_place,true);assert.equal(body.rules.knockout.stage_scores.third_place.winner_min,5);assert.equal(body.rules.knockout.stage_scores.third_place.loser_max,4);
  assert.equal(body.details.registrationStartsAt,'2026-12-19T18:30:00.000Z');assert.equal(body.details.publicRules,'Synthetic football rules');assert.equal(body.details.prize,'Synthetic prize');
  await waitFor('document.querySelector("form.p05-form [role=status]")?.textContent.includes("پیش‌نویس مسابقه ساخته شد")');
  console.log('CM66_FOOTBALL_DRAFT_E2E_PASS: original closed JSON field, visible validation, exact 3/5 winner targets, ranked 4x2 group rules, Persian dates, one synthetic define, no production requests');
