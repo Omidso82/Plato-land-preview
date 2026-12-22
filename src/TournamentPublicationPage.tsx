@@ -1,7 +1,7 @@
 import {enginePublicationLink,publicationBack,publicPredictionLink,publicDirectoryBack,publicationRegistrationLink} from './engineNavigation';
 import { fetchTournamentApi } from './tournamentApi';
 import { useEffect, useState } from 'react';
-import { entrantLabel, EVENT_STATUS, matchLabels, matchWhen, stageLabel,
+import { entrantLabel, EVENT_STATUS, matchLabels, matchWhen, stageLabel, publicPublicationInArchive,
   type PublishedMatch, type PublishedTournament } from './publishedTournament';
 import { publicBracketForDiagram } from './publicTournamentReadAdapter';
 import PublicKnockoutDiagram from './PublicKnockoutDiagram';
@@ -81,7 +81,7 @@ export default function TournamentPublicationPage(){
     const visible=()=>{if(!document.hidden)void refresh();};
     void refresh();
     // Refresh only the already-public snapshot; publication permissions remain unchanged.
-    const timer=id?window.setInterval(visible,30_000):undefined;
+    const timer=window.setInterval(visible,30_000);
     window.addEventListener('focus',visible);
     return()=>{abort.abort();window.clearInterval(timer);window.removeEventListener('focus',visible);};
   },[id]);
@@ -112,7 +112,7 @@ export default function TournamentPublicationPage(){
     {listing&&<>
       <div className="p06-toolbar"><button type="button" className="outline-button" aria-pressed={!archive} onClick={()=>setArchive(false)}>مسابقات</button>
         <button type="button" className="outline-button" aria-pressed={archive} onClick={()=>setArchive(true)}>بایگانی</button></div>
-      {listing.filter(event=>event.archived===archive).map(event=><article key={event.id}><h2><a href={enginePublicationLink(event.id,archive?'publication-archive':'publication-active')}>{event.title}</a></h2>
+      {listing.filter(event=>publicPublicationInArchive(event)===archive).map(event=><article key={event.id}><h2><a href={enginePublicationLink(event.id,archive?'publication-archive':'publication-active')}>{event.title}</a></h2>
         <p>{event.team?'تیمی':'انفرادی'} · {EVENT_STATUS[event.status]}</p></article>)}
       {!listing.some(event=>event.archived===archive)&&<p>مسابقه‌ای در این بخش منتشر نشده است.</p>}
     </>}
