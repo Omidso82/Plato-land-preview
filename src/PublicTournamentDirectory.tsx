@@ -1,13 +1,11 @@
-import {directoryPublicationLink,engineExperienceLink} from './engineNavigation';
+import {directoryTournamentLink} from './engineNavigation';
 import { persianDisplayText } from './persianDisplayText';
 import React, { useEffect, useRef, useState } from 'react';
 import './publicTournamentDirectory.css';
-import { supabase } from './supabase';
-import PublicTournamentKnockout from './PublicTournamentKnockout';
 import { fetchTournamentApi } from './tournamentApi';
 import { publicPublicationIds } from './publishedTournament';
 
-type TournamentState = 'upcoming' | 'published' | 'registration' | 'active' | 'archive';
+type TournamentState = 'upcoming' | 'published' | 'registration' | 'active' | 'archive' | 'cancelled';
 
 export type PublicTournamentEntry = {
   id: string;
@@ -28,13 +26,14 @@ export type PublicTournamentEntry = {
 
 const statusLabels: Record<TournamentState, { status: string; action: string }> = {
   upcoming: { status: 'به‌زودی', action: 'مشاهدهٔ برنامه' },
-  published: { status: 'منتشرشده', action: 'مشاهدهٔ جزئیات' },
+  published: { status: 'ثبت‌نام بسته', action: 'مشاهدهٔ مسابقه' },
   registration: { status: 'ثبت‌نام باز', action: 'ثبت‌نام' },
   active: { status: 'در حال برگزاری', action: 'مشاهدهٔ مسابقه' },
-  archive: { status: 'پایان‌یافته', action: 'مشاهدهٔ آرشیو' },
+  archive: { status: 'پایان‌یافته', action: 'مشاهدهٔ مسابقه' },
+  cancelled: { status: 'لغو شده', action: 'مشاهدهٔ مسابقه' },
 };
 
-function TournamentCards({ entries, knockoutIds, publicationIds, view }: { entries: readonly PublicTournamentEntry[]; knockoutIds: ReadonlySet<string>; publicationIds: ReadonlySet<string>; view:DirectoryView }) {
+function TournamentCards({ entries, publicationIds, view }: { entries: readonly PublicTournamentEntry[]; publicationIds: ReadonlySet<string>; view:DirectoryView }) {
   return <ul className="tournament-directory__cards">
     {entries.map(entry => {
       const { status, action } = statusLabels[entry.state];
@@ -48,10 +47,8 @@ function TournamentCards({ entries, knockoutIds, publicationIds, view }: { entri
               <p className="tournament-directory__meta">{[entry.game, entry.format].filter(Boolean).join(' · ')}</p>
             </div>
           </div>
-          <a className="tournament-directory__action" href={engineExperienceLink(entry.href,view)} aria-label={action + '، ' + persianDisplayText(entry.title)}>{action}</a>
+          <a className="tournament-directory__action" href={directoryTournamentLink(entry.href,entry.knockoutId,entry.state,view,publicationIds)} aria-label={action + '، ' + persianDisplayText(entry.title)}>{action}</a>
         </div>
-        {entry.knockoutId && publicationIds.has(entry.knockoutId) && <a className="outline-button" href={directoryPublicationLink(entry.knockoutId,view)} aria-label={'برنامه و نتایج، '+persianDisplayText(entry.title)}>برنامه و نتایج</a>}
-        {entry.knockoutId && entry.knockoutId !== 'd0c00d7d-c544-42d7-9bc6-a49163f3d430' && knockoutIds.has(entry.knockoutId) && <PublicTournamentKnockout tournamentId={entry.knockoutId} title={persianDisplayText(entry.title)}/>}
       </li>;
     })}
   </ul>;
@@ -76,31 +73,15 @@ export function TournamentDirectoryEntry({ entries, activePending, activeContent
 }) {
   const [view, setView] = useState(viewFromHash);
   const [publicationIds, setPublicationIds] = useState<Set<string>>(new Set());
-  const [knockoutIds, setKnockoutIds] = useState<Set<string>>(new Set());
   const tabList = useRef<HTMLDivElement>(null);
   const active = entries.filter(entry => entry.state === 'published' || entry.state === 'registration' || entry.state === 'active');
   const upcoming = entries.filter(entry => entry.state === 'upcoming');
-  const archive = entries.filter(entry => entry.state === 'archive');
+  const archive = entries.filter(entry => entry.state === 'archive'||entry.state === 'cancelled');
 
   useEffect(() => {
     const sync = () => setView(viewFromHash());
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
-  }, []);
-
-  useEffect(() => {
-    if (!supabase) return;
-    let active = true;
-    async function refreshKnockouts() {
-      try {
-        const { data, error } = await supabase!.rpc('tournament_knockout_public_index');
-        if (!active || error || !Array.isArray(data)) return;
-        setKnockoutIds(new Set(data.filter((id): id is string => typeof id === 'string')));
-      } catch { if (active) setKnockoutIds(new Set()); }
-    }
-    void refreshKnockouts();
-    window.addEventListener('focus', refreshKnockouts);
-    return () => { active = false; window.removeEventListener('focus', refreshKnockouts); };
   }, []);
 
   useEffect(() => {
@@ -121,8 +102,10 @@ export function TournamentDirectoryEntry({ entries, activePending, activeContent
       }
     }
     void refreshPublications();
-    window.addEventListener('focus', refreshPublications);
-    return () => { active = false; request?.abort(); window.removeEventListener('focus', refreshPublications); };
+    const refreshVisible=()=>{if(!document.hidden)void refreshPublications();};
+    const timer=window.setInterval(refreshVisible,30_000);
+    window.addEventListener('focus', refreshVisible);
+    return () => { active = false; request?.abort(); window.clearInterval(timer); window.removeEventListener('focus', refreshVisible); };
   }, []);
 
   function selectTab(next: DirectoryView) {
@@ -176,7 +159,7 @@ export function TournamentDirectoryEntry({ entries, activePending, activeContent
       hidden={view !== key}
       tabIndex={0}
     >
-      {lists[key].length > 0 ? <TournamentCards entries={lists[key]} knockoutIds={knockoutIds} publicationIds={publicationIds} view={key} /> : key === 'active' && activePending
+      {lists[key].length > 0 ? <TournamentCards entries={lists[key]} publicationIds={publicationIds} view={key} /> : key === 'active' && activePending
         ? <p role="status" style={{minHeight:24,margin:'12px 0',textAlign:'center',color:'#c8b58c',fontSize:13}}>در حال بررسی وضعیت مسابقات فعال…</p>
         : <p>{empty[key]}</p>}
       {key === 'active' && view === 'active' && activeContent}
