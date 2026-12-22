@@ -35,6 +35,17 @@ export function publicPublicationIds(value: unknown): Set<string> {
   }
   return ids;
 }
+/** Public display only; never used by owner lifecycle or result writers. */
+export function publicCompletedPublicationIds(value: unknown): Set<string> {
+  const valid=publicPublicationIds(value);
+  return new Set(Array.isArray(value)?value.filter(row=>row?.status==='completed'&&valid.has(row.id)).map(row=>row.id as string):[]);
+}
+export function publicDirectoryDisplayState<T extends string>(state:T,id:string|undefined,completed:ReadonlySet<string>):T|'archive' {
+  return state==='active'&&id&&completed.has(id)?'archive':state;
+}
+export function publicPublicationInArchive(event:Pick<PublishedTournament,'status'|'archived'>):boolean {
+  return event.archived||event.status==='completed'||event.status==='cancelled';
+}
 export const telegramTemplates = ['overview','schedule','results','knockout'] as const;
 export type TelegramTemplate = typeof telegramTemplates[number];
 export const stageLabel = (stage: string) => ({

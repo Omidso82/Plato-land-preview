@@ -3,7 +3,7 @@ import { persianDisplayText } from './persianDisplayText';
 import React, { useEffect, useRef, useState } from 'react';
 import './publicTournamentDirectory.css';
 import { fetchTournamentApi } from './tournamentApi';
-import { publicPublicationIds } from './publishedTournament';
+import { publicPublicationIds, publicCompletedPublicationIds, publicDirectoryDisplayState } from './publishedTournament';
 
 type TournamentState = 'upcoming' | 'published' | 'registration' | 'active' | 'archive' | 'cancelled';
 
@@ -73,10 +73,12 @@ export function TournamentDirectoryEntry({ entries, activePending, activeContent
 }) {
   const [view, setView] = useState(viewFromHash);
   const [publicationIds, setPublicationIds] = useState<Set<string>>(new Set());
+  const [completedPublicationIds, setCompletedPublicationIds] = useState<Set<string>>(new Set());
   const tabList = useRef<HTMLDivElement>(null);
-  const active = entries.filter(entry => entry.state === 'published' || entry.state === 'registration' || entry.state === 'active');
-  const upcoming = entries.filter(entry => entry.state === 'upcoming');
-  const archive = entries.filter(entry => entry.state === 'archive'||entry.state === 'cancelled');
+  const displayEntries = entries.map(entry=>({...entry,state:publicDirectoryDisplayState(entry.state,entry.knockoutId,completedPublicationIds)}));
+  const active = displayEntries.filter(entry => entry.state === 'published' || entry.state === 'registration' || entry.state === 'active');
+  const upcoming = displayEntries.filter(entry => entry.state === 'upcoming');
+  const archive = displayEntries.filter(entry => entry.state === 'archive'||entry.state === 'cancelled');
 
   useEffect(() => {
     const sync = () => setView(viewFromHash());
@@ -95,10 +97,13 @@ export function TournamentDirectoryEntry({ entries, activePending, activeContent
       try {
         const response = await fetchTournamentApi('/api/published-tournaments', { signal: controller.signal });
         if (!response.ok) throw new Error('Publications unavailable');
-        const ids = publicPublicationIds(await response.json());
-        if (active && !controller.signal.aborted) setPublicationIds(ids);
+        const value = await response.json();
+        if (active && !controller.signal.aborted) {
+          setPublicationIds(publicPublicationIds(value));
+          setCompletedPublicationIds(publicCompletedPublicationIds(value));
+        }
       } catch {
-        if (active && !controller.signal.aborted) setPublicationIds(new Set());
+        if (active && !controller.signal.aborted) { setPublicationIds(new Set()); setCompletedPublicationIds(new Set()); }
       }
     }
     void refreshPublications();
