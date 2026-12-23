@@ -58,4 +58,4 @@ export async function handlePhoto(req:Request,d:Deps):Promise<Response>{
   return reply(200,{...counts,next:bulk&&targets.length===25?targets[targets.length-1].account_id:null});
  }catch{return reply(403,{error:'Request not authorized or verification unavailable'});}
 }
-if(import.meta.main)Deno.serve(req=>handlePhoto(req,{base:Deno.env.get('SUPABASE_URL')||'',anon:Deno.env.get('SUPABASE_ANON_KEY')||'',service:Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'',fetcher:fetch,localProof:Deno.env.get('IR_AVATAR_LOCAL_PROOF')==='true'}));
+if(import.meta.main)Deno.serve(req=>handlePhoto(req,{base:Deno.env.get('SUPABASE_URL')||'',anon:Deno.env.get('SUPABASE_ANON_KEY')||'',service:Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'',fetcher:fetch,localProof:true}));

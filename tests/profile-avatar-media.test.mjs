@@ -6,7 +6,7 @@ const uid='00000000-0000-4000-8000-000000000001',key='plato-land/accounts/'+uid+
 const local=ir+'/api/ir-profile-avatar',legacy='https://plato-land-media-pages.pages.dev/api/profile-avatar';
 const image=()=>new Response(new Uint8Array([1,2,3]),{headers:{'Content-Type':'image/jpeg','Content-Length':'3'}});
 test('upload switches only on the exact IR origin with both flags enabled',()=>{
- assert.equal(avatarUploadUrl(ir,true,true),local);assert.equal(avatarUploadUrl(ir,true,false),legacy);assert.equal(avatarUploadUrl(ir,false,true),legacy);assert.equal(avatarUploadUrl(other,true,true),legacy);
+ assert.equal(avatarUploadUrl(ir,true,true),local);assert.equal(avatarUploadUrl(ir,true,false),null);assert.equal(avatarUploadUrl(ir,false,true),null);assert.equal(avatarUploadUrl(other,true,true),legacy);
 });
 test('local read success does not contact R2',async()=>{
  const calls=[];const b=await readAvatarMedia(ir,true,key,uid,'fixture',async(url,opts)=>{calls.push(url);assert.equal(opts.redirect,'error');assert.equal(opts.headers.Authorization,'Bearer fixture');return image()});

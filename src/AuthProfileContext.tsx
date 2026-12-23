@@ -20,7 +20,7 @@ const SharedAuthContext=createContext<SharedAuth|null>(null);
 async function resolveAvatar(value:string,userId:string,accessToken:string){
  if(!value||!supabase)return '';
  if(value.startsWith('plato-land/accounts/'+userId+'/avatars/')){
-  const blob=await readAvatarMedia(window.location.origin,import.meta.env.VITE_IR_LOCAL_AVATAR_READ==='true',value,userId,accessToken||'');return blob?URL.createObjectURL(blob):''
+  const blob=await readAvatarMedia(window.location.origin,true,value,userId,accessToken||'');return blob?URL.createObjectURL(blob):''
  }
  let path=value;
  if(value.startsWith('http://')||value.startsWith('https://')){
