@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { supabase } from './supabase';
+import ScannerOperatorAccess from './ScannerOperatorAccess';
 import './plato-id-scanner.css';
 import { parseScannerReviewDraft } from './plato-id-scanner-review';
 import { auditScannerBatchDuplicates } from './plato-id-scanner-duplicate-audit';
@@ -81,7 +82,7 @@ function ScannerJalaliDatePicker({label,value,onChange}:{label:string;value:stri
  </div>;
 }
 
-export default function PlatoIdScannerApp({ownerMode=false,embedded=false}:{ownerMode?:boolean;embedded?:boolean}){
+export default function PlatoIdScannerApp({ownerMode=false,embedded=false,existingAccountsOnly=false}:{ownerMode?:boolean;embedded?:boolean;existingAccountsOnly?:boolean}){
  const [user,setUser]=useState<any>(null),[loading,setLoading]=useState(true),[email,setEmail]=useState(''),[password,setPassword]=useState('');
  const [mode,setMode]=useState<'login'|'register'>('login'),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[confirmed,setConfirmed]=useState(false),[owner,setOwner]=useState(false);
  const [access,setAccess]=useState<AccessRow|null>(null),[applications,setApplications]=useState<AccessRow[]>([]),[uploads,setUploads]=useState<ScanRow[]>([]),[files,setFiles]=useState<File[]>([]),[fileChecking,setFileChecking]=useState(false),[uploadSuccessRows,setUploadSuccessRows]=useState<ScanRow[]>([]);
@@ -151,16 +152,11 @@ export default function PlatoIdScannerApp({ownerMode=false,embedded=false}:{owne
  async function authSubmit(e:React.FormEvent){
   e.preventDefault();if(!supabase||busy)return;setBusy(true);setMessage('');
   try{
-   if(mode==='register'){const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:window.location.origin+'/?page=id-scanner'}});if(error)throw error;if(data.session?.user){setUser(data.session.user);await refresh(data.session.user);setMessage('ثبت‌نام انجام شد. ایمیل را تأیید کنید؛ سپس درخواست شما برای بررسی مالک ثبت می‌شود.');}else setMessage('لینک تأیید به ایمیل شما ارسال شد. پس از تأیید، از همین صفحه وارد شوید.');}
+   if(mode==='register'&&!existingAccountsOnly){const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:window.location.origin+'/?page=id-scanner'}});if(error)throw error;if(data.session?.user){setUser(data.session.user);await refresh(data.session.user);setMessage('ثبت‌نام انجام شد. ایمیل را تأیید کنید؛ سپس درخواست شما برای بررسی مالک ثبت می‌شود.');}else setMessage('لینک تأیید به ایمیل شما ارسال شد. پس از تأیید، از همین صفحه وارد شوید.');}
    else{const {data,error}=await supabase.auth.signInWithPassword({email:email.trim(),password});if(error)throw error;setUser(data.user);await refresh(data.user);}
   }catch(err:any){setMessage(err?.message||'عملیات ورود ناموفق بود.');}finally{setBusy(false);}
  }
  async function signOut(){if(ownerMode)return;await supabase?.auth.signOut();setUser(null);setOwner(false);setAccess(null);setUploads([]);setApplications([]);setFiles([]);setMessage('از حساب خارج شدید.');}
- async function review(userId:string,status:'approved'|'rejected'|'disabled'){
-  if(!supabase||!owner)return;setBusy(true);setMessage('');
-  const {error}=await supabase.from('plato_id_scanner_access').update({status,reviewed_at:new Date().toISOString(),reviewed_by:user.id}).eq('user_id',userId);
-  if(error)setMessage('ذخیره تصمیم مالک ناموفق بود: '+error.message);else{setMessage('وضعیت درخواست به‌روزرسانی شد.');await refresh(user);}setBusy(false);
- }
  async function selectFiles(list:FileList|null){
   setFiles([]);setUploadSuccessRows([]);setMessage('');if(!list||!list.length)return;setFileChecking(true);
   try{
@@ -206,7 +202,7 @@ export default function PlatoIdScannerApp({ownerMode=false,embedded=false}:{owne
  if(loading)return <Root className={"plato-scanner-shell"+(embedded?" scanner-embedded":"")} dir="rtl"><div className="plato-scanner-card">در حال بررسی حساب…</div></Root>;
  return <Root className={"plato-scanner-shell"+(embedded?" scanner-embedded":"")} dir="rtl">
   <header className="plato-scanner-header"><div className="plato-scanner-brand"><span>♛</span><div><strong>PLATO LAND</strong><small>PLATO ID SCANNER</small></div></div>{user&&!ownerMode&&<button className="scanner-ghost" onClick={signOut}>خروج</button>}</header>
-  {!user?<section className="plato-scanner-card scanner-auth"><span className="scanner-eyebrow">پنل مستقل اپراتور</span><h1>{mode==='register'?'ساخت حساب اپراتور':'ورود به اسکنر'}</h1><p>دسترسی فقط پس از تأیید ایمیل و تأیید مالک فعال می‌شود.</p><form onSubmit={authSubmit}><label>ایمیل<input type="email" required autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>رمز عبور<input type="password" required minLength={8} autoComplete={mode==='register'?'new-password':'current-password'} value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="scanner-primary" disabled={busy}>{busy?'لطفاً صبر کنید…':mode==='register'?'ثبت‌نام و ارسال ایمیل تأیید':'ورود امن'}</button></form><button className="scanner-link" onClick={()=>{setMode(mode==='register'?'login':'register');setMessage('');}}>{mode==='register'?'قبلاً حساب ساخته‌اید؟ ورود':'حساب ندارید؟ ثبت‌نام اپراتور'}</button></section>
+  {!user?<section className="plato-scanner-card scanner-auth"><span className="scanner-eyebrow">پنل مستقل اپراتور</span><h1>{mode==='register'?'ساخت حساب اپراتور':'ورود به اسکنر'}</h1><p>دسترسی فقط پس از تأیید ایمیل و تأیید مالک فعال می‌شود.</p><form onSubmit={authSubmit}><label>ایمیل<input type="email" required autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>رمز عبور<input type="password" required minLength={8} autoComplete={mode==='register'?'new-password':'current-password'} value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="scanner-primary" disabled={busy}>{busy?'لطفاً صبر کنید…':mode==='register'?'ثبت‌نام و ارسال ایمیل تأیید':'ورود امن'}</button></form>{existingAccountsOnly?<a className="scanner-link" href="/account/">حساب ندارید؟ ابتدا در سایت ثبت‌نام کنید</a>:<button className="scanner-link" onClick={()=>{setMode(mode==='register'?'login':'register');setMessage('');}}>{mode==='register'?'قبلاً حساب ساخته‌اید؟ ورود':'حساب ندارید؟ ثبت‌نام اپراتور'}</button>}</section>
   :!confirmed?<section className="plato-scanner-card"><h1>تأیید ایمیل لازم است</h1><p>لینک ارسال‌شده به {user.email} را باز کنید؛ سپس دوباره وارد شوید.</p><button className="scanner-primary" onClick={signOut}>بازگشت به ورود</button></section>
   :owner?<section className="scanner-workspace scanner-admin-dashboard">
     {scannerSection==='home'?<>
@@ -231,7 +227,7 @@ export default function PlatoIdScannerApp({ownerMode=false,embedded=false}:{owne
 </div>
 </>:<div className="scanner-admin-workspace">
 <div className="scanner-workspace-toolbar"><button type="button" className="scanner-back-button" onClick={()=>setScannerSection('home')}>← بازگشت به داشبورد</button><strong>{{upload:'تصاویر و آپلود',ocr:'استخراج و بررسی',archive:'آرشیو تصاویر',ids:'فهرست نهایی آیدی‌ها',report:'گزارش تلگرام',history:'تاریخچه ارسال',operators:'مدیریت دسترسی اپراتورها'}[scannerSection]}</strong></div>
-{scannerSection==='operators'?<div className="scanner-panel scanner-access-panel"><h2>درخواست‌های اپراتورها</h2>{applications.length===0?<p className="scanner-empty">درخواستی ثبت نشده است.</p>:applications.map(a=><article className="scanner-row" key={a.user_id}><div><strong>{a.email}</strong><small>{new Date(a.requested_at).toLocaleString('fa-IR')}</small><span className={'scanner-status '+a.status}>{a.status==='pending'?'در انتظار بررسی':a.status==='approved'?'تأییدشده':a.status==='rejected'?'ردشده':'غیرفعال'}</span></div><div className="scanner-actions"><button disabled={busy||a.status==='approved'} onClick={()=>void review(a.user_id,'approved')}>تأیید</button><button disabled={busy||a.status==='rejected'} onClick={()=>void review(a.user_id,'rejected')}>رد</button><button disabled={busy||a.status==='disabled'} onClick={()=>void review(a.user_id,'disabled')}>غیرفعال‌سازی</button></div></article>)}</div>
+{scannerSection==='operators'?<ScannerOperatorAccess onChanged={async()=>{if(!supabase)return;const {data,error}=await supabase.from('plato_id_scanner_access').select('user_id,email,status,requested_at,reviewed_at').order('requested_at',{ascending:false});if(!error)setApplications((data||[]) as AccessRow[]);}}/>
 :scannerSection==='ids'||scannerSection==='report'||scannerSection==='history'?<GlobalUniqueIdsPanel uploads={uploads} mode={scannerSection} onGoReport={()=>setScannerSection('report')}/>
 :<ScannerWorkspaceView view={scannerView} setView={setScannerView} onGoArchive={()=>{setScannerSection('archive');setScannerView('archive');}} sectionMode={scannerSection} archiveDate={archiveDate} setArchiveDate={setArchiveDate} archiveDays={archiveDays} archiveRows={visibleArchiveRows} todayRows={todayRows} onReviewApproved={(id:string)=>setApprovedArchiveIds(prev=>new Set([...prev,id]))} todayLabel={todayLabel} uploads={uploads} onDelete={deleteScan} onScanUpdated={(updated:ScanRow)=>setUploads(prev=>prev.map(item=>item.id===updated.id?updated:item))} setFiles={setFiles} setMessage={setMessage} files={files} fileChecking={fileChecking} busy={busy} selectFiles={selectFiles} upload={upload} uploadSuccessRows={uploadSuccessRows} onContinueToOcr={()=>{setUploadSuccessRows([]);setScannerSection('ocr');}} client={supabase} reviewerId={user.id}/>}
 </div>}
