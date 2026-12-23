@@ -2,6 +2,7 @@ import {GroupInviteManager} from './GroupInvite';
 import React, { Component, useEffect, useState } from 'react';
 import './temporaryAdminStandard.css';
 import { supabase } from './supabase';
+import ScannerOperatorAccess from './ScannerOperatorAccess';
 import { deleteR2Media } from './r2MediaDeleteClient';
 
 const SERIES2_POSTER_API = 'https://plato-land-media-pages.pages.dev/api/series3-media?asset=series2-poster';
@@ -30,7 +31,7 @@ import ActiveIdsManager from './ActiveIdsManager';
 import TemporaryLifecycleOwnerPanel from './TemporaryLifecycleOwnerPanel';
 import {BlackFridayAdmin} from './BlackFridayRegistration';
 
-type ScannerAccess = { user_id:string; email:string; status:'pending'|'approved'|'suspended'; requested_at:string };
+type ScannerAccess = { user_id:string; email:string; status:'pending'|'approved'|'rejected'|'disabled'; requested_at:string };
 
 const BUCKET = 'series2-slides';
 // Temporarily hide the 18-slot editor without deleting its code or stored images.
@@ -45,7 +46,6 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
   const [signedIn,setSignedIn] = useState(false);
   const [checking,setChecking] = useState(true);
   const [owner,setOwner] = useState(false);
-  const [operators,setOperators] = useState<ScannerAccess[]>([]);
   const [signup,setSignup] = useState(false);
   const [files,setFiles] = useState<SlideFile[]>([]);
   const [poster,setPoster] = useState<SlideFile|null>(null);
@@ -73,10 +73,6 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
     const allowed = !roleError && (role === 'owner' || role === 'مالک کل');
     setOwner(allowed);
     if (allowed && !category) {
-       const {data:rows,error:rowsError}=await supabase.from('plato_id_scanner_access')
-        .select('user_id,email,status,requested_at').order('requested_at',{ascending:false});
-      if(rowsError) setMessage('خواندن فهرست اپراتورها ناموفق بود: '+rowsError.message);
-      else setOperators((rows||[]) as ScannerAccess[]);
       if (SHOW_SLIDE_EDITOR && (!category || categoryPages[category]?.includes('series2'))) await loadSlides();
       if (!category || categoryPages[category]?.includes('series2')) await loadPoster();
     } else if (!allowed && !embedded) {
@@ -113,15 +109,8 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
   }
 
   useEffect(() => { void verifyOwner(); }, []);
-  async function loadOperators(){
-    if(!supabase||!owner)return;
-    const {data:rows,error:rowsError}=await supabase.from('plato_id_scanner_access').select('user_id,email,status,requested_at').order('requested_at',{ascending:false});
-    if(rowsError)setMessage('خواندن فهرست اپراتورها ناموفق بود: '+rowsError.message);
-    else setOperators((rows||[]) as ScannerAccess[]);
-  }
   useEffect(()=>{
     if(!owner||managerPage!=='series2'||!category)return;
-    if(category==='users')void loadOperators();
     if(category==='content'){void loadPoster();if(SHOW_SLIDE_EDITOR)void loadSlides()}
   },[owner,managerPage,category]);
 
@@ -141,23 +130,6 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
       if(signup) setMessage('حساب ساخته شد و درخواست دسترسی برای تأیید مالک ثبت شد.');
     }
     setBusy(false);
-  }
-
-  async function changeOperatorStatus(row:ScannerAccess,next:ScannerAccess['status']) {
-    if(!supabase||!owner||!window.confirm('وضعیت دسترسی اپراتور «'+row.email+'» به «'+({approved:'فعال',suspended:'تعلیق‌شده',pending:'در انتظار'}[next])+'» تغییر کند؟'))return;
-     setBusy(true);setMessage('');
-    try {
-      const {data:{user},error:userError}=await supabase.auth.getUser();
-      if(userError)throw userError;
-      if(!user)throw new Error('نشست مالک معتبر نیست.');
-      const {error}=await supabase.from('plato_id_scanner_access')
-        .update({status:next,reviewed_by:user.id,reviewed_at:new Date().toISOString()})
-        .eq('user_id',row.user_id);
-      if(error)throw error;
-      setMessage('وضعیت اپراتور به‌روزرسانی شد.');
-      if(category)await loadOperators();else await verifyOwner();
-     } catch(e) { setMessage('تغییر دسترسی انجام نشد: '+(e instanceof Error?e.message:'خطای ناشناخته')); }
-    finally {setBusy(false);}
   }
 
   async function uploadSlide(number:number) {
@@ -237,7 +209,7 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
     } finally { setPosterDeleteBusy(false); }
   }
 
-  async function signOut() { await supabase?.auth.signOut(); setSignedIn(false); setOwner(false); setOperators([]); setFiles([]); setMessage(''); }
+  async function signOut() { await supabase?.auth.signOut(); setSignedIn(false); setOwner(false); setFiles([]); setMessage(''); }
 
   if (checking) return embedded
     ? <section dir="rtl" className="panel form-panel auth-gate">در حال بررسی دسترسی مالک…</section>
@@ -348,18 +320,7 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
       </div>}
 {poster&&<div dir="rtl" style={{fontSize:11,lineHeight:1.9,color:'#a9c7a5',overflowWrap:'anywhere',background:'#10140f',border:'1px solid #344a34',borderRadius:8,padding:9,marginTop:9}}><strong>محل ذخیره:</strong> Cloudflare R2<br/><strong>Bucket:</strong> <code dir="ltr">plato-land</code><br/><strong>Object Key:</strong><br/><code dir="ltr">plato-land/backgammon/series-2/posters/main-poster</code></div>}
     </section></>}
-    {part('users')&&<section style={{marginTop:20,padding:16,border:'1px solid #705b31',borderRadius:12,background:'#111214'}}>
-      <h2 style={{color:'#f6e8c5',fontSize:19,margin:'0 0 8px'}}>مدیریت دسترسی اپراتورها</h2>
-      <p style={muted}>درخواست‌های ثبت‌شده را تأیید یا تعلیق کن. این مدیریت فقط در اختیار مالک است.</p>
-      {operators.length===0?<p style={muted}>هنوز درخواست اپراتوری ثبت نشده است.</p>:operators.map(row=><div key={row.user_id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap',padding:'10px 0',borderTop:'1px solid #38332a'}}>
-        <div><strong style={{color:'#eee',overflowWrap:'anywhere'}}>{row.email}</strong><div style={muted}>وضعیت: {row.status==='pending'?'در انتظار':row.status==='approved'?'فعال':'تعلیق‌شده'} · {new Date(row.requested_at).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})}</div></div>
-        <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
-          {row.status!=='approved'&&<button style={primary} disabled={busy} onClick={()=>void changeOperatorStatus(row,'approved')}>تأیید</button>}
-          {row.status!=='suspended'&&<button style={secondary} disabled={busy} onClick={()=>void changeOperatorStatus(row,'suspended')}>تعلیق</button>}
-          {row.status==='suspended'&&<button style={secondary} disabled={busy} onClick={()=>void changeOperatorStatus(row,'pending')}>بازگشت به انتظار</button>}
-        </div>
-      </div>)}
-    </section>}
+    {part('users')&&<ScannerOperatorAccess/>}
     {part('tools')&&<section style={{marginTop:20,padding:16,border:'1px solid #b18b45',borderRadius:12,background:'#111214'}}>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}>
         <div><h2 style={{color:'#f6e8c5',fontSize:19,margin:'0 0 6px'}}>اسکنر تصاویر Plato ID</h2><p style={muted}>بارگذاری تصاویر، استخراج شناسه‌ها و بازبینی دستی نتایج</p></div>

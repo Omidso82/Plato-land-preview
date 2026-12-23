@@ -378,3 +378,12 @@
 .scanner-jalali-calendar-foot{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
 .scanner-jalali-calendar-foot button{flex:1;font-size:12px}
 @media(max-width:560px){.scanner-jalali-calendar{padding:10px}.scanner-jalali-calendar-grid{gap:4px}.scanner-jalali-calendar-grid>button{min-height:42px;font-size:14px}}
+
+/* CM135: shared owner-only scanner access control, also embedded in the account center. */
+.scanner-operator-manager{margin-top:16px;min-width:0;overflow-wrap:anywhere}
+.scanner-operator-manager label{display:grid;gap:6px;margin:12px 0;color:#e8d6a5}
+.scanner-operator-manager input,.scanner-operator-manager select{box-sizing:border-box;width:100%;min-width:0;padding:10px;border:1px solid #70603f;border-radius:8px;background:#111214;color:#f4efe5;font:inherit}
+.scanner-operator-manager .scanner-actions{display:flex;flex-wrap:wrap;gap:8px}
+.scanner-operator-manager .scanner-actions button{padding:9px 12px;border:1px solid #927743;border-radius:8px;background:#27231a;color:#f5dc97;font:inherit}
+.scanner-operator-manager button:disabled{opacity:.5;cursor:not-allowed}
+.scanner-operator-manager a{color:#e8c976;overflow-wrap:anywhere}

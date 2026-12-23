@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { supabase } from './supabase';
+import ScannerOperatorAccess from './ScannerOperatorAccess';
 import './plato-id-scanner.css';
 import { parseScannerReviewDraft } from './plato-id-scanner-review';
 import { auditScannerBatchDuplicates } from './plato-id-scanner-duplicate-audit';
@@ -156,11 +157,6 @@ export default function PlatoIdScannerApp({ownerMode=false,embedded=false}:{owne
   }catch(err:any){setMessage(err?.message||'عملیات ورود ناموفق بود.');}finally{setBusy(false);}
  }
  async function signOut(){if(ownerMode)return;await supabase?.auth.signOut();setUser(null);setOwner(false);setAccess(null);setUploads([]);setApplications([]);setFiles([]);setMessage('از حساب خارج شدید.');}
- async function review(userId:string,status:'approved'|'rejected'|'disabled'){
-  if(!supabase||!owner)return;setBusy(true);setMessage('');
-  const {error}=await supabase.from('plato_id_scanner_access').update({status,reviewed_at:new Date().toISOString(),reviewed_by:user.id}).eq('user_id',userId);
-  if(error)setMessage('ذخیره تصمیم مالک ناموفق بود: '+error.message);else{setMessage('وضعیت درخواست به‌روزرسانی شد.');await refresh(user);}setBusy(false);
- }
  async function selectFiles(list:FileList|null){
   setFiles([]);setUploadSuccessRows([]);setMessage('');if(!list||!list.length)return;setFileChecking(true);
   try{
@@ -231,7 +227,7 @@ export default function PlatoIdScannerApp({ownerMode=false,embedded=false}:{owne
 </div>
 </>:<div className="scanner-admin-workspace">
 <div className="scanner-workspace-toolbar"><button type="button" className="scanner-back-button" onClick={()=>setScannerSection('home')}>← بازگشت به داشبورد</button><strong>{{upload:'تصاویر و آپلود',ocr:'استخراج و بررسی',archive:'آرشیو تصاویر',ids:'فهرست نهایی آیدی‌ها',report:'گزارش تلگرام',history:'تاریخچه ارسال',operators:'مدیریت دسترسی اپراتورها'}[scannerSection]}</strong></div>
-{scannerSection==='operators'?<div className="scanner-panel scanner-access-panel"><h2>درخواست‌های اپراتورها</h2>{applications.length===0?<p className="scanner-empty">درخواستی ثبت نشده است.</p>:applications.map(a=><article className="scanner-row" key={a.user_id}><div><strong>{a.email}</strong><small>{new Date(a.requested_at).toLocaleString('fa-IR')}</small><span className={'scanner-status '+a.status}>{a.status==='pending'?'در انتظار بررسی':a.status==='approved'?'تأییدشده':a.status==='rejected'?'ردشده':'غیرفعال'}</span></div><div className="scanner-actions"><button disabled={busy||a.status==='approved'} onClick={()=>void review(a.user_id,'approved')}>تأیید</button><button disabled={busy||a.status==='rejected'} onClick={()=>void review(a.user_id,'rejected')}>رد</button><button disabled={busy||a.status==='disabled'} onClick={()=>void review(a.user_id,'disabled')}>غیرفعال‌سازی</button></div></article>)}</div>
+{scannerSection==='operators'?<ScannerOperatorAccess onChanged={async()=>{if(!supabase)return;const {data,error}=await supabase.from('plato_id_scanner_access').select('user_id,email,status,requested_at,reviewed_at').order('requested_at',{ascending:false});if(!error)setApplications((data||[]) as AccessRow[]);}}/>
 :scannerSection==='ids'||scannerSection==='report'||scannerSection==='history'?<GlobalUniqueIdsPanel uploads={uploads} mode={scannerSection} onGoReport={()=>setScannerSection('report')}/>
 :<ScannerWorkspaceView view={scannerView} setView={setScannerView} onGoArchive={()=>{setScannerSection('archive');setScannerView('archive');}} sectionMode={scannerSection} archiveDate={archiveDate} setArchiveDate={setArchiveDate} archiveDays={archiveDays} archiveRows={visibleArchiveRows} todayRows={todayRows} onReviewApproved={(id:string)=>setApprovedArchiveIds(prev=>new Set([...prev,id]))} todayLabel={todayLabel} uploads={uploads} onDelete={deleteScan} onScanUpdated={(updated:ScanRow)=>setUploads(prev=>prev.map(item=>item.id===updated.id?updated:item))} setFiles={setFiles} setMessage={setMessage} files={files} fileChecking={fileChecking} busy={busy} selectFiles={selectFiles} upload={upload} uploadSuccessRows={uploadSuccessRows} onContinueToOcr={()=>{setUploadSuccessRows([]);setScannerSection('ocr');}} client={supabase} reviewerId={user.id}/>}
 </div>}

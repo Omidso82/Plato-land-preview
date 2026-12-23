@@ -21,6 +21,7 @@ import PublicRequestStatus from './PublicRequestStatus';
 
 const root=createRoot(document.getElementById('root')!);
 const Series2SlidesManager=React.lazy(()=>import('./Series2SlidesManager'));
+const PlatoIdScannerApp=React.lazy(()=>import('./PlatoIdScannerApp'));
 const Series4PublicDashboard=React.lazy(()=>import('./Series4PublicDashboard'));
 const AdaptiveTournamentAdmin=React.lazy(()=>import('./AdaptiveTournamentAdmin'));
 const TournamentPublicationPage=React.lazy(()=>import('./TournamentPublicationPage'));
@@ -78,6 +79,7 @@ function RoutedPage(){
   else if(unsupported)window.location.replace('/');
  },[redirectLegacyAdmin,redirectAccountPage,unsupported,page]);
  if(redirectLegacyAdmin)return <main className="public-site-content" dir="rtl" role="status">در حال بازگشت به مدیریت مسابقات…</main>;
+ if(rootPath&&page==='id-scanner')return <React.Suspense fallback={<main dir="rtl" role="status">در حال بارگذاری اسکنر…</main>}><PlatoIdScannerApp/></React.Suspense>;
  if(predictionRoute)return <React.Suspense fallback={<p role="status">در حال بارگذاری…</p>}><UniversalPredictionPage/></React.Suspense>;
  if(publicationRoute)return <React.Suspense fallback={<p role="status">در حال بارگذاری…</p>}>{path==='/tournament-publication'?<TournamentPublicationPage/>:<TournamentAnnouncements/>}</React.Suspense>;
  if(adaptiveRoute)return <React.Suspense fallback={<p role="status">در حال بارگذاری پنل…</p>}><AdaptiveTournamentAdmin/></React.Suspense>;

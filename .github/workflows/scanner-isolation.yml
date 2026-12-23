@@ -4,6 +4,7 @@ on:
     paths:
       - 'ops/scanner-security/**'
       - '.github/workflows/scanner-isolation.yml'
+      - 'supabase/migrations/20261223170000_cm135_scanner_owner_access.sql'
 permissions:
   contents: read
 jobs:
@@ -18,5 +19,8 @@ jobs:
           test_dir=$(mktemp -d)
           chmod 755 "$test_dir"
           cp ops/scanner-security/*.sql "$test_dir/"
+          cp supabase/migrations/20261223170000_cm135_scanner_owner_access.sql "$test_dir/"
           chmod 644 "$test_dir"/*.sql
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d scanner_isolation -f "$test_dir/isolation.test.sql"
+          sudo -u postgres createdb scanner_owner_access
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d scanner_owner_access -f "$test_dir/cm135-owner-access.test.sql"
