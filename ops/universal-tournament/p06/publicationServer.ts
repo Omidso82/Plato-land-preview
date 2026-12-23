@@ -1,6 +1,6 @@
 import type { GroupPgConnection } from '../../../src/postgresTournamentGroupStore.ts';
 import { telegramTemplates, type PublicationSections, type PublishedTournament, type TelegramTemplate } from '../../../src/publishedTournament.ts';
-import { renderTournamentTelegram } from '../../../src/publishedTournamentTelegram.ts';
+import { createTelegramIdentities, renderTournamentTelegram, type TelegramRegistration, type TelegramMember } from '../../../src/publishedTournamentTelegram.ts';
 import { projectPublication, type PublicationEvent } from './projectPublication.ts';
 
 const fields=['roster','memberNames','groups','groupResults','knockout','knockoutResults'] as const;
@@ -98,8 +98,27 @@ export function createPublicationServer(connect:()=>Promise<GroupPgConnection>,a
       const template=url.searchParams.get('template') as TelegramTemplate;
       const preview=async(query:Query,lock=false)=>{
         if(!telegramTemplates.includes(template))throw new RequestError(400,'قالب اطلاعیه معتبر نیست.');
-        const doc=await readActivePublication(query,id,lock);
-        const pages=renderTournamentTelegram(doc,template);
+        const snapshot=await readActivePublication(query,id,lock);
+        // Use the same safe public projection as the IR website for the current
+        // roster and progressed bracket. Keep the existing revision/send lock.
+        let doc=snapshot;
+        if(restrictedPublicRead){
+          const visible=(await query<{document:PublishedTournament}>(
+            'select document from private.p08_read_publication($1::uuid)',[id])).rows[0]?.document;
+          if(!visible||visible.id!==snapshot.id||visible.revision!==snapshot.revision)throw missing();
+          doc=visible;
+        }
+        // Owner-only lookup; no public projection or database records are modified.
+        const registrations=(await query<TelegramRegistration>(`
+          select r.id::text id,r.display_name,r.plato_id,to_jsonb(r)->>'team_name' team_name
+          from public.registrations r where r.tournament_id=$1
+            and r.status in ('approved','registered') and not r.is_reserve order by r.id`,[id])).rows;
+        const members=doc.team&&doc.roster?.some(entry=>entry.members?.length)?(await query<TelegramMember>(`
+          select m.registration_id::text registration_id,m.plato_id,to_jsonb(m)->>'display_name' name
+          from public.registration_members m join public.registrations r
+            on r.id=m.registration_id and r.tournament_id=m.tournament_id
+          where r.tournament_id=$1 and r.status in ('approved','registered') and not r.is_reserve`,[id])).rows:[];
+        const pages=renderTournamentTelegram(doc,template,createTelegramIdentities(doc,registrations,members));
         const history=delivery? (await query<{destination:TelegramDestination|null;state:string;part:number;revision:number;template:string;created_at:string}>(
           'select destination,state,part,revision,template,created_at from private.p06_delivery where tournament_id=$1 order by created_at desc limit 30',[id])).rows : [];
         return {revision:doc.revision,pages,key:await previewKey(doc.revision,template,pages),deliveryEnabled:Boolean(delivery?.destinations.length),destinations:delivery?.destinations??[],history};
