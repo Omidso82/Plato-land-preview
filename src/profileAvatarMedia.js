@@ -1,6 +1,6 @@
 // CM133: IR-only, fail-closed, staged media routing. Legacy host is retained only for unmigrated reads.
 // Keep this reader enabled on IR in future releases, including the rollback baseline.
-export const IR_AVATAR_UPLOAD_READY=false;
+export const IR_AVATAR_UPLOAD_READY=true;
 const IR='https://platoland.ir';
 const LOCAL=IR+'/api/ir-profile-avatar';
 const LEGACY='https://plato-land-media-pages.pages.dev/api/profile-avatar';
