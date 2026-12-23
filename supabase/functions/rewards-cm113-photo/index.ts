@@ -1,9 +1,9 @@
-// IR-only caller authenticated by Supabase Auth; R2 verification occurs server to server.
-const IR='https://platoland.ir',MEDIA='https://plato-land-media-pages.pages.dev/api/profile-avatar';
+// IR-only authenticated caller; local proof is staged separately and legacy proof is fallback only on 404.
+const IR='https://platoland.ir',MEDIA='https://plato-land-media-pages.pages.dev/api/profile-avatar',LOCAL=IR+'/api/ir-profile-avatar';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 type Target={account_id:string;object_key:string};
 type Meta={size:number;type:string};
-export type Deps={base:string;anon:string;service:string;fetcher:typeof fetch};
+export type Deps={base:string;anon:string;service:string;fetcher:typeof fetch;localProof?:boolean};
 const meta=(target:Target,size:unknown,type:unknown):Meta|null=>{
  const prefix='plato-land/accounts/'+target.account_id+'/avatars/';
  if(!uuid.test(target.account_id)||!target.object_key.startsWith(prefix))return null;
@@ -40,9 +40,13 @@ export async function handlePhoto(req:Request,d:Deps):Promise<Response>{
    const t=candidate as Target;
    try{
     if(!t||typeof t.account_id!=='string'||typeof t.object_key!=='string'||!uuid.test(t.account_id)||(!bulk&&t.account_id!==user.id)){counts.skipped++;continue;}
-    const url=new URL(MEDIA);url.searchParams.set('key',t.object_key);
-    if(bulk){url.searchParams.set('award_audit','1');url.searchParams.set('account_id',t.account_id);}
-    const proof=await d.fetcher(url,{method:bulk?'GET':'HEAD',headers:{Authorization:auth,Origin:IR},redirect:'error',signal:AbortSignal.timeout(6000)});
+    const requestProof=(base:string)=>{
+     const url=new URL(base);url.searchParams.set('key',t.object_key);
+     if(bulk){url.searchParams.set('award_audit','1');url.searchParams.set('account_id',t.account_id);}
+     return d.fetcher(url,{method:bulk?'GET':'HEAD',headers:{Authorization:auth,Origin:IR},redirect:'error',signal:AbortSignal.timeout(6000)});
+    };
+    let proof=await requestProof(d.localProof===true?LOCAL:MEDIA);
+    if(d.localProof===true&&proof.status===404)proof=await requestProof(MEDIA);
     if(!proof.ok){if(proof.status===404||proof.status===400)counts.skipped++;else counts.retry++;continue;}
     const parsed=bulk?await proof.json():null;
     const verified=bulk?(parsed?.verified===true?meta(t,parsed.size,parsed.contentType):null):meta(t,Number(proof.headers.get('Content-Length')),proof.headers.get('Content-Type'));
@@ -54,4 +58,4 @@ export async function handlePhoto(req:Request,d:Deps):Promise<Response>{
   return reply(200,{...counts,next:bulk&&targets.length===25?targets[targets.length-1].account_id:null});
  }catch{return reply(403,{error:'Request not authorized or verification unavailable'});}
 }
-if(import.meta.main)Deno.serve(req=>handlePhoto(req,{base:Deno.env.get('SUPABASE_URL')||'',anon:Deno.env.get('SUPABASE_ANON_KEY')||'',service:Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'',fetcher:fetch}));
+if(import.meta.main)Deno.serve(req=>handlePhoto(req,{base:Deno.env.get('SUPABASE_URL')||'',anon:Deno.env.get('SUPABASE_ANON_KEY')||'',service:Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'',fetcher:fetch,localProof:true}));

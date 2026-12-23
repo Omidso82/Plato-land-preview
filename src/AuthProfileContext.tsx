@@ -1,5 +1,6 @@
 import React, {createContext, useContext, useEffect, useMemo, useRef, useState} from 'react';
 import {supabase} from './supabase';
+import {readAvatarMedia} from './profileAvatarMedia.js';
 import {profileFromAuthUser, profileFromDbRow, profileLoadErrorMessage} from './authProfileState.js';
 
 export type SharedProfile = {name:string; platoId:string; avatar:string; loggedIn:boolean};
@@ -19,7 +20,7 @@ const SharedAuthContext=createContext<SharedAuth|null>(null);
 async function resolveAvatar(value:string,userId:string,accessToken:string){
  if(!value||!supabase)return '';
  if(value.startsWith('plato-land/accounts/'+userId+'/avatars/')){
-  try{const response=await fetch('https://plato-land-media-pages.pages.dev/api/profile-avatar?key='+encodeURIComponent(value),{headers:{Authorization:'Bearer '+accessToken},cache:'no-store'});return response.ok?URL.createObjectURL(await response.blob()):''}catch{return ''}
+  const blob=await readAvatarMedia(window.location.origin,true,value,userId,accessToken||'');return blob?URL.createObjectURL(blob):''
  }
  let path=value;
  if(value.startsWith('http://')||value.startsWith('https://')){
