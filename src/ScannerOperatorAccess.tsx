@@ -51,7 +51,7 @@ export default function ScannerOperatorAccess({onChanged}:{onChanged?:()=>void|P
   <p>یک حساب موجود را انتخاب کن. دسترسی فقط به اسکنر تعلق می‌گیرد و برای فعال‌سازی، ایمیل حساب باید تأیید شده باشد.</p>
   <label>جستجوی حساب‌ها<input value={search} onChange={e=>{setSearch(e.target.value);setSelected('')}} placeholder="نام، Plato ID یا ایمیل" disabled={!ready||busy}/></label>
   <label>انتخاب حساب<select value={selected} onChange={e=>setSelected(e.target.value)} disabled={!ready||busy}><option value="">انتخاب کنید</option>{matches.map(a=><option key={a.user_id} value={a.user_id}>{[a.display_name,a.plato_id,a.email].filter(Boolean).join(' · ')}</option>)}</select></label>
-  {account&&<p>{accountName(account,'')} {account.plato_id&&<span dir="ltr">({account.plato_id})</span>} — {labels[rows.find(r=>r.user_id===account.user_id)?.status||'disabled']}</p>}
+  {account&&<p>{accountName(account,'')} {account.plato_id&&<span dir="ltr">({account.plato_id})</span>} — {rows.some(r=>r.user_id===account.user_id)?labels[rows.find(r=>r.user_id===account.user_id)!.status]:'فاقد دسترسی'}</p>}
   {ready&&!matches.length&&<p>حسابی با این مشخصات یافت نشد.</p>}
   <div className="scanner-actions"><button type="button" disabled={!ready||busy||!account||rows.some(r=>r.user_id===selected&&r.status==='approved')} onClick={()=>account&&void change(account.user_id,'approved',accountName(account,account.email||''))}>فعال‌سازی دسترسی اسکنر</button><button type="button" disabled={loading||busy} onClick={()=>void reload()}>به‌روزرسانی فهرست</button></div>
   <p>لینک ورود اپراتور: <a href={scannerUrl} target="_blank" rel="noopener noreferrer" dir="ltr">{scannerUrl}</a></p>
