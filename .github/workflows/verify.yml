@@ -149,7 +149,6 @@ jobs:
       - run: deno test tests/cm99-series4-exact-score.test.ts
       - run: deno test tests/exact-score.test.ts
       - run: deno test tests/series4-telegram-knockout-report.test.ts
-      - run: deno test tests/cm134-telegram-identities.test.mjs
       - run: deno test tests/tournament-knockout.test.ts
       - run: deno test tests/series4-group-scoring.test.ts
       - run: deno test tests/series4-live-qualification.test.ts
@@ -177,6 +176,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Test CM134 Telegram identities and delivery safeguards
+        run: node --experimental-transform-types --test tests/cm134-telegram-identities.test.mjs tests/cm134-server-mock.mjs
       - name: Test CM103 contextual return navigation
         run: node --test tests/cm103-engine-navigation.test.mjs
       - name: Test CM108 player club mobile layout and existing RPC actions
