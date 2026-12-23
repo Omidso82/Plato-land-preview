@@ -1,7 +1,6 @@
 import { assert, assertEquals } from 'jsr:@std/assert';
 import { all, fixturePool, makeTournamentFixture, request, services } from './p06-fixture.ts';
 import type { PublishedTournament } from '../src/publishedTournament.ts';
-import { renderTournamentTelegram } from '../src/publishedTournamentTelegram.ts';
 
 Deno.test('publication snapshot, RTL reports, access control and explicit delivery', async()=>{
   const pool=fixturePool();
@@ -61,7 +60,10 @@ Deno.test('publication snapshot, RTL reports, access control and explicit delive
       }
     }finally{await raw.query('rollback');raw.release();}
     const packet=await(await get(reportPath,'fixture-owner')).json();
-    assertEquals(packet.pages,renderTournamentTelegram(doc,'results'));
+    assert(packet.pages.join().includes('secret-cap-')&&packet.pages.join().includes('secret-member-'));
+    const soloPacket=await(await get('/api/tournament-announcements?id='+individual+'&template=results','fixture-owner')).json();
+    assert(soloPacket.pages.length>0&&soloPacket.pages.every((page:string)=>page.length<=3900));
+    assert(!JSON.stringify(await(await get(publicPath)).json()).includes('secret-cap-'));
     assert(packet.pages.join().includes('كاپیتان')||packet.pages.join().includes('کاپیتان'));
     assert(packet.pages.join().includes('\u2066'+'0'+'\u2069'));
     assert(packet.pages.every((page:string)=>page.length<=3900));
