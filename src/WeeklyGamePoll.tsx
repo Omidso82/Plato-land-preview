@@ -72,7 +72,7 @@ export default function WeeklyGamePoll() {
   const disabled = busy || !poll.is_open || Boolean(poll.own_option) || !token;
   return <section className="weekly-game-poll" dir="rtl" aria-labelledby="weekly-game-poll-title">
     <div className="weekly-poll-head"><div>
-      <h2 id="weekly-game-poll-title">{poll.title}</h2>
+      <h2 id="weekly-game-poll-title">{poll.id==='week-1405-10-10' ? 'تور حذفی بعدی را شما انتخاب کنید' : poll.title}</h2>
       <p>{poll.event_label}</p>
     </div><span className="weekly-poll-prize">{poll.prize_label}</span></div>
     <p className="weekly-poll-deadline">{poll.is_open ? 'رأی‌گیری آزاد تا شنبه ۵ دی، ساعت ۱۲ ظهر به وقت تهران' : 'رأی‌گیری پایان یافت'}</p>
@@ -89,7 +89,7 @@ export default function WeeklyGamePoll() {
       <span>{number(poll.total_votes)} رأی ثبت‌شده</span>
       {poll.is_open&&!poll.own_option&&<button type="button" className="gold-button" disabled={disabled||!selected} onClick={()=>void submit()}>{busy?'در حال ثبت…':'ثبت رأی'}</button>}
     </div>
-    {poll.is_open&&!poll.own_option&&<p className="weekly-poll-note">بدون نیاز به حساب کاربری؛ یک رأی در هر مرورگر. {!token&&'برای ثبت رأی، ذخیره‌سازی محلی مرورگر باید فعال باشد.'}</p>}
+    {poll.is_open&&!poll.own_option&&!token&&<p className="weekly-poll-note">برای ثبت رأی، ذخیره‌سازی محلی مرورگر باید فعال باشد.</p>}
     {poll.own_option&&<p className="weekly-poll-note">رأی این مرورگر: {poll.options.find(o=>o.id===poll.own_option)?.label}</p>}
     {!poll.is_open&&<p className="weekly-poll-winner">{winner?'بازی منتخب: '+winner.label:poll.total_votes===0?'هیچ رأیی ثبت نشده است؛ انتخاب با مدیریت.':'آرای اول برابر است؛ تعیین بازی با مدیریت.'}</p>}
     {message&&<p role="status" className="weekly-poll-note">{message}</p>}
