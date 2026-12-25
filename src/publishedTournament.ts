@@ -11,6 +11,7 @@ export type PublishedResult = TournamentMatchResult & {
   legs?: { first: string; second: string; scores?: readonly [number,number]; forfeitWinner?: 0|1 }[];
 };
 export type PublishedMatch = Omit<TournamentReadMatch,'result'> & {result?:PublishedResult};
+export type PublishedSeedEntry = {rank:number; pot:number; entrant:PublicEntrant; gamesPlayed:number|null; gamesWon:number|null; winRate:number|null};
 export type PublishedTournament = {
   id: string;
   title: string;
@@ -20,6 +21,8 @@ export type PublishedTournament = {
   archived: boolean;
   revision: number;
   roster?: PublishedEntrant[];
+  seeding?: {metric:string; entries:PublishedSeedEntry[]};
+  groupFinalized?: boolean;
   groups?: { id: string; entrants: PublicEntrant[]; standings?: TournamentStanding[]; qualifiers?: PublicEntrant[] }[];
   groupMatches?: PublishedMatch[];
   bracket?: PublicKnockoutReadModel;
@@ -49,7 +52,7 @@ export function publicPublicationInArchive(event:Pick<PublishedTournament,'statu
 export const telegramTemplates = ['overview','schedule','results','knockout'] as const;
 export type TelegramTemplate = typeof telegramTemplates[number];
 export const stageLabel = (stage: string) => ({
-  group:'گروهی',group_playoff:'بازی اضافه',preliminary:'مقدماتی',final:'فینال',third_place:'رده‌بندی',
+  R16:'یک‌هشتم نهایی',R8:'یک‌چهارم نهایی',R4:'نیمه‌نهایی',group:'گروهی',group_playoff:'بازی اضافه',preliminary:'مقدماتی',final:'فینال',third_place:'رده‌بندی',
 }[stage] ?? (/^R[0-9]+$/.test(stage)?'مرحلهٔ '+stage.slice(1)+' نفره':stage));
 export const entrantLabel = (entrant?:PublicEntrant) => entrant?.displayName || 'در انتظار تعیین';
 export function matchLabels(match:PublishedMatch):[string,string] {
@@ -63,4 +66,10 @@ export const EVENT_STATUS: Record<string,string> = {
 export function matchWhen(match:PublishedMatch) {
   return match.scheduledAt ? new Date(match.scheduledAt).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})
     : match.scheduledDate || 'زمان تعیین نشده';
+}
+
+
+/** Keep internal group identifiers unchanged for result and draw commands. */
+export function footballGroupLabel(game:string, groupId:string):string {
+  return game==='football'&&/^G[1-8]$/.test(groupId)?String.fromCharCode(64+Number(groupId.slice(1))):groupId;
 }
