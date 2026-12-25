@@ -4,6 +4,7 @@ export const WEEKDAY_NAMES_FA = ["شنبه","یکشنبه","دوشنبه","سه�
 export interface ScannerReportSource {
   id: string;
   created_at: string;
+  activity_date?: string | null;
   status: string;
   ocr_result: { ids?: unknown } | null;
 }
@@ -56,12 +57,13 @@ function isoAtTehranCalendarDay(date: Date) {
   const iso=`${date.getUTCFullYear()}-${String(date.getUTCMonth()+1).padStart(2,"0")}-${String(date.getUTCDate()).padStart(2,"0")}T12:00:00+03:30`;
   return iso;
 }
+function scanActivityInstant(scan:ScannerReportSource){return scan.activity_date?scan.activity_date+'T12:00:00+03:30':scan.created_at;}
 function reviewedIds(scan: ScannerReportSource): string[] {
   if(scan.status!=="completed"||!Array.isArray(scan.ocr_result?.ids)) return [];
   return [...new Set(scan.ocr_result!.ids.filter((id):id is string=>typeof id==="string"&&id.trim().length>0).map(id=>id))];
 }
 export function buildDailyScannerReport(scans: ScannerReportSource[], dateKey: string): DailyScannerReport {
-  const dayScans=scans.filter(scan=>tehranJalaliDateKey(scan.created_at)===dateKey);
+  const dayScans=scans.filter(scan=>tehranJalaliDateKey(scanActivityInstant(scan))===dateKey);
   const ids=new Set<string>();
   for(const scan of dayScans) for(const id of reviewedIds(scan)) ids.add(id);
   return {jalaliDate:dateKey,ids:[...ids].sort((a,b)=>a.localeCompare(b)),imageCount:dayScans.length};
@@ -71,11 +73,11 @@ export function buildWeeklyScannerReport(scans: ScannerReportSource[], anyDateIn
   const dayKeys=Array.from({length:7},(_,i)=>tehranJalaliDateKey(isoAtTehranCalendarDay(new Date(start.getTime()+i*86400000))));
   const ids=new Map<string,Set<number>>();
   const weekScans=scans.filter(scan=>{
-    const key=tehranJalaliDateKey(scan.created_at);
+    const key=tehranJalaliDateKey(scanActivityInstant(scan));
     return dayKeys.includes(key);
   });
   for(const scan of weekScans){
-    const dayIndex=dayKeys.indexOf(tehranJalaliDateKey(scan.created_at));
+    const dayIndex=dayKeys.indexOf(tehranJalaliDateKey(scanActivityInstant(scan)));
     if(dayIndex<0)continue;
     for(const id of reviewedIds(scan)){
       if(!ids.has(id))ids.set(id,new Set<number>());
