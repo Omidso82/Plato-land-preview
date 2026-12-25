@@ -2,13 +2,14 @@ import {enginePublicationLink,publicationBack,publicPredictionLink,publicDirecto
 import { fetchTournamentApi } from './tournamentApi';
 import { useEffect, useState } from 'react';
 import { entrantLabel, EVENT_STATUS, matchLabels, matchWhen, stageLabel, publicPublicationInArchive,
-  type PublishedMatch, type PublishedTournament } from './publishedTournament';
+  type PublishedMatch, type PublishedTournament, type PublishedSeedEntry } from './publishedTournament';
 import { publicBracketForDiagram } from './publicTournamentReadAdapter';
 import PublicKnockoutDiagram from './PublicKnockoutDiagram';
 import PublicSiteHeader,{PublicSiteFooter} from './PublicSiteHeader';
 import {readTournamentExperience,statusLabel,tehranDate,type Experience} from './PublicTournamentExperience';
 import {persianDisplayText} from './persianDisplayText';
 import './tournamentPublication.css';
+import type {PublicEntrant} from './tournamentReadModel';
 
 type Listing = Pick<PublishedTournament,'id'|'title'|'archived'|'status'|'team'>;
 const fa = (value:number) => Number(value).toLocaleString('fa-IR');
@@ -20,7 +21,7 @@ function MatchList({ matches }: { matches:PublishedMatch[] }) {
     const result=match.result;
     const winner=result?.winnerPublicId?match.slots.find(slot=>slot.entrant?.publicId===result.winnerPublicId)?.entrant:undefined;
     return <li key={match.matchId}>
-      <p>{stageLabel(match.stage)} {match.groupId&&<bdi>{match.groupId}</bdi>} · {matchWhen(match)}</p>
+      <p>{stageLabel(match.stage)} {match.groupId&&<bdi>{match.groupId}</bdi>}{match.stage==='group'&&match.round!=null&&<> · دور {fa(match.round)}</>} · {matchWhen(match)}</p>
       <div className="p06-pair">
         <span><span className="p06-match-identity"><bdi>{a}</bdi>{match.slots[0].entrant?.platoId&&<bdi className="p06-plato-id" dir="ltr">{match.slots[0].entrant.platoId}</bdi>}</span>{result&&<strong aria-label={'امتیاز '+a}>{result.scores[0]===null?'—':fa(result.scores[0])}</strong>}</span>
         <span><span className="p06-match-identity"><bdi>{b}</bdi>{match.slots[1].entrant?.platoId&&<bdi className="p06-plato-id" dir="ltr">{match.slots[1].entrant.platoId}</bdi>}</span>{result&&<strong aria-label={'امتیاز '+b}>{result.scores[1]===null?'—':fa(result.scores[1])}</strong>}</span>
@@ -33,6 +34,29 @@ function MatchList({ matches }: { matches:PublishedMatch[] }) {
       </li>)}</ul></details>}
     </li>;
   })}</ul>;
+}
+
+function PlayerIdentity({entrant}:{entrant:PublicEntrant}) {
+  return <span className="p06-match-identity"><bdi>{entrantLabel(entrant)}</bdi>{entrant.platoId&&<bdi className="p06-plato-id" dir="ltr">{entrant.platoId}</bdi>}</span>;
+}
+const numberOrDash=(value:number|null|undefined)=>value==null?'—':fa(value);
+function Seeding({entries}:{entries:PublishedSeedEntry[]}) {
+  const pots=[...new Set(entries.map(entry=>entry.pot))].sort((a,b)=>a-b);
+  return <section id="p06-seeding"><h2>سیدبندی بازیکنان</h2><p>بر اساس درصد برد فوتبال پیش از قرعه‌کشی</p>
+    <div className="p06-seed-grid">{pots.map(pot=><article key={pot}><h3>سید {fa(pot)}</h3>
+      <table className="p06-seed-table"><thead><tr><th>رتبه</th><th>بازیکن</th><th>بازی</th><th>برد</th><th>درصد برد</th></tr></thead>
+      <tbody>{entries.filter(entry=>entry.pot===pot).map(entry=><tr key={entry.entrant.publicId??entry.rank}>
+        <td>{fa(entry.rank)}</td><td><PlayerIdentity entrant={entry.entrant}/></td><td>{numberOrDash(entry.gamesPlayed)}</td>
+        <td>{numberOrDash(entry.gamesWon)}</td><td>{entry.winRate==null?'—':fa(entry.winRate)+'٪'}</td>
+      </tr>)}</tbody></table>
+    </article>)}</div>
+  </section>;
+}
+function KnockoutPending({finalized}:{finalized:boolean}) {
+  return <section id="p06-knockout"><h2>مراحل حذفی</h2>
+    <p>{finalized?'در انتظار قرعه‌کشی رسمی مرحله حذفی.':'پس از نهایی‌شدن صعود دو بازیکن از هر گروه، قرعه‌کشی حذفی انجام می‌شود.'}</p>
+    <ol className="p06-stage-list">{['یک‌هشتم نهایی','یک‌چهارم نهایی','نیمه‌نهایی','فینال','رده‌بندی'].map(stage=><li key={stage}>{stage}<small>در انتظار تعیین بازی‌ها</small></li>)}</ol>
+  </section>;
 }
 
 export default function TournamentPublicationPage(){
@@ -120,24 +144,29 @@ export default function TournamentPublicationPage(){
       <p>{detail.team?'تیمی':'انفرادی'} · {detail.format==='groups_knockout'?'گروهی و حذفی':'حذفی مستقیم'} · {detail.archived?'بایگانی':EVENT_STATUS[detail.status]}</p>
       {showDetailsFirst&&eventDetails}
       {!detail.groups?.length&&!detail.bracket&&!detail.groupMatches?.length&&!detail.knockoutMatches?.length&&<p className="p06-no-matches">برنامه و نتایج هنوز در این صفحه منتشر نشده‌اند.</p>}
-      {detail.groups?.length>0&&<section><h2>گروه‌ها، برنامه و نتایج</h2>{detail.groups.map(group=><article key={group.id}>
+      {Boolean(detail.seeding?.entries.length)&&<nav className="p06-section-nav" aria-label="بخش‌های مسابقه"><a href="#p06-groups">گروه‌ها و بازی‌ها</a><a href="#p06-seeding">سیدبندی</a><a href="#p06-knockout">مراحل حذفی</a></nav>}
+      {detail.groups?.length>0&&<section id="p06-groups"><h2>گروه‌ها، برنامه و نتایج</h2>{detail.groups.map(group=><article key={group.id}>
         <h3>گروه <bdi>{group.id}</bdi></h3>
-        <p>{group.entrants.map(entrantLabel).join('، ')}</p>
-        {group.standings?.length>0&&<table><thead><tr><th>رتبه</th><th>شرکت‌کننده</th><th>بازی</th><th>امتیاز</th></tr></thead>
-          <tbody>{group.standings.map(row=><tr key={row.entrant.publicId}><td>{fa(row.rank)}</td><td><bdi>{entrantLabel(row.entrant)}</bdi></td>
-            <td>{fa(row.played??0)}</td><td>{fa(row.points??0)}</td></tr>)}</tbody></table>}
+        {!group.standings?.length&&<p>{group.entrants.map(entrantLabel).join('، ')}</p>}
+        {group.standings?.length>0&&<table className={detail.seeding?'p06-football-standings':undefined}><thead><tr><th>رتبه</th><th>بازیکن</th><th>بازی</th>{detail.seeding&&<><th>برد/مساوی/باخت</th><th>تفاضل</th></>}<th>امتیاز</th></tr></thead>
+          <tbody>{group.standings.map(row=><tr key={row.entrant.publicId}><td>{detail.seeding&&!row.played?'—':fa(row.rank)}</td><td><PlayerIdentity entrant={row.entrant}/></td>
+            <td>{fa(row.played??0)}</td>{detail.seeding&&<><td><bdi>{[row.wins,row.draws,row.losses].map(numberOrDash).join('/')}</bdi></td><td>{numberOrDash(row.scoreDifference)}</td></>}<td>{fa(row.points??0)}</td></tr>)}</tbody></table>}
         {group.qualifiers?.length>0&&<p>صعودکنندگان رسمی · {group.qualifiers.map(entrantLabel).join('، ')}</p>}
         <MatchList matches={detail.groupMatches?.filter(match=>match.groupId===group.id)??[]}/>
       </article>)}</section>}
       {detail.podium?.length>0&&<section><h2>رده‌بندی نهایی</h2><ol>{detail.podium.map(row=><li key={row.placement}>
         رتبهٔ {fa(row.placement)} · {row.entrants.map(entrantLabel).join('، ')}</li>)}</ol></section>}
+      {!!detail.seeding?.entries.length&&<Seeding entries={detail.seeding.entries}/>}
+      {!!detail.seeding?.entries.length&&!detail.bracket&&!detail.knockoutMatches?.length&&<KnockoutPending finalized={detail.groupFinalized===true}/>}
+      {detail.bracket&&<span id="p06-knockout"/>}
       {detail.bracket&&<PublicKnockoutDiagram bracket={publicBracketForDiagram(detail.bracket)}/>}
       {detail.knockoutMatches?.length>0&&<section><h2>برنامه و نتایج حذفی</h2><MatchList matches={detail.knockoutMatches}/></section>}
-      {detail.roster?.length>0&&<section><h2>{detail.team?'تیم‌ها':'بازیکنان'}</h2><ul className="p06-roster">
+      {!detail.seeding?.entries.length&&<>{detail.roster?.length>0&&<section><h2>{detail.team?'تیم‌ها':'بازیکنان'}</h2><ul className="p06-roster">
         {detail.roster.map(entrant=><li key={entrant.publicId}><strong><bdi>{entrantLabel(entrant)}</bdi></strong>
           {entrant.members?.length>0&&<ul>{entrant.members.map((member,i)=><li key={i}><bdi>{member.name}</bdi> {member.captain?'· کاپیتان':''}</li>)}</ul>}
-        </li>)}</ul></section>}
+        </li>)}</ul></section>}</>}
       {!showDetailsFirst&&eventDetails}
     </>}
   </main><PublicSiteFooter/></>;
 }
+

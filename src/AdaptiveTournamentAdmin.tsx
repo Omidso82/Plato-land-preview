@@ -14,6 +14,7 @@ import { footballTournamentRulePreset, tournamentRulePreset, withFootballGoalTar
 import { readTournamentRules } from './tournamentRules';
 import type { AdaptiveSnapshot, AdminCommand, AdminEvent, AdminGame, AdminSeries, TournamentDraftDetails } from './adaptiveTournamentContract';
 import './adaptiveTournamentAdmin.css';
+import {footballGroupLabel} from './publishedTournament';
 
 const statuses: Record<string,string> = {draft:'پیش‌نویس',published:'منتشرشده',ongoing:'در جریان',completed:'پایان‌یافته'};
 const stages: Record<string,string> = {preliminary:'مقدماتی',final:'فینال',third_place:'رده‌بندی'};
@@ -463,7 +464,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
         {data.group&&data.groupSeeding&&data.seedCandidates?.length&&data.rules.group&&<details><summary>مشاهدهٔ سیدبندی زمان قرعه‌کشی</summary><GroupSeedingEditor
           key={data.event.id+':historical:'+data.groupSeeding.revision} candidates={data.seedCandidates} saved={data.groupSeeding}
           groupSize={data.rules.group.size} owner={false} busy={false} finalized onSubmit={submit}/></details>}
-        {groups.map(group=><article key={group.groupId} className="p05-group"><h3>گروه <bdi>{group.groupId}</bdi></h3>
+        {groups.map(group=><article key={group.groupId} className="p05-group"><h3>گروه <bdi>{footballGroupLabel(data.rules.game_code,group.groupId)}</bdi></h3>
           <table><thead><tr><th>رتبه</th><th>بازیکن</th><th>امتیاز</th><th>تفاضل</th></tr></thead><tbody>
             {group.standings.map(row=><tr key={row.entrant.playerId}><td>{row.rank}</td><td>{row.entrant.displayName||row.entrant.publicId}</td><td>{row.points}</td><td>{row.scoreFor-row.scoreAgainst}</td></tr>)}</tbody></table>
           <p>صعودکنندگان رسمی {group.officialQualifiers.map(row=>row.displayName||row.publicId).join('، ')||'هنوز تأیید نشده‌اند'}</p>
@@ -543,4 +544,5 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     </section>}
   </main>;
 }
+
 
