@@ -29,7 +29,7 @@ BEGIN
  END IF;
  RETURN NEW;
 END $$;
-REVOKE ALL ON FUNCTION private.scanner_validate_activity_metadata() FROM PUBLIC;
+REVOKE ALL ON FUNCTION private.scanner_validate_activity_metadata() FROM PUBLIC,anon,authenticated;
 CREATE TRIGGER scanner_validate_activity_metadata BEFORE INSERT OR UPDATE OF activity_date,source_mode
  ON public.plato_id_scanner_uploads FOR EACH ROW EXECUTE FUNCTION private.scanner_validate_activity_metadata();
 CREATE OR REPLACE FUNCTION rewards_private.capture_scanner_activity()
@@ -147,4 +147,6 @@ n:=rewards.limit_daily_award(e.player_id,v.id,e.activity_date);
 PERFORM rewards.post_delta(e.player_id,k,n,n,0,0,'Daily activity award',NULL,e.id,v.id);
 RETURN n;
 END; $function$;
+-- Keep private reward functions inaccessible even on databases with permissive defaults.
+REVOKE ALL ON FUNCTION rewards.award_daily_candidate(uuid),rewards.instant_evidence_time(date,text) FROM PUBLIC,anon,authenticated;
 COMMIT;

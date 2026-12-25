@@ -67,7 +67,7 @@ DO $$ BEGIN
  IF (SELECT sum(available) FROM rewards.wallets)<>40 THEN RAISE EXCEPTION 'cap or preactivation overcredit'; END IF;
  IF NOT EXISTS(SELECT 1 FROM rewards.scanner_activity_receipts WHERE review_id='00000000-0000-4000-8000-000000000074' AND status='processed' AND result->>'awarded'='0') THEN RAISE EXCEPTION 'cap not processed correctly'; END IF;
  IF NOT EXISTS(SELECT 1 FROM rewards.scanner_activity_receipts WHERE review_id='00000000-0000-4000-8000-000000000075' AND status='review' AND result->>'reason'='activity_date_outside_activation') THEN RAISE EXCEPTION 'preactivation history accepted'; END IF;
- IF has_function_privilege('authenticated','private.scanner_validate_activity_metadata()','EXECUTE') OR has_function_privilege('authenticated','rewards.award_daily_candidate(uuid)','EXECUTE') THEN RAISE EXCEPTION 'internal permissions exposed'; END IF;
+ IF has_function_privilege('authenticated','private.scanner_validate_activity_metadata()','EXECUTE') OR has_function_privilege('authenticated','rewards.award_daily_candidate(uuid)','EXECUTE') OR has_function_privilege('anon','rewards.instant_evidence_time(date,text)','EXECUTE') OR NOT has_function_privilege('rewards_report_worker','rewards.award_daily_candidate(uuid)','EXECUTE') THEN RAISE EXCEPTION 'internal permissions exposed'; END IF;
  BEGIN
   UPDATE public.plato_id_scanner_uploads SET activity_date=(clock_timestamp() AT TIME ZONE 'Asia/Tehran')::date WHERE id='00000000-0000-4000-8000-000000000061';
   RAISE EXCEPTION 'metadata update was allowed';
