@@ -10,7 +10,7 @@ export interface ScannerProvisionalOcrResult {
   raw_text: string;
   engine: ScannerWorkerSuccess["engine"];
   provider_candidates: ScannerWorkerSuccess["candidates"];
-  extraction_rule: "at_sign_v0.2";
+  extraction_rule: "at_sign_v0.2" | "telegram_line_v1";
   review_required: true;
   extraction_candidates: Array<{ raw_value: string; start: number; end: number }>;
   duplicate_audit: {
@@ -38,10 +38,29 @@ function extractAtSignCandidates(text: string) {
   return candidates;
 }
 
+export type ScannerSourceMode = "plato_group" | "telegram_list";
+
+/** A cropped Telegram bot list has exactly one ID per line. Never guess or join tokens. */
+export function extractTelegramLineCandidates(text: string) {
+  const candidates: Array<{ raw_value: string; start: number; end: number }> = [];
+  const uiWords = new Set(["menu", "message", "connecting", "telegram", "plato", "copy", "forward", "reply", "online", "today", "yesterday"]);
+  // Preserve offsets into the original OCR text, including CRLF separators.
+  for (const match of text.matchAll(/[^\r\n]+/g)) {
+    const line = match[0];
+    const raw = line.trim();
+    const id = raw.startsWith("@") ? raw.slice(1) : raw;
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(id) || uiWords.has(id.toLowerCase())) continue;
+    const start = (match.index ?? 0) + line.indexOf(raw);
+    candidates.push({ raw_value: id, start, end: start + raw.length });
+  }
+  return candidates;
+}
+
 export function adaptScannerWorkerSuccessToReviewPayload(
   result: ScannerWorkerSuccess,
+  mode: ScannerSourceMode = "plato_group",
 ): ScannerProvisionalOcrResult {
-  const extracted = extractAtSignCandidates(result.raw_text);
+  const extracted = mode === "telegram_list" ? extractTelegramLineCandidates(result.raw_text) : extractAtSignCandidates(result.raw_text);
   const firstById = new Map<string, { raw_value: string; scan_id: string; candidate_index: number; start: number; end: number }>();
   const counts = new Map<string, number>();
   const acceptedIds: string[] = [];
@@ -88,7 +107,7 @@ export function adaptScannerWorkerSuccessToReviewPayload(
     raw_text: result.raw_text,
     engine: result.engine,
     provider_candidates: result.candidates,
-    extraction_rule: "at_sign_v0.2",
+    extraction_rule: mode === "telegram_list" ? "telegram_line_v1" : "at_sign_v0.2",
     review_required: true,
     extraction_candidates: extracted,
     duplicate_audit: duplicateAudit,
