@@ -173,20 +173,34 @@ export default function PlatoIdScannerApp({ownerMode=false,embedded=false,existi
    else setMessage(valid.length+' تصویر بررسی شد و آماده آپلود است.');
   }finally{setFileChecking(false);}
  }
- async function deleteScan(row:ScanRow){
-  if(!supabase||!user||busy||(!owner&&(access?.status!=='approved'||row.operator_id!==user.id)))return;
-  if(!window.confirm('این تصویر و تمام اطلاعات وابسته به آن، شامل نتیجه OCR، سوابق بازبینی و تاریخچه پردازش، برای همیشه حذف شود؟ این کار قابل بازگشت نیست.'))return;
-  setBusy(true);setMessage('');
+ const deletionInFlight=useRef(false);
+ async function deleteScans(rows:ScanRow[],all=false){
+  if(!supabase||!user||busy||deletionInFlight.current||!rows.length||(all&&!owner))return;
+  if(!owner&&(access?.status!=='approved'||rows.some(row=>row.operator_id!==user.id)))return;
+  const question=all
+   ? 'همهٔ '+rows.length+' تصویر ذخیره‌شده (از تمام روزها، شامل صف بازبینی) برای همیشه پاک شوند؟ سوابق امتیازدهی و تاریخچه ثبت‌شده محفوظ می‌مانند.'
+   : 'این فایل تصویر برای همیشه پاک شود؟ سوابق امتیازدهی و تاریخچه ثبت‌شده محفوظ می‌مانند.';
+  if(!window.confirm(question))return;
+  deletionInFlight.current=true;setBusy(true);setMessage('');
+  const removed=new Set<string>(),failures:string[]=[];
   try{
-   const stored=await supabase.storage.from(BUCKET).remove([row.storage_path]);
-   if(stored.error)throw new Error('حذف فایل تصویر ناموفق بود: '+stored.error.message);
-   const {error}=await supabase.rpc('delete_plato_id_scanner_upload',{p_scan_id:row.id});
-   if(error)throw new Error('فایل تصویر حذف شد، اما پاک‌سازی سوابق دیتابیس کامل نشد. شناسه تصویر: '+row.id+' · '+error.message);
-   setUploads(prev=>prev.filter(item=>item.id!==row.id));
-   setMessage('تصویر و تمام سوابق وابسته به آن حذف شدند.');
-  }catch(err:any){setMessage(err?.message||'حذف تصویر ناموفق بود.');}
-  finally{setBusy(false);}
+   for(const row of rows){
+    if(['queued','processing'].includes(row.status)){failures.push(row.file_name+': ابتدا پردازش باید پایان یابد.');continue;}
+    try{
+     const stored=await supabase.storage.from(BUCKET).remove([row.storage_path]);
+     if(stored.error)throw new Error('حذف فایل تصویر ناموفق بود: '+stored.error.message);
+     const {error}=await supabase.rpc('delete_plato_id_scanner_upload',{p_scan_id:row.id});
+     if(error)throw new Error('ثبت حذف تصویر کامل نشد؛ دوباره تلاش کنید: '+error.message);
+     removed.add(row.id);
+    }catch(err:any){failures.push(row.file_name+': '+(err?.message||'حذف ناموفق'));}
+   }
+   setUploads(prev=>prev.filter(item=>!removed.has(item.id)));
+   setUploadSuccessRows(prev=>prev.filter(item=>!removed.has(item.id)));
+   setMessage((removed.size?removed.size+' تصویر حذف شد. سوابق امتیازدهی تغییری نکرد. ':'')+(failures.length?failures.length+' تصویر کامل حذف نشد: '+failures.join(' | '):''));
+  }finally{deletionInFlight.current=false;setBusy(false);}
  }
+ function deleteScan(row:ScanRow){void deleteScans([row]);}
+ function deleteAllScans(){void deleteScans([...uploads],true);}
  async function upload(e:React.FormEvent){
   e.preventDefault();if(!supabase||!user||(!owner&&access?.status!=='approved')||!files.length||busy||fileChecking)return;
   if(!activityDate||activityDate>scannerTehranDay()){setMessage('تاریخ فعالیت باید امروز یا قبل از امروز باشد.');return;}
@@ -235,7 +249,7 @@ export default function PlatoIdScannerApp({ownerMode=false,embedded=false,existi
 <div className="scanner-workspace-toolbar"><button type="button" className="scanner-back-button" onClick={()=>setScannerSection('home')}>← بازگشت به داشبورد</button><strong>{{upload:'تصاویر و آپلود',ocr:'استخراج و بررسی',archive:'آرشیو تصاویر',ids:'فهرست نهایی آیدی‌ها',report:'گزارش تلگرام',history:'تاریخچه ارسال',operators:'مدیریت دسترسی اپراتورها'}[scannerSection]}</strong></div>
 {scannerSection==='operators'?<ScannerOperatorAccess onChanged={async()=>{if(!supabase)return;const {data,error}=await supabase.from('plato_id_scanner_access').select('user_id,email,status,requested_at,reviewed_at').order('requested_at',{ascending:false});if(!error)setApplications((data||[]) as AccessRow[]);}}/>
 :scannerSection==='ids'||scannerSection==='report'||scannerSection==='history'?<GlobalUniqueIdsPanel uploads={uploads} mode={scannerSection} onGoReport={()=>setScannerSection('report')}/>
-:<ScannerWorkspaceView view={scannerView} setView={setScannerView} onGoArchive={()=>{setScannerSection('archive');setScannerView('archive');}} sectionMode={scannerSection} archiveDate={archiveDate} setArchiveDate={setArchiveDate} archiveDays={archiveDays} archiveRows={visibleArchiveRows} todayRows={todayRows} activityDate={activityDate} setActivityDate={setActivityDate} sourceMode={sourceMode} setSourceMode={setSourceMode} onReviewApproved={(id:string)=>setApprovedArchiveIds(prev=>new Set([...prev,id]))} todayLabel={todayLabel} uploads={uploads} onDelete={deleteScan} onScanUpdated={(updated:ScanRow)=>setUploads(prev=>prev.map(item=>item.id===updated.id?updated:item))} setFiles={setFiles} setMessage={setMessage} files={files} fileChecking={fileChecking} busy={busy} selectFiles={selectFiles} upload={upload} uploadSuccessRows={uploadSuccessRows} onContinueToOcr={()=>{setUploadSuccessRows([]);setScannerSection('ocr');}} client={supabase} reviewerId={user.id}/>}
+:<ScannerWorkspaceView view={scannerView} setView={setScannerView} onGoArchive={()=>{setScannerSection('archive');setScannerView('archive');}} sectionMode={scannerSection} archiveDate={archiveDate} setArchiveDate={setArchiveDate} archiveDays={archiveDays} archiveRows={visibleArchiveRows} todayRows={todayRows} activityDate={activityDate} setActivityDate={setActivityDate} sourceMode={sourceMode} setSourceMode={setSourceMode} onReviewApproved={(id:string)=>setApprovedArchiveIds(prev=>new Set([...prev,id]))} todayLabel={todayLabel} uploads={uploads} owner={owner} onDeleteAll={deleteAllScans} onDelete={deleteScan} onScanUpdated={(updated:ScanRow)=>setUploads(prev=>prev.map(item=>item.id===updated.id?updated:item))} setFiles={setFiles} setMessage={setMessage} files={files} fileChecking={fileChecking} busy={busy} selectFiles={selectFiles} upload={upload} uploadSuccessRows={uploadSuccessRows} onContinueToOcr={()=>{setUploadSuccessRows([]);setScannerSection('ocr');}} client={supabase} reviewerId={user.id}/>}
 </div>}
    </section>
    :access?.status!=='approved'?<section className="plato-scanner-card"><span className={'scanner-status '+(access?.status||'pending')}>{access?.status==='rejected'?'درخواست رد شده':access?.status==='disabled'?'دسترسی غیرفعال':'در انتظار تأیید مالک'}</span><h1>{access?.status==='rejected'?'درخواست دسترسی تأیید نشد':access?.status==='disabled'?'دسترسی شما غیرفعال است':'حساب شما در صف بررسی است'}</h1><p>{access?.status==='pending'?'ایمیل شما تأیید شده است. پس از بررسی مالک، امکان آپلود فعال می‌شود.':'برای پیگیری با مالک PLATO LAND تماس بگیرید.'}</p></section>
@@ -263,7 +277,7 @@ export default function PlatoIdScannerApp({ownerMode=false,embedded=false,existi
       <div className="scanner-workspace-toolbar"><button type="button" className="scanner-back-button" onClick={()=>{setScannerSection('home');setScannerView('new');}}>← بازگشت به داشبورد</button><strong>{{upload:'تصاویر و آپلود',ocr:'استخراج و بررسی',archive:'آرشیو تصاویر',ids:'فهرست نهایی آیدی‌ها',report:'گزارش تلگرام',history:'تاریخچه ارسال'}[scannerSection]||'فضای کاری اسکنر'}</strong></div>
       {scannerSection==='ids'||scannerSection==='report'||scannerSection==='history'
         ? <GlobalUniqueIdsPanel uploads={uploads} mode={scannerSection} onGoReport={()=>setScannerSection('report')}/>
-        : <ScannerWorkspaceView view={scannerView} setView={setScannerView} onGoArchive={()=>{setScannerSection('archive');setScannerView('archive');}} sectionMode={scannerSection} archiveDate={archiveDate} setArchiveDate={setArchiveDate} archiveDays={archiveDays} archiveRows={visibleArchiveRows} todayRows={todayRows} activityDate={activityDate} setActivityDate={setActivityDate} sourceMode={sourceMode} setSourceMode={setSourceMode} onReviewApproved={(id:string)=>setApprovedArchiveIds(prev=>new Set([...prev,id]))} todayLabel={todayLabel} uploads={uploads} onDelete={deleteScan} onScanUpdated={(updated:ScanRow)=>setUploads(prev=>prev.map(item=>item.id===updated.id?updated:item))} setFiles={setFiles} setMessage={setMessage} files={files} fileChecking={fileChecking} busy={busy} selectFiles={selectFiles} upload={upload} uploadSuccessRows={uploadSuccessRows} onContinueToOcr={()=>{setUploadSuccessRows([]);setScannerSection('ocr');}} client={supabase} reviewerId={user.id}/>
+        : <ScannerWorkspaceView view={scannerView} setView={setScannerView} onGoArchive={()=>{setScannerSection('archive');setScannerView('archive');}} sectionMode={scannerSection} archiveDate={archiveDate} setArchiveDate={setArchiveDate} archiveDays={archiveDays} archiveRows={visibleArchiveRows} todayRows={todayRows} activityDate={activityDate} setActivityDate={setActivityDate} sourceMode={sourceMode} setSourceMode={setSourceMode} onReviewApproved={(id:string)=>setApprovedArchiveIds(prev=>new Set([...prev,id]))} todayLabel={todayLabel} uploads={uploads} owner={owner} onDeleteAll={deleteAllScans} onDelete={deleteScan} onScanUpdated={(updated:ScanRow)=>setUploads(prev=>prev.map(item=>item.id===updated.id?updated:item))} setFiles={setFiles} setMessage={setMessage} files={files} fileChecking={fileChecking} busy={busy} selectFiles={selectFiles} upload={upload} uploadSuccessRows={uploadSuccessRows} onContinueToOcr={()=>{setUploadSuccessRows([]);setScannerSection('ocr');}} client={supabase} reviewerId={user.id}/>
       }
     </div>}
    </section>}
@@ -468,20 +482,26 @@ function GlobalUniqueIdsPanel({uploads,mode='all',onGoReport}:{uploads:ScanRow[]
  </section>;
 }
 
-function ScannerWorkspaceView({view,setView,onGoArchive,sectionMode='all',archiveDate,setArchiveDate,archiveDays,archiveRows,todayRows,todayLabel,activityDate,setActivityDate,sourceMode,setSourceMode,uploads,onDelete,onScanUpdated,onReviewApproved,setFiles,setMessage,files,fileChecking,busy,selectFiles,upload,uploadSuccessRows=[],onContinueToOcr,client,reviewerId}:any){
+function ScannerWorkspaceView({view,setView,onGoArchive,sectionMode='all',archiveDate,setArchiveDate,archiveDays,archiveRows,todayRows,todayLabel,activityDate,setActivityDate,sourceMode,setSourceMode,uploads,owner,onDeleteAll,onDelete,onScanUpdated,onReviewApproved,setFiles,setMessage,files,fileChecking,busy,selectFiles,upload,uploadSuccessRows=[],onContinueToOcr,client,reviewerId}:any){
  return <div className="scanner-flow">
   {sectionMode==='all'&&<GlobalUniqueIdsPanel uploads={uploads}/>}
  {sectionMode==='all'&&<nav className="scanner-view-switch" aria-label="بخش‌های اسکنر">
    <button type="button" className={view==='new'?'active':''} onClick={()=>setView('new')}>＋ اسکن جدید</button>
    <button type="button" className={view==='archive'?'active':''} onClick={()=>setView('archive')}>▤ آرشیو تصاویر <i>{uploads.length}</i></button>
   </nav>}
-  {(sectionMode==='all'||sectionMode==='upload'||sectionMode==='ocr')&&view==='new'?<div className="scanner-new-flow">
+  {(sectionMode==='upload'||sectionMode==='ocr'||(sectionMode==='all'&&view==='new'))?<div className="scanner-new-flow">
    {(sectionMode==='all'||sectionMode==='upload')&&<form id="scanner-upload-new" className="scanner-panel scanner-upload scanner-upload-new" onSubmit={upload}>
     <div className="scanner-section-heading"><span className="scanner-step">۱</span><div><h2>افزودن تصویر جدید</h2><p>هر بار فقط یک تصویر آپلود کن؛ بعد از مشاهده نتیجه، تصویر بعدی را انتخاب کن.</p></div></div>
     <ScannerJalaliDatePicker label="تاریخ واقعی فعالیت" value={activityDate} max={scannerTehranDay()} onChange={setActivityDate}/>
-    <fieldset disabled={busy||fileChecking}><legend>منبع تصویر</legend>
-     <label><input type="radio" name="scanner-source" checked={sourceMode==='plato_group'} onChange={()=>setSourceMode('plato_group')}/> تصویر گروه پلاتو — آیدی‌های دارای @</label>
-     <label><input type="radio" name="scanner-source" checked={sourceMode==='telegram_list'} onChange={()=>setSourceMode('telegram_list')}/> تصویر ربات تلگرام — یک آیدی در هر سطر</label>
+    <fieldset className="scanner-source-options" disabled={busy||fileChecking}><legend>منبع تصویر</legend>
+     <label className={'scanner-source-option'+(sourceMode==='plato_group'?' is-selected':'')}>
+      <input type="radio" name="scanner-source" value="plato_group" checked={sourceMode==='plato_group'} onChange={()=>setSourceMode('plato_group')}/>
+      <span className="scanner-source-copy"><strong>تصویر گروه پلاتو</strong><small>استخراج آیدی‌های دارای <bdi dir="ltr">@</bdi></small></span>
+     </label>
+     <label className={'scanner-source-option'+(sourceMode==='telegram_list'?' is-selected':'')}>
+      <input type="radio" name="scanner-source" value="telegram_list" checked={sourceMode==='telegram_list'} onChange={()=>setSourceMode('telegram_list')}/>
+      <span className="scanner-source-copy"><strong>تصویر ربات تلگرام</strong><small>استخراج یک آیدی از هر سطر</small></span>
+     </label>
     </fieldset>
     {sourceMode==='telegram_list'&&<p>فقط بخش فهرست آیدی‌ها را در تصویر نگه دار. پیش از تأیید، آیدی‌های استخراج‌شده را با تصویر مطابقت بده.</p>}
     <label className="scanner-drop"><span className="scanner-upload-icon">↑</span><strong>انتخاب یک تصویر برای اسکن</strong><small>{fileChecking?'در حال بررسی تصویر…':files.length?'یک تصویر معتبر آماده آپلود است.':'JPG، PNG یا WEBP · حداکثر ۱۵ مگابایت'}</small><input id="plato-scanner-files" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e:any)=>void selectFiles(e.target.files)}/></label>
@@ -491,11 +511,12 @@ function ScannerWorkspaceView({view,setView,onGoArchive,sectionMode='all',archiv
    </form>}
    {(sectionMode==='all'||sectionMode==='ocr')&&<ScannerOcrQueue rows={uploads.filter((row:ScanRow)=>['uploaded','queued','needs_review'].includes(row.status))} client={client} reviewerId={reviewerId} onDelete={onDelete} onScanUpdated={onScanUpdated} onReviewApproved={onReviewApproved} onGoArchive={onGoArchive}/>}
   </div>:null}
-  {(sectionMode==='all'||sectionMode==='archive')&&view==='archive'?<section className="scanner-panel scanner-archive-panel">
+  {(sectionMode==='archive'||(sectionMode==='all'&&view==='archive'))?<section className="scanner-panel scanner-archive-panel">
    <div className="scanner-section-heading"><span className="scanner-step">▤</span><div><h2>آرشیو اسکن‌ها</h2><p>سوابق را بر اساس روز انتخاب کن و نتیجه هر تصویر را دوباره ببین.</p></div></div>
    <label className="scanner-archive-filter">انتخاب روز<select value={archiveDate} onChange={(e:any)=>setArchiveDate(e.target.value)}><option value="all">همه روزها</option>{archiveDays.map((d:string)=><option value={d} key={d}>{d.replace(/\d/g,n=>'۰۱۲۳۴۵۶۷۸۹'[Number(n)])}</option>)}</select></label>
    <div className="scanner-archive-summary"><strong>{archiveRows.length}</strong><span>تصویر در این فهرست</span></div>
-   <ScannerArchiveList rows={archiveRows} client={client} reviewerId={reviewerId} onDelete={onDelete}/>
+   {owner&&uploads.length>0&&<div className="scanner-archive-cleanup"><button type="button" className="scanner-ghost scanner-delete-button" disabled={busy} onClick={onDeleteAll}>حذف همه تصاویر اسکنر ({uploads.length.toLocaleString('fa-IR')})</button><small>تمام روزها، شامل تصاویر در صف بازبینی؛ امتیازهای باشگاه محفوظ می‌مانند.</small></div>}
+   <ScannerArchiveList rows={archiveRows} client={client} reviewerId={reviewerId} onDelete={onDelete} busy={busy}/>
   </section>:null}
  </div>;
 }
@@ -539,11 +560,11 @@ function ScannerOcrQueue({rows,client,reviewerId,onDelete,onScanUpdated,onReview
    </>}
  </section>;
 }
-function ScannerArchiveList({rows,client,reviewerId,onDelete}:{rows:ScanRow[];client:any;reviewerId:string;onDelete:(row:ScanRow)=>void}){
+function ScannerArchiveList({rows,client,reviewerId,onDelete,busy}:{rows:ScanRow[];client:any;reviewerId:string;onDelete:(row:ScanRow)=>void;busy:boolean}){
  if(!rows.length)return <div className="scanner-empty-state"><strong>تصویری در این بازه وجود ندارد</strong><small>با انتخاب روز دیگر یا «همه روزها» سوابق را بررسی کن.</small></div>;
- return <div className="scanner-archive-grid">{rows.map(row=><ScannerArchiveCard key={row.id} row={row} client={client} reviewerId={reviewerId} onDelete={onDelete}/>)}</div>;
+ return <div className="scanner-archive-grid">{rows.map(row=><ScannerArchiveCard key={row.id} row={row} client={client} reviewerId={reviewerId} onDelete={onDelete} busy={busy}/>)}</div>;
 }
-function ScannerArchiveCard({row,client,reviewerId,onDelete}:{row:ScanRow;client:any;reviewerId:string;onDelete:(row:ScanRow)=>void}){
+function ScannerArchiveCard({row,client,reviewerId,onDelete,busy}:{row:ScanRow;client:any;reviewerId:string;onDelete:(row:ScanRow)=>void;busy:boolean}){
  const [history,setHistory]=useState<any[]>([]),[imageUrl,setImageUrl]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const [editing,setEditing]=useState(false),[draft,setDraft]=useState(''),[note,setNote]=useState(''),[saving,setSaving]=useState(false),[message,setMessage]=useState('');
  const [expanded,setExpanded]=useState(false),[retryKey,setRetryKey]=useState(0);
@@ -592,6 +613,7 @@ function ScannerArchiveCard({row,client,reviewerId,onDelete}:{row:ScanRow;client
    <span className="scanner-archive-card-state">{statusLabel}</span>
    <span className="scanner-archive-chevron">{expanded?'−':'+'}</span>
   </button>
+  <div className="scanner-archive-delete-row"><button type="button" className="scanner-ghost scanner-delete-button" disabled={busy||saving||['queued','processing'].includes(row.status)} onClick={()=>onDelete(row)}>حذف تصویر</button></div>
   {expanded&&<div className="scanner-archive-detail">
    {loading?<div className="scanner-empty-state">در حال بارگذاری تصویر و سوابق…</div>:<>
     {error&&<div className="scanner-review-error" role="alert"><p>{error}</p><button type="button" className="scanner-primary" onClick={()=>setRetryKey(value=>value+1)}>تلاش دوباره برای بارگذاری جزئیات</button></div>}
@@ -633,7 +655,6 @@ function ScannerArchiveCard({row,client,reviewerId,onDelete}:{row:ScanRow;client
        <div className="scanner-archive-edit-actions"><button type="button" className="scanner-ghost" disabled={saving} onClick={()=>{setEditing(false);setDraft(scannerReviewText(latest?.canonical_ids??row.ocr_result?.ids??[]));}}>انصراف</button><button type="button" className="scanner-primary" disabled={saving||!draft.trim()} onClick={()=>void saveRevision()}>{saving?'در حال ثبت…':'ثبت نسخه جدید در آرشیو'}</button></div>
       </div>}
      {message&&<p className="scanner-archive-success" role="status">{message}</p>}
-     <button type="button" className="scanner-ghost scanner-delete-button" onClick={()=>onDelete(row)}>حذف تصویر و سوابق آن</button>
     </section>
    </>}
   </div>}
@@ -721,7 +742,7 @@ function UploadList({rows,client,reviewerId,onDelete,onScanUpdated}:{rows:ScanRo
  return <article className="scanner-review-card">
   <div className="scanner-review-heading"><div><strong>{scan.file_name}</strong><small>{new Date(scan.created_at).toLocaleString('fa-IR')} · {(scan.file_size/1024/1024).toFixed(2)} MB</small></div><span className="scanner-status">{latest?'تأیید انسانی ثبت‌شده · نسخه '+latest.revision:scan.status==='needs_review'&&scan.ocr_result?.outcome==='succeeded'?'در انتظار بازبینی انسانی':scan.status==='uploaded'?'در انتظار اولین پردازش OCR':scan.status==='queued'?'پردازش OCR در صف':scan.status}</span></div>
   {scan.activity_date&&<p>تاریخ فعالیت: {new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'full',timeZone:'Asia/Tehran'}).format(new Date(scannerActivityInstant(scan)))} · {scan.source_mode==='telegram_list'?'ربات تلگرام':'گروه پلاتو'}</p>}
-  <div className="scanner-review-meta"><button type="button" className="scanner-ghost scanner-delete-button" disabled={busy||dispatchBusy} onClick={()=>onDelete(scan)}>حذف تصویر و سوابق آن</button></div>
+  <div className="scanner-review-meta"><button type="button" className="scanner-ghost scanner-delete-button" disabled={busy||dispatchBusy} onClick={()=>onDelete(scan)}>حذف تصویر</button></div>
   {imageUrl&&<a className="scanner-image-link" href={imageUrl} target="_blank" rel="noreferrer"><img src={imageUrl} alt={'تصویر اصلی '+scan.file_name}/></a>}
   {scan.ocr_result?.duplicate_audit&&<details className="scanner-review-history scanner-duplicate-audit">
    <summary>گزارش تکراری‌ها: {scan.ocr_result.duplicate_audit.duplicate_count??0} مورد · {scan.ocr_result.duplicate_audit.unique_count??0} شناسه یکتا</summary>

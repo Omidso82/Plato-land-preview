@@ -1,0 +1,26 @@
+name: CM139 scanner archive
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/20261225140000_cm139_scanner_image_archive_delete.sql'
+      - 'tests/cm139/**'
+      - '.github/workflows/cm139-scanner-archive.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: localtest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/cm139/archive-delete.sql
+        env:
+          PGPASSWORD: localtest
