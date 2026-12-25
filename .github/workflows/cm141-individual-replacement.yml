@@ -1,0 +1,26 @@
+name: CM141 owner replacement
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/20261225190000_cm141_owner_individual_replacement.sql'
+      - 'tests/cm141/**'
+      - '.github/workflows/cm141-individual-replacement.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: localtest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/cm141/owner-replacement.sql
+        env:
+          PGPASSWORD: localtest

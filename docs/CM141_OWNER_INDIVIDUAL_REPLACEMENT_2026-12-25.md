@@ -1,0 +1,7 @@
+# CM141 — Owner-attested individual tournament replacement — 2026-12-25
+
+Owner approved an atomic replacement feature for new confirmed profiles, only before start/draw, without reopening signup or locking roster. Prior registration guards and CM137 narrowly scoped reinstatement remain intact. Historical outgoing registration remains withdrawn; the incoming registration is new and uses existing pending → approved pathway, including club registration credit and standard notifications.
+
+Only the confirmed authenticated owner can preview and apply via the public invoker RPCs. The private core is unavailable to application roles; the existing postgres maintenance role may execute only with explicit owner authorization. Owner attests actual player consent to latest rules; audit explicitly distinguishes that from a player-submitted registration. No photo evidence is fabricated, and tournaments requiring a screenshot are excluded. The private xid8 context permits only matching atomic steps; no direct client permissions, no RLS disable, no generic registration bypass. Capacity, exact canonical profile + unique account, eligibility, no reserves/pending entries, closed signup, no seed/draw, unchanged identity/rules and pre-start checks fail closed. No existing points are deleted; permitted pre-start withdrawals remain non-penalized.
+
+The SQL test fixture is synthetic. No actual player IDs occur in source. Website release is IR ONLY, R114 binding required. Live data changes and test/deploy outcomes will be recorded separately in private operations tracking.
