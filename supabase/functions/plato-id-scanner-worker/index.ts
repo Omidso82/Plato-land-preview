@@ -46,7 +46,7 @@ Deno.serve(async (request: Request) => {
   const startedAt = new Date().toISOString();
   try {
     const { data: upload, error: uploadError } = await admin.from("plato_id_scanner_uploads")
-      .select("id,operator_id,storage_path,content_type,file_size,status")
+      .select("id,operator_id,storage_path,content_type,file_size,status,source_mode")
       .eq("id", job.scan_id).maybeSingle();
     if (uploadError || !upload || upload.status !== "queued") throw new Error("SCANNER_UPLOAD_NOT_PROCESSABLE");
 
@@ -71,7 +71,7 @@ Deno.serve(async (request: Request) => {
       },
     });
     ocr.finished_at = new Date().toISOString();
-    const reviewPayload = { ...ocr, ...adaptScannerWorkerSuccessToReviewPayload(ocr) };
+    const reviewPayload = { ...ocr, ...adaptScannerWorkerSuccessToReviewPayload(ocr, upload.source_mode === "telegram_list" ? "telegram_list" : "plato_group") };
     const { error: completeError } = await admin.rpc("complete_plato_id_scanner_ocr_job", {
       p_job_id: job.id, p_attempt: job.attempt, p_worker_id: workerId,
       p_source_sha256: digest, p_result: reviewPayload,
