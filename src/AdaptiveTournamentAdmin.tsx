@@ -4,6 +4,7 @@ import { iranJalaliDateTimeToIso, formatIranJalaliDateInput, formatIranClockInpu
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from './supabase';
 import RewardsWithdrawalIncident from './RewardsWithdrawalIncident';
+import OwnerIndividualReplacement from './OwnerIndividualReplacement';
 import { GroupSeedingEditor } from './GroupSeedingEditor';
 import UniversalPredictionPage from './UniversalPredictionPage';
 import { readGroupStage } from './tournamentGroupStage';
@@ -443,6 +444,8 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
           {act('تأیید درخواست',{kind:'review',registrationId:row.id,approved:true},row.is_reserve?'ابتدا متقاضی باید از صف ارتقا یابد.':!row.eligible?'متقاضی واجد شرایط نیست.':undefined)}
           {act('رد درخواست',{kind:'review',registrationId:row.id,approved:false})}
         </div>}
+        {data.owner&&!readOnly&&data.event.status==='published'&&!data.registrationOpen&&!data.rosterLocked&&!data.group&&!data.knockout&&!data.groupSeeding&&data.rules.capacity_unit==='players'&&data.details?.requireProfileScreenshot!==true&&row.status==='approved'&&!row.is_reserve&&!(data.roster??[]).some(entry=>['pending','registered','approved'].includes(entry.status)&&(entry.is_reserve||entry.status!=='approved'))&&
+          <OwnerIndividualReplacement tournamentId={data.event.id} registrationId={row.id} disabled={busy} onApplied={()=>{setNotice('جایگزینی بازیکن ثبت شد.');setError('');reload(old=>old+1);}}/>}
         {data.capacityManagement?.canWithdraw&&['pending','approved','registered'].includes(row.status)&&
           <button type="button" className="outline-button" disabled={busy} onClick={()=>{
             if(window.confirm('آیا حذف این شرکت‌کننده از مسابقه قطعی است؟ سابقه باقی می‌ماند و در صورت خالی شدن ظرفیت، ذخیره واجد شرایط ارتقا می‌یابد.'))void submit({kind:'record-withdrawal',registrationId:row.id});
@@ -540,3 +543,4 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     </section>}
   </main>;
 }
+
