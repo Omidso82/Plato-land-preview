@@ -29,3 +29,17 @@
 .p06-match-identity>bdi{display:block;width:100%;text-align:right;overflow-wrap:anywhere;min-width:0}
 .p06-match-identity>.p06-plato-id{font-size:.8em;color:#b9b3a5;line-height:1.35;direction:ltr}
 .p06-pair>span>strong{flex:none;align-self:center}
+
+
+.p06-section-nav{display:flex;flex-wrap:wrap;gap:.45rem;margin-block:1rem}
+.p06-section-nav>a{border:1px solid #625033;border-radius:.5rem;padding:.45rem .7rem;color:var(--gold,#e5bf74);text-decoration:none}
+.p06-seed-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr));gap:.75rem}
+.p06-page :is(.p06-seed-table,.p06-football-standings){font-size:.87rem;font-variant-numeric:tabular-nums}
+.p06-page :is(.p06-seed-table,.p06-football-standings) :is(td,th){padding:.35rem .15rem;text-align:center;vertical-align:middle}
+.p06-page :is(.p06-seed-table,.p06-football-standings) :is(td,th):nth-child(2){width:33%;text-align:right}
+.p06-page .p06-football-standings :is(td,th):nth-child(4){width:21%}
+.p06-page .p06-football-standings :is(td,th):first-child{width:9%}
+.p06-page .p06-stage-list{list-style:none;padding:0;display:grid;gap:.5rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}
+.p06-stage-list>li{padding:.75rem;border:1px solid #625033;border-radius:.65rem;background:#18191c}
+.p06-stage-list small{display:block;color:#b9b3a5;margin-top:.3rem}
+@media(max-width:420px){.p06-page :is(.p06-seed-table,.p06-football-standings){font-size:.74rem}.p06-page :is(.p06-seed-table,.p06-football-standings) :is(td,th){padding:.3rem .1rem}}
