@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { requestGoogleVisionOcr, GoogleVisionRequestError } from "../_shared/plato-id-scanner-google-vision-client.ts";
-import { scannerSha256, validateScannerStoredObject, SCANNER_BUCKET } from "../_shared/plato-id-scanner-dispatch-validation.ts";
-import { adaptScannerWorkerSuccessToReviewPayload } from "../_shared/plato-id-scanner-result-adapter.ts";
+import { requestGoogleVisionOcr, GoogleVisionRequestError } from "./_shared/plato-id-scanner-google-vision-client.ts";
+import { scannerSha256, validateScannerStoredObject, SCANNER_BUCKET } from "./_shared/plato-id-scanner-dispatch-validation.ts";
+import { adaptScannerWorkerSuccessToReviewPayload } from "./_shared/plato-id-scanner-result-adapter.ts";
 
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 

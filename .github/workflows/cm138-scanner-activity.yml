@@ -1,0 +1,37 @@
+name: CM138 scanner activity
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/20261225110000_cm138_scanner_activity_dates.sql'
+      - 'tests/cm138/**'
+      - 'tests/cm138-scanner-source.test.mjs'
+      - 'supabase/functions/plato-id-scanner-worker/**'
+      - 'supabase/functions/plato-id-scanner-telegram-report/**'
+      - '.github/workflows/cm138-scanner-activity.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: localtest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/cm138-scanner-source.test.mjs
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check --node-modules-dir=none supabase/functions/plato-id-scanner-worker/index.ts supabase/functions/plato-id-scanner-telegram-report/index.ts
+      - run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/cm138/selected-activity.sql
+        env:
+          PGPASSWORD: localtest
