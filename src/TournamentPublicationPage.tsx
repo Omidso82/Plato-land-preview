@@ -158,12 +158,13 @@ export default function TournamentPublicationPage(){
         رتبهٔ {fa(row.placement)} · {row.entrants.map(entrantLabel).join('، ')}</li>)}</ol></section>}
       {!!detail.seeding?.entries.length&&<Seeding entries={detail.seeding.entries}/>}
       {!!detail.seeding?.entries.length&&!detail.bracket&&!detail.knockoutMatches?.length&&<KnockoutPending finalized={detail.groupFinalized===true}/>}
-      {detail.bracket&&<section id="p06-knockout"><PublicKnockoutDiagram bracket={publicBracketForDiagram(detail.bracket)}/></section>}
+      {detail.bracket&&<span id="p06-knockout"/>}
+      {detail.bracket&&<PublicKnockoutDiagram bracket={publicBracketForDiagram(detail.bracket)}/>}
       {detail.knockoutMatches?.length>0&&<section><h2>برنامه و نتایج حذفی</h2><MatchList matches={detail.knockoutMatches}/></section>}
-      {!detail.seeding?.entries.length&&detail.roster?.length>0&&<section><h2>{detail.team?'تیم‌ها':'بازیکنان'}</h2><ul className="p06-roster">
+      {!detail.seeding?.entries.length&&<>{detail.roster?.length>0&&<section><h2>{detail.team?'تیم‌ها':'بازیکنان'}</h2><ul className="p06-roster">
         {detail.roster.map(entrant=><li key={entrant.publicId}><strong><bdi>{entrantLabel(entrant)}</bdi></strong>
           {entrant.members?.length>0&&<ul>{entrant.members.map((member,i)=><li key={i}><bdi>{member.name}</bdi> {member.captain?'· کاپیتان':''}</li>)}</ul>}
-        </li>)}</ul></section>}
+        </li>)}</ul></section>}</>}
       {!showDetailsFirst&&eventDetails}
     </>}
   </main><PublicSiteFooter/></>;
