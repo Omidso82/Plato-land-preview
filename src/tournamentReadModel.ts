@@ -37,6 +37,12 @@ export type TournamentStanding = {
   rank: number;
   played?: number;
   points?: number;
+  wins?: number;
+  draws?: number;
+  losses?: number;
+  scoreDifference?: number;
+  scoreFor?: number;
+  scoreAgainst?: number;
 };
 
 export type TournamentReadModel = {
@@ -46,3 +52,4 @@ export type TournamentReadModel = {
   matches: readonly TournamentReadMatch[];
   standings?: readonly TournamentStanding[];
 };
+
