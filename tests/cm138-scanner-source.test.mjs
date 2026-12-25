@@ -24,7 +24,7 @@ test('candidate offsets refer back to raw OCR line',()=>{
   assert.equal(text.slice(candidates[0].start,candidates[0].end),'Ab_123');
   assert.equal(text.slice(candidates[1].start,candidates[1].end),'@XY');
 });
-import {buildDailyScannerReport,buildWeeklyScannerReport,tehranJalaliDateKey} from '../src/plato-id-scanner-reports.ts';
+import {buildDailyScannerReport,buildWeeklyScannerReport,tehranJalaliDateKey,adjacentPersianMonth} from '../src/plato-id-scanner-reports.ts';
 test('selected day is used for reporting rather than upload date',()=>{
  const date='2026-12-19';
  const scan={id:'synthetic',created_at:'2026-12-25T10:00:00Z',activity_date:date,status:'completed',ocr_result:{ids:['Example_2']}};
@@ -37,4 +37,14 @@ test('selected day is used for reporting rather than upload date',()=>{
 test('legacy scan grouping remains based on upload date',()=>{
  const scan={id:'legacy',created_at:'2026-12-25T10:00:00Z',status:'completed',ocr_result:{ids:['Legacy_1']}};
  assert.deepEqual(buildDailyScannerReport([scan],tehranJalaliDateKey(scan.created_at)).ids,['Legacy_1']);
+});
+
+test('calendar arrows visit exactly the adjacent Persian month at both early and late dates',()=>{
+  const early=new Date('2026-12-25T12:00:00Z');
+  const azar=adjacentPersianMonth(early,-1);
+  assert.equal(tehranJalaliDateKey(azar.toISOString()),'1405/09/01');
+  assert.equal(tehranJalaliDateKey(adjacentPersianMonth(azar,1).toISOString()),'1405/10/01');
+  const late=new Date('2027-01-19T12:00:00Z');
+  assert.equal(tehranJalaliDateKey(adjacentPersianMonth(late,1).toISOString()),'1405/11/01');
+  assert.equal(tehranJalaliDateKey(adjacentPersianMonth(late,-1).toISOString()),'1405/09/01');
 });

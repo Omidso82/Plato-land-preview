@@ -42,6 +42,26 @@ function tehranCalendarDate(value: string) {
   const date = validDate(value), p = parts(gregorianParts,date);
   return {year:Number(p.year),month:Number(p.month),day:Number(p.day),jalali:parts(jalaliParts,date)};
 }
+/** Move to an adjacent Persian month without skipping one at either boundary. */
+export function adjacentPersianMonth(value: Date, direction: -1 | 1): Date {
+  const format = new Intl.DateTimeFormat("en-US-u-ca-persian-nu-latn", {
+    timeZone: "UTC", year: "numeric", month: "numeric", day: "numeric",
+  });
+  const first = new Date(value);
+  first.setUTCHours(12, 0, 0, 0);
+  for (let i=0; i<32 && Number(parts(format,first).day)!==1; i++) {
+    first.setUTCDate(first.getUTCDate()-1);
+  }
+  if(direction===-1){
+    first.setUTCDate(first.getUTCDate()-1);
+    for(let i=0;i<32 && Number(parts(format,first).day)!==1;i++){
+      first.setUTCDate(first.getUTCDate()-1);
+    }
+  } else {
+    do { first.setUTCDate(first.getUTCDate()+1); } while(Number(parts(format,first).day)!==1);
+  }
+  return first;
+}
 export function tehranJalaliDateKey(value: string): string {
   const p=tehranCalendarDate(value).jalali;
   return `${p.year}/${p.month}/${p.day}`;
