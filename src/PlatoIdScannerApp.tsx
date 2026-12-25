@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react'
 import { supabase } from './supabase';
 import ScannerOperatorAccess from './ScannerOperatorAccess';
 import './plato-id-scanner.css';
+import { adjacentPersianMonth } from './plato-id-scanner-reports';
 import { parseScannerReviewDraft } from './plato-id-scanner-review';
 import { auditScannerBatchDuplicates } from './plato-id-scanner-duplicate-audit';
 import { appendScannerReviewRevision, loadScannerReviewRevisions, scannerReviewText } from './plato-id-scanner-review-store';
@@ -72,9 +73,9 @@ function ScannerJalaliDatePicker({label,value,onChange,max}:{label:string;value:
   </button>
   {open&&<div className="scanner-jalali-calendar" dir="rtl">
    <div className="scanner-jalali-calendar-head">
-    <button type="button" aria-label="ماه قبل" onClick={()=>{const d=new Date(viewDate);d.setUTCDate(d.getUTCDate()-35);setViewDate(d);}}>‹</button>
+    <button type="button" aria-label="ماه قبل" onClick={()=>{setViewDate(adjacentPersianMonth(viewDate,-1));}}>‹</button>
     <strong>{monthLabel}</strong>
-    <button type="button" aria-label="ماه بعد" onClick={()=>{const d=new Date(viewDate);d.setUTCDate(d.getUTCDate()+35);setViewDate(d);}}>›</button>
+    <button type="button" aria-label="ماه بعد" onClick={()=>{setViewDate(adjacentPersianMonth(viewDate,1));}}>›</button>
    </div>
    <div className="scanner-jalali-calendar-grid">
     {weekdays.map((day,i)=><span className="scanner-jalali-weekday" key={i}>{day}</span>)}
