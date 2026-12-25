@@ -120,7 +120,7 @@ Deno.serve(async (request: Request) => {
     };
     const firstDay=localDay(from),lastDay=localDay(new Date(Date.parse(to)-1).toISOString());
     const scans=await allRows(admin,"plato_id_scanner_uploads","id,created_at,activity_date,status,operator_id",(q:any)=>{
-      let filtered=q.or(`and(activity_date.is.null,created_at.gte.${from},created_at.lt.${to}),and(activity_date.gte.${firstDay},activity_date.lte.${lastDay})`).order("created_at",{ascending:true}).order("id",{ascending:true});
+      let filtered=q.is("image_deleted_at",null).or(`and(activity_date.is.null,created_at.gte.${from},created_at.lt.${to}),and(activity_date.gte.${firstDay},activity_date.lte.${lastDay})`).order("created_at",{ascending:true}).order("id",{ascending:true});
       if(!isOwner) filtered=filtered.eq("operator_id",auth.user.id);
       return filtered;
     });

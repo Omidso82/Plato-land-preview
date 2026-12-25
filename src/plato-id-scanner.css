@@ -387,3 +387,21 @@
 .scanner-operator-manager .scanner-actions button{padding:9px 12px;border:1px solid #927743;border-radius:8px;background:#27231a;color:#f5dc97;font:inherit}
 .scanner-operator-manager button:disabled{opacity:.5;cursor:not-allowed}
 .scanner-operator-manager a{color:#e8c976;overflow-wrap:anywhere}
+
+
+/* CM139: two separate full-width RTL source choices and accessible archive actions. */
+.scanner-upload .scanner-source-options{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-inline-size:0;margin:0;padding:0;border:0;direction:rtl}
+.scanner-source-options legend{float:none;width:auto;margin:0 0 10px;padding:0;color:#e5ca86;font-size:13px;font-weight:700}
+.scanner-upload .scanner-source-option{display:grid;grid-template-columns:22px minmax(0,1fr);align-items:center;gap:12px;width:100%;min-width:0;box-sizing:border-box;margin:0;padding:14px 15px;border:1px solid #55462f;border-radius:12px;background:#191815;cursor:pointer;text-align:right}
+.scanner-upload .scanner-source-option.is-selected{border-color:#e4bd64;background:#2c2415;box-shadow:inset 0 0 0 1px #b88d3d44}
+.scanner-upload .scanner-source-option input[type=radio]{appearance:auto;display:block;box-sizing:border-box;width:20px;height:20px;min-width:20px;margin:0;padding:0;border:0;accent-color:#e4bd64;cursor:pointer}
+.scanner-source-option:focus-within{outline:2px solid #e4bd64;outline-offset:2px}
+.scanner-source-copy{display:grid;gap:5px;min-width:0}
+.scanner-source-copy strong{font-size:14px;color:#f5eddd;line-height:1.55}
+.scanner-source-copy small{font-size:12px;color:#c5b79e;line-height:1.65;overflow-wrap:anywhere}
+.scanner-source-options:disabled .scanner-source-option{opacity:.55;cursor:not-allowed}
+.scanner-archive-cleanup{display:grid;gap:8px;margin:12px 0 16px}
+.scanner-archive-cleanup small{font-size:12px;color:#b9aa94;line-height:1.7}
+.scanner-archive-delete-row{display:flex;justify-content:flex-end;padding:0 12px 12px}
+.scanner-archive-delete-row .scanner-delete-button,.scanner-archive-cleanup .scanner-delete-button{color:#f3b4a9;border-color:#80504a;font-size:12px;min-height:44px}
+.scanner-archive-cleanup .scanner-delete-button:disabled,.scanner-archive-delete-row .scanner-delete-button:disabled{opacity:.5;cursor:not-allowed}
