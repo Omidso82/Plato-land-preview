@@ -114,14 +114,19 @@ Deno.serve(async (request: Request) => {
     periodKey=start!+".."+nextDate(end!,-1);
   }
   try {
-    const scans=await allRows(admin,"plato_id_scanner_uploads","id,created_at,status,operator_id",(q:any)=>{
-      let filtered=q.gte("created_at",from).lt("created_at",to).order("created_at",{ascending:true});
+    const localDay=(instant:string)=>{
+      const p=new Intl.DateTimeFormat("en-US",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(instant));
+      return ["year","month","day"].map(type=>p.find(x=>x.type===type)?.value||"").join("-");
+    };
+    const firstDay=localDay(from),lastDay=localDay(new Date(Date.parse(to)-1).toISOString());
+    const scans=await allRows(admin,"plato_id_scanner_uploads","id,created_at,activity_date,status,operator_id",(q:any)=>{
+      let filtered=q.or(`and(activity_date.is.null,created_at.gte.${from},created_at.lt.${to}),and(activity_date.gte.${firstDay},activity_date.lte.${lastDay})`).order("created_at",{ascending:true}).order("id",{ascending:true});
       if(!isOwner) filtered=filtered.eq("operator_id",auth.user.id);
       return filtered;
     });
     const scanIds=scans.map(x=>x.id);
     const revisions=scanIds.length?await allRows(admin,"plato_id_scanner_review_revisions","scan_id,revision,status,canonical_ids",(q:any)=>q.in("scan_id",scanIds).eq("status","approved").order("revision",{ascending:true})): [];
-    const days=buildDailyScannerGroups(scans,revisions);
+    const days=buildDailyScannerGroups(scans.map(x=>({...x,created_at:x.activity_date?x.activity_date+"T12:00:00+03:30":x.created_at})),revisions);
     const ids=[...new Set(days.flatMap((day)=>day.ids))];
     const idCount=days.reduce((sum,day)=>sum+day.ids.length,0);
     const reviewedImages=days.reduce((sum,day)=>sum+day.reviewed_images,0);

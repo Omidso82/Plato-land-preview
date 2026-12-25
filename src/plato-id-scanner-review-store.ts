@@ -172,11 +172,17 @@ export async function loadScannerReportInputs(
     throw new Error("Invalid Scanner report time window");
   }
 
+  const dayKey=(value:string)=>{
+    const parts=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Tehran",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(value));
+    const part=(type:string)=>parts.find(x=>x.type===type)?.value;
+    return part("year")+"-"+part("month")+"-"+part("day");
+  };
+  const lastIncludedDay=dayKey(new Date(Date.parse(window.toExclusive)-1).toISOString());
+  const firstIncludedDay=dayKey(window.fromInclusive);
   const { data: scansData, error: scansError } = await client
     .from("plato_id_scanner_uploads")
-    .select("id,created_at,status,ocr_result")
-    .gte("created_at", window.fromInclusive)
-    .lt("created_at", window.toExclusive)
+    .select("id,created_at,activity_date,status,ocr_result")
+    .or(`and(activity_date.is.null,created_at.gte.${window.fromInclusive},created_at.lt.${window.toExclusive}),and(activity_date.gte.${firstIncludedDay},activity_date.lte.${lastIncludedDay})`)
     .order("created_at", { ascending: true });
   if (scansError) throw scansError;
 
