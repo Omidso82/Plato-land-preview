@@ -10,7 +10,7 @@ import UniversalPredictionPage from './UniversalPredictionPage';
 import { readGroupStage } from './tournamentGroupStage';
 import { knockoutRankings, resolveKnockoutSlot } from './tournamentKnockout';
 import type { TeamLeg } from './teamMatch';
-import { footballTournamentRulePreset, tournamentRulePreset, withFootballGoalTargets, withDominoScoreTarget, withThirdPlacePrize } from './tournamentRulePresets';
+import { footballTournamentRulePreset, tournamentRulePreset, withFootballGoalTargets, withDominoScoreTarget, withThirdPlacePrize, genericTournamentRulePreset, withGenericScoreTargets } from './tournamentRulePresets';
 import { readTournamentRules } from './tournamentRules';
 import type { AdaptiveSnapshot, AdminCommand, AdminEvent, AdminGame, AdminSeries, TournamentDraftDetails } from './adaptiveTournamentContract';
 import './adaptiveTournamentAdmin.css';
@@ -170,12 +170,14 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   const [defineError,setDefineError]=useState(''),[defineNotice,setDefineNotice]=useState('');
   const [footballRegular,setFootballRegular]=useState('3'),[footballFinal,setFootballFinal]=useState('5');
   const [dominoTarget,setDominoTarget]=useState('');
+  const [genericTarget,setGenericTarget]=useState(''),[genericMax,setGenericMax]=useState('');
   const [thirdPlacePrize,setThirdPlacePrize]=useState('');
   const readOnly=listing?.readOnly===true||(import.meta.env.VITE_P08_API_TRANSPORT==='supabase'&&listing?.readOnly!==false);
   const busy=submitting||readOnly;
   const autoSeries=listing?.games!==undefined;
   const gameOptions:(AdminSeries|(AdminGame&{id:string}))[]=listing?.games?.map(game=>({...game,id:game.game_code}))??listing?.series??[];
   const selectedSeries=gameOptions.find(series=>series.id===seriesId);
+  const genericGame=Boolean(selectedSeries&&!tournamentRulePreset(selectedSeries.game_code));
   async function fetchAdmin<T>(eventId:string, command?:AdminCommand, signal?:AbortSignal):Promise<T> {
     const token=await getToken();
     const response=await fetchTournamentApi('/api/adaptive-tournament'+(eventId?'?id='+encodeURIComponent(eventId):''),{
@@ -227,6 +229,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
       const rules=readTournamentRules(JSON.parse(rulesText));
       if(!rules||rules.format!==format||rules.game_code!==selectedSeries?.game_code||rules.capacity_unit!==(teamMode?'teams':'players'))throw new Error('قوانین با قالب انتخاب‌شده سازگار نیستند.');
       if(rules.game_code==='domino'&&(!dominoTarget||Number(dominoTarget)!==rules.knockout.score.winner_min))throw new Error('تعداد برد یا امتیاز لازم برای دومینو را تعیین کنید.');
+      if(genericGame&&(!genericTarget||!genericMax||Number(genericTarget)!==rules.knockout.score.winner_min||Number(genericMax)!==rules.knockout.score.max))throw new Error('هدف برد و سقف امتیاز بازی را تعیین کنید.');
       const configuredRules=withThirdPlacePrize(rules,thirdPlacePrize);
       if(!configuredRules)throw new Error('مشخص کنید آیا مقام سوم جایزه دارد یا خیر.');
       void submit({kind:'define',rules:configuredRules,title:String(fields.get('title')),...(autoSeries?{gameCode:selectedSeries?.game_code}:{seriesId:String(fields.get('series'))}),capacity:Number(fields.get('capacity')),
@@ -249,9 +252,9 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   const visibleView=sections.some(([key])=>key===view)?view:'overview';
   const act=(label:string,command:AdminCommand,reason?:string)=><Action label={label} reason={reason} busy={busy} onClick={()=>void submit(command)}/>;
   function selectSeries(id:string) {
-    setSeriesId(id);setDefineError('');setDefineNotice('');setFootballRegular('3');setFootballFinal('5');setDominoTarget('');setThirdPlacePrize('');
+    setSeriesId(id);setDefineError('');setDefineNotice('');setFootballRegular('3');setFootballFinal('5');setDominoTarget('');setGenericTarget('');setGenericMax('');setThirdPlacePrize('');
     const game=gameOptions.find(series=>series.id===id)?.game_code;
-    const preset=game==='football'?footballTournamentRulePreset():game?tournamentRulePreset(game):undefined;
+    const preset=game==='football'?footballTournamentRulePreset():game?(tournamentRulePreset(game)??genericTournamentRulePreset(game,1,1)):undefined;
     setFormat(preset?.format??'groups_knockout');
     setTeamMode(false);
     setRulesText(preset?JSON.stringify({...preset,seeding:preset.format==='groups_knockout'?'ranked':preset.seeding},null,2):'');
@@ -261,7 +264,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     try { rules=readTournamentRules(JSON.parse(rulesText)); } catch { return; }
     if (!rules) return;
     const {group,team,...rest}=rules;
-    const nextGroup=group??(rules.game_code==='football'?footballTournamentRulePreset(rules.knockout.score.max,rules.knockout.stage_scores.final?.max??5)?.group:rules.game_code==='domino'?withDominoScoreTarget(tournamentRulePreset('domino')!,rules.knockout.score.winner_min)?.group:tournamentRulePreset(rules.game_code)?.group);
+    const nextGroup=group??(rules.game_code==='football'?footballTournamentRulePreset(rules.knockout.score.max,rules.knockout.stage_scores.final?.max??5)?.group:rules.game_code==='domino'?withDominoScoreTarget(tournamentRulePreset('domino')!,rules.knockout.score.winner_min)?.group:(tournamentRulePreset(rules.game_code)??genericTournamentRulePreset(rules.game_code,rules.knockout.score.winner_min,rules.knockout.score.max))?.group);
     setRulesText(JSON.stringify({...rest,format:nextFormat,seeding:nextFormat!==rules.format?(nextFormat==='groups_knockout'?'ranked':'random'):rules.seeding,capacity_unit:teams?'teams':'players',
       ...(nextFormat==='groups_knockout'?{group:nextGroup}:{}),
       ...(teams?{team:team??{size:2,mode:'shared',roster_changes:'locked'}}:{})},null,2));
@@ -278,8 +281,18 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     const rules=withDominoScoreTarget(draftRules,Number(target));
     if(rules)setRulesText(JSON.stringify(rules,null,2));
   }
+  function changeGenericTargets(target:string,max:string) {
+    setGenericTarget(target);setGenericMax(max);setDefineError('');setDefineNotice('');
+    if(!target||!max||!draftRules)return;
+    const rules=withGenericScoreTargets(draftRules,Number(target),Number(max));
+    if(rules)setRulesText(JSON.stringify(rules,null,2));
+  }
   function editAdvancedRules(text:string) {
     setRulesText(text);setDefineError('');setDefineNotice('');
+    if(genericGame)try {
+      const parsed=readTournamentRules(JSON.parse(text));
+      if(parsed&&parsed.game_code===selectedSeries?.game_code){setGenericTarget(String(parsed.knockout.score.winner_min));setGenericMax(String(parsed.knockout.score.max));}
+    }catch{/* Invalid text remains editable. */}
     if(selectedSeries?.game_code==='football')try {
       const parsed=readTournamentRules(JSON.parse(text));
       if(parsed?.game_code==='football'){
@@ -339,6 +352,12 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
           {format==='groups_knockout'&&draftRules?.group&&<small>گروه‌های {draftRules.group.size.toLocaleString('fa-IR')} نفره، صعود {draftRules.group.qualifiers.toLocaleString('fa-IR')} نفر؛ برد {draftRules.group.points.win.toLocaleString('fa-IR')}، مساوی {draftRules.group.points.draw.toLocaleString('fa-IR')}، باخت {draftRules.group.points.loss.toLocaleString('fa-IR')} امتیاز.</small>}
         </fieldset>}
         {selectedSeries?.game_code==='domino'&&<label>حداقل تعداد برد یا امتیاز لازم برای برد<input name="dominoTarget" type="number" inputMode="numeric" min={1} max={999} required value={dominoTarget} onChange={event=>changeDominoTarget(event.target.value)} /></label>}
+        {genericGame&&<fieldset><legend>قوانین امتیاز بازی جدید</legend><div className="p05-fields">
+          <label>حداقل امتیاز یا تعداد برد لازم برای پیروزی<input type="number" min={1} max={999} required value={genericTarget} onChange={event=>changeGenericTargets(event.target.value,genericMax)}/></label>
+          <label>حداکثر امتیاز مجاز<input type="number" min={Number(genericTarget)||1} max={999} required value={genericMax} onChange={event=>changeGenericTargets(genericTarget,event.target.value)}/></label>
+          </div><small>برای نتیجهٔ صرفاً برد و باخت، هر دو مقدار را ۱ وارد کنید. سایر قوانین در تنظیمات پیشرفته قابل ویرایش‌اند.</small>
+          {format==='groups_knockout'&&<small>پیش‌فرض قابل ویرایش: گروه ۴ نفره، ۲ صعودکننده، امتیاز برد ۳ و باخت صفر؛ تساوی مجاز نیست.</small>}
+        </fieldset>}
         {format==='groups_knockout'&&<label>روش قرعه‌کشی<select disabled={!draftRules||busy} value={draftRules?.seeding??'random'} onChange={event=>{
           if(draftRules)setRulesText(JSON.stringify({...draftRules,seeding:event.target.value},null,2));
         }}><option value="ranked">سیدبندی بر اساس آمار بازیکنان</option><option value="random">قرعه‌کشی تصادفی</option></select></label>}

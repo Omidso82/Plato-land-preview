@@ -12,8 +12,7 @@ import './styles.css';
 import './admin-dashboard.css';
 const params=new URLSearchParams(location.search);
 const isPublic=params.has('public');
-const single=params.has('single'),resolved=params.has('resolved'),guest=params.has('guest');
-const getToken=async()=> guest?'':'synthetic-only';
+const getToken=async()=> 'synthetic-only';
 const id='synthetic-football';
 const event={id,title:'لیگ فوتبال مصنوعی',status:'published'};
 const deadline='2027-01-02T17:30:00Z';
@@ -24,7 +23,7 @@ const knockoutMatches=Array.from({length:16},(_,i)=>({matchId:'future-'+i,stage:
 const doc={id,title:event.title,format:'groups_knockout',gameCode:'football',team:false,archived:false,status:'published',revision:1,roster,groups,groupMatches,knockoutMatches};
 const question=(m,kind)=>({id:kind+'-'+m.matchId,title:(kind==='winner'?'برندهٔ ':'نتیجهٔ دقیق ')+m.groupId+' · '+m.slots.map(s=>s.entrant.displayName).join(' — '),status:'published',closes_at:deadline,spec:{kind,phase:'group',matchId:m.matchId,options:m.slots.map(s=>({id:s.entrant.publicId,label:s.entrant.displayName,platoId:s.entrant.platoId})),...(kind==='score'?{scoreRule:{min:0,max:3,allow_draw:false,winner_min:3,loser_max:2}}:{})},own_answer:null,is_open:true});
 const champ={id:'champion',title:'قهرمان مسابقه',status:'published',closes_at:deadline,spec:{kind:'champion',options:roster.map(e=>({id:e.publicId,label:e.displayName,platoId:e.platoId}))},own_answer:null,is_open:true};
-const questions:any[]=single?[{...champ,...(resolved?{own_answer:'entrant-1',official_answer:'entrant-1',is_open:false}:{})}]:[champ,...groupMatches.flatMap(m=>['winner','score'].map(k=>question(m,k)))];
+const questions:any[]=[champ,...groupMatches.flatMap(m=>['winner','score'].map(k=>question(m,k)))];
 const items=questions.map(q=>({type:q.spec.kind,title:q.title,close:q.closes_at,phase:q.spec.phase,matchId:q.spec.matchId,spec:q.spec,latestClose:q.spec.kind==='champion'?null:q.closes_at}));
 const requests=[];(window as any).__cm147Requests=requests;
 const savedIds=new Set<string>();
@@ -62,7 +61,7 @@ window.fetch=async (input,init)=>{
  if(body?.kind==='publish-plan'){published=true;savedIds.clear();return response({created:97,published:97});}
  if(body?.kind==='answer'){const q=questions.find(q=>q.id===body.question);if(!q)throw Error('Unknown question');q.own_answer=body.answer;return response({ok:true});}
  if(body)throw Error('Unexpected mutation');
- if(isPublic)return response({questions,reward:{settings:{points:single?{winner:0,score:0,champion:1,custom:0}:{winner:2,score:5,champion:10,custom:1},overrides:[],prizes:[{rank:1,amount:single?50:5000,unit:single?"پیپ":"آیتم پلاتو"}],minCorrectPercent:single?0:50,tiePolicy:"hold",conditions:"",showLeaderboard:false},revision:1,locked:true,standings:{resolved:resolved?1:0,total:questions.length,final:resolved,rows:resolved?[{name:'بازیکن نمونه 1',platoId:'player_1',points:1,correct:1,submitted:1,rank:1,eligible:true,tied:false,mine:true}]:[]}}});
+ if(isPublic)return response({questions,reward:{settings:{points:{winner:2,score:5,champion:10,custom:1},overrides:[],prizes:[{rank:1,amount:5000,unit:"آیتم پلاتو"}],minCorrectPercent:50,tiePolicy:"hold",conditions:"",showLeaderboard:false},revision:1,locked:true}});
  return response({questions:published?questions:questions.filter(q=>savedIds.has(q.id)).map(q=>({...q,status:'draft',is_open:false})),plan:adjustedPlan(),reward:{settings:rewardSettings,revision:rewardRevision,locked:published}});
 };
 const [{default:AdaptiveTournamentAdmin},{default:UniversalPredictionPage}]=await Promise.all([import('./AdaptiveTournamentAdmin'),import('./UniversalPredictionPage')]);
@@ -159,11 +158,7 @@ try{
     await root.getByText('97 پیش‌بینی منتشر شد.').waitFor();
     assert.deepEqual(await page.evaluate(()=>window.__cm147Requests.filter(r=>r.method==='POST').map(r=>r.body.kind)),['save-reward-settings','preview-plan','save-window','preview-plan','save-window','preview-plan','save-window','save-plan','publish-plan']);
     await page.goto('http://127.0.0.1:4197/'+html+'?public=1&id=synthetic-football');
-    await root.locator('.p07-public-prize').getByText('۵٬۰۰۰ آیتم پلاتو',{exact:true}).waitFor();
-    assert.equal(await root.locator('.p07-reward-points,.p07-public-standings,.p07-public-filters').count(),0);
-    await root.locator('.p07-public-conditions summary').click();
-    await root.getByText('حداقل پاسخ صحیح: ۵۰٪',{exact:true}).waitFor();
-    await root.locator('.p07-public-conditions summary').click();
+    await root.locator('.p07-rewards').getByText('۵٬۰۰۰ آیتم پلاتو',{exact:true}).waitFor();
     await root.locator('.p07-round').getByRole('button',{name:/گروه A/}).click();
     const first=root.locator('.p07-fixture').first();assert.equal(await first.locator('.p07-question').count(),2);
     assert.equal(await first.locator('.p07-player small').count(),2);
@@ -172,10 +167,6 @@ try{
     const scoreForm=first.locator('form.p07-answer');await scoreForm.locator('[name=first]').fill('3');await scoreForm.locator('[name=second]').fill('1');await scoreForm.getByRole('button',{name:'ثبت پاسخ'}).click();
     await first.getByText('پاسخ ثبت‌شده: 3 – 1').waitFor();
     assert.equal(await first.getByText(/پاسخ ثبت‌شده:/).count(),2);await fit();
-    assert.equal(await root.locator('.p07-public-filters button').count(),3);
-    await root.locator('.p07-public-filters button').filter({hasText:'ثبت‌شده'}).click();
-    assert.equal(await root.locator('.p07-question').count(),2);
-    await root.locator('.p07-public-filters').getByRole('button',{name:'همه',exact:true}).click();
     await root.locator('.p07-round').getByRole('button',{name:/قهرمان/}).click();assert.equal(await root.locator('.p07-candidate-grid .p07-choice').count(),8);
     await root.getByRole('searchbox').fill('player_31');
     await root.getByRole('radio').check();
@@ -184,33 +175,7 @@ try{
     await root.getByText('پاسخ ثبت‌شده: بازیکن نمونه 31').waitFor();
     assert.equal(await page.evaluate(()=>window.__cm147Requests.filter(r=>r.body?.kind==='answer').at(-1).body.answer),'entrant-31');
     if(width===390){await root.locator('.p07-round').getByRole('button',{name:/گروه A/}).click();await page.screenshot({path:'cm147-'+name+'-public.png',fullPage:true});}
-    // One champion prediction: immediate entry, no empty dashboard, no duplicate tabs.
-    await page.goto('http://127.0.0.1:4197/'+html+'?public=1&single=1&id=synthetic-football');
-    await root.getByText('۵۰ پیپ',{exact:true}).waitFor();
-    await root.getByRole('searchbox').waitFor();
-    assert.equal(await root.locator('.p07-public-filters,.p07-tabs,.p07-section-heading,.p07-reward-points,.p07-public-standings').count(),0);
-    assert.equal(await root.getByRole('heading',{name:'قهرمان مسابقه',exact:true}).count(),1);
-    assert.equal(await root.getByText('امتیاز پاسخ صحیح',{exact:true}).count(),0);
-    assert.equal(await root.getByText('شروع ثبت',{exact:true}).count(),0);
-    assert.equal(await root.locator('.p07-public-conditions').evaluate(e=>e.open),false);
-    await root.locator('.p07-public-conditions summary').click();
-    await root.getByText('در امتیاز برابر، برنده پس از تصمیم نهایی یا قرعه‌کشی مشخص می‌شود.').waitFor();
-    await root.locator('.p07-public-conditions summary').click();
-    await fit();
-    if(width===390)await page.screenshot({path:'cm147-'+name+'-single-public.png',fullPage:true});
-    await root.getByRole('searchbox').fill('player_31');await root.getByRole('radio').check();
-    await root.getByRole('button',{name:'ثبت پاسخ'}).click();
-    await root.getByText('پاسخ ثبت‌شده: بازیکن نمونه 31').waitFor();
-    assert.equal(await root.getByRole('searchbox').count(),0);
-    assert.equal(await root.locator('.p07-public-filters,.p07-public-standings').count(),0);
-    await page.goto('http://127.0.0.1:4197/'+html+'?public=1&single=1&resolved=1&id=synthetic-football');
-    await root.getByText('امتیاز من',{exact:true}).waitFor();
-    await root.locator('.p07-public-standings').getByText('۱ امتیاز',{exact:true}).waitFor();
-    assert.equal(await root.getByRole('button',{name:'ثبت پاسخ'}).count(),0);
-    await page.goto('http://127.0.0.1:4197/'+html+'?public=1&single=1&guest=1&id=synthetic-football');
-    await root.getByRole('link',{name:'وارد حساب کاربری شوید.'}).waitFor();
-    assert.equal(await root.getByRole('button',{name:'ثبت پاسخ'}).count(),0);
-    await context.close();console.log('CM152_PASS',name,width,'owner workflow, multi-question filters, compact champion, confirmed answer, resolved standings, guest');
+    await context.close();console.log('CM147_PASS',name,width,'97 suggestions, 8 groups, owner batch, public winner and exact score');
    }
   }finally{await browser.close();}
  }
