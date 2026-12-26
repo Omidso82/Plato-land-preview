@@ -3,14 +3,17 @@ import { fetchTournamentApi } from './tournamentApi';
 import {useEffect,useState,type FormEvent,type ReactNode} from 'react';
 import {supabase} from './supabase';
 import {matchLabels,type PublishedTournament} from './publishedTournament';
-import {acceptsPrediction,type PredictionSpec,type PredictionValue} from './universalPrediction';
+import {acceptsPrediction,type PredictionSpec,type PredictionValue,type PredictionOption} from './universalPrediction';
 import type {PredictionCoverage,PredictionPlanItem} from './predictionCoverage';
 import {predictionSections,countQuestions,faNumber,formatDeadline,kindLabel,type LayoutEntry,type Fixture,type PredictionSection} from './predictionLayout';
+import {formatIranJalaliDateInput,formatIranClockInput,iranJalaliDateTimeToIso} from './iranDate';
 import './tournamentPublication.css';
 import './predictionPage.css';
 
 type Question={id:string;title:string;status:string;closes_at:string;spec:PredictionSpec;own_answer:PredictionValue|null;is_open:boolean;official_answer?:PredictionValue};
-type Plan=PredictionCoverage & {key:string;drafts:string[]};
+type PlanItem=PredictionPlanItem & {spec:PredictionSpec;latestClose?:string};
+type Cutoff={key:string;close:string};
+type Plan=Omit<PredictionCoverage,'items'> & {items:PlanItem[];key:string;drafts:string[];overrides?:Cutoff[]};
 type Preview={key:string;answer:PredictionValue;total:number;correct:number};
 type Profile={entries:{tournament_id:string;title:string;team_name:string|null;captain:boolean;group_points:number|null;group_wins:number|null;group_losses:number|null;results:{revision:number;placement:string|null}[]}[];
   membershipHistory:{tournament_id:string;title:string;team_name:string|null;reason:string;created_at:string;joined:boolean}[];
@@ -34,11 +37,34 @@ function FixtureHeader<T>({fixture}:{fixture:Fixture<T>}){
   const dates=[...new Set(fixture.entries.map(entry=>entry.close))];
   return <header className="p07-fixture-header">
     {fixture.players?<div className="p07-opponents">{fixture.players.map((player,index)=><div className="p07-player" key={index}><bdi>{player.label}</bdi>{player.platoId&&<small dir="ltr">{player.platoId}</small>}</div>)}<span className="p07-versus" aria-hidden="true">–</span></div>:<h3><bdi>{fixture.title}</bdi></h3>}
-    {dates.length===1&&<div className="p07-deadline"><span>مهلت ثبت</span><time dateTime={dates[0]}>{formatDeadline(dates[0])}</time></div>}
+    {dates.length===1&&<div className="p07-deadline"><span>مهلت ثبت پیش‌بینی</span><time dateTime={dates[0]}>{formatDeadline(dates[0])}</time></div>}
   </header>;
 }
-const planEntry=(item:PredictionPlanItem,index:number):LayoutEntry<PredictionPlanItem>=>({key:item.type+'|'+(item.matchId??index),kind:item.type,title:item.title,close:item.close,phase:item.phase,matchId:item.matchId,value:item});
+const planEntry=(item:PlanItem,index:number):LayoutEntry<PlanItem>=>({key:item.type+'|'+(item.matchId??index),kind:item.type,title:item.title,close:item.close,phase:item.phase,matchId:item.matchId,options:item.spec?.options,value:item});
 const questionEntry=(q:Question):LayoutEntry<Question>=>({key:q.id,kind:q.spec.kind,title:q.title,close:q.closes_at,options:q.spec.options,...('matchId' in q.spec?{matchId:q.spec.matchId,phase:q.spec.phase}:{}),value:q});
+
+const cutoffKey=(item:PlanItem)=>item.type==='champion'?'champion':item.phase+'|'+item.matchId;
+function ChampionCandidates({options,selectable=false}:{options:PredictionOption[];selectable?:boolean}){
+  const [search,setSearch]=useState('');
+  const [page,setPage]=useState(0);
+  const [selected,setSelected]=useState('');
+  const filtered=options.filter(o=>(o.label+' '+(o.platoId??'')).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+  const pages=Math.max(1,Math.ceil(filtered.length/8)),current=Math.min(page,pages-1);
+  const rows=filtered.slice(current*8,current*8+8);
+  const chosen=options.find(o=>o.id===selected);
+  // Keep the selected radio in the form even when switching pages or searching.
+  const pinned=selectable&&chosen&&!rows.some(o=>o.id===chosen.id)?chosen:undefined;
+  const identity=(o:PredictionOption)=><span><bdi>{o.label}</bdi>{o.platoId&&<small dir="ltr">{o.platoId}</small>}</span>;
+  const card=(o:PredictionOption)=>selectable?<label className="p07-choice" key={o.id}><input type="radio" name="option" value={o.id} checked={selected===o.id} required onChange={()=>setSelected(o.id)}/>{identity(o)}</label>:<div className="p07-candidate" key={o.id}>{identity(o)}</div>;
+  return <div className="p07-candidates">
+    <div className="p07-candidate-heading"><strong>{selectable?'قهرمان را انتخاب کنید':'گزینه‌های قهرمانی'}</strong><span>{faNumber(options.length)} بازیکن</span></div>
+    <input className="p07-candidate-search" type="search" aria-label="جست‌وجوی نام یا Plato ID" placeholder="جست‌وجوی نام یا Plato ID" value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/>
+    {pinned&&<div className="p07-pinned"><small>انتخاب فعلی</small>{card(pinned)}</div>}
+    <div className="p07-candidate-grid">{rows.map(card)}</div>
+    {!rows.length&&<p>بازیکنی با این مشخصات پیدا نشد.</p>}
+    {pages>1&&<div className="p07-pagination"><button type="button" className="outline-button" disabled={current===0} onClick={()=>setPage(current-1)}>قبلی</button><span>{faNumber(current+1)} از {faNumber(pages)}</span><button type="button" className="outline-button" disabled={current===pages-1} onClick={()=>setPage(current+1)}>بعدی</button></div>}
+  </div>;
+}
 
 export default function UniversalPredictionPage({managedEventId,getToken}:{managedEventId?:string;getToken?:()=>Promise<string>}={}){
   const embedded=managedEventId!==undefined;
@@ -49,6 +75,10 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
   const [loading,setLoading]=useState(true);
   const [plan,setPlan]=useState<Plan>();
   const [confirmed,setConfirmed]=useState(false);
+  const [scope,setScope]=useState('champion');
+  const [cutoffDate,setCutoffDate]=useState('');
+  const [cutoffTime,setCutoffTime]=useState('');
+  const [cutoffDirty,setCutoffDirty]=useState(false);
   const [signedIn,setSignedIn]=useState(false);
   const [filter,setFilter]=useState<'all'|'open'|'answered'|'closed'>('all');
   const [doc,setDoc]=useState<PublishedTournament>();
@@ -75,7 +105,7 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
   async function refresh(){
     if(!id)return;
     const result=await api<{questions:Question[];legacyDoc?:PublishedTournament;plan?:Plan}>();
-    setQuestions(result.questions);setPlan(result.plan);setConfirmed(false);
+    setQuestions(result.questions);setPlan(result.plan);setConfirmed(false);setCutoffDirty(false);setScope('champion');setCutoffDate('');setCutoffTime('');
     if(result.legacyDoc){setLegacy(true);setType('winner');setDoc(result.legacyDoc);}
     return Boolean(result.legacyDoc);
   }
@@ -99,7 +129,8 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
     event.preventDefault();
     const data=new FormData(event.currentTarget);
     const [phase,matchId]=String(data.get('match')).split('|');
-    const close=new Date(String(data.get('close'))).toISOString();
+    const close=iranJalaliDateTimeToIso(String(data.get('closeDate')),String(data.get('closeTime')));
+    if(!close){setError('تاریخ و ساعت معتبر وارد کنید.');return;}
     void run(async()=>{
       await api({kind:'create',type,title:data.get('title'),close,matchId,phase,
         choices:String(data.get('choices')??'').split('\n').map(option=>option.trim()).filter(Boolean)});
@@ -120,9 +151,28 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
   const visibleQuestions=questions.filter(q=>owner||filter==='all'||(filter==='open'&&q.is_open&&q.own_answer===null)||(filter==='answered'&&q.own_answer!==null)||(filter==='closed'&&!q.is_open));
   const groups=predictionSections(visibleQuestions.map(questionEntry),doc);
   const suggestions=predictionSections(plan?.items.map(planEntry)??[],doc);
+  const scopeOptions=[...(suggestions.some(s=>s.key==='champion')?[{key:'champion',label:'قهرمان مسابقه',items:plan!.items.filter(i=>i.type==='champion')}]:[]),
+    ...(plan?.items.some(i=>i.type!=='champion')?[{key:'all-matches',label:'همهٔ بازی‌های پیشنهادی',items:plan.items.filter(i=>i.type!=='champion')}]:[]),
+    ...suggestions.filter(s=>s.key!=='champion').map(s=>({key:s.key,label:s.label,items:s.fixtures.flatMap(f=>f.entries.map(e=>e.value))})),
+    ...suggestions.filter(s=>s.key!=='champion').flatMap(s=>s.fixtures.map(f=>({key:'fixture:'+f.key,label:s.label+' — '+(f.players?.map(p=>p.label).join(' / ')??f.title),items:f.entries.map(e=>e.value)})))];
+  const activeScope=scopeOptions.find(o=>o.key===scope)??scopeOptions[0];
+  const defaultClose=activeScope?.items.map(i=>i.close).sort()[0];
+  const maxClose=activeScope?.items.map(i=>i.latestClose??i.close).sort()[0];
+  const dateValue=cutoffDirty?cutoffDate:defaultClose?formatIranJalaliDateInput(defaultClose):'';
+  const timeValue=cutoffDirty?cutoffTime:defaultClose?formatIranClockInput(defaultClose):'';
+  const onCutoffChange=(date:string,time:string)=>{setCutoffDate(date);setCutoffTime(time);setCutoffDirty(true);setConfirmed(false)};
+  const applyCutoff=()=>void run(async()=>{
+    if(!plan||!activeScope)return;
+    const close=iranJalaliDateTimeToIso(dateValue,timeValue);
+    if(!close||Date.parse(close)<=Date.now()||!maxClose||Date.parse(close)>Date.parse(maxClose))throw Error('تاریخ و ساعت باید در آینده و حداکثر تا شروع رسمی بازی یا مسابقه باشد.');
+    const overrides=new Map((plan.overrides??[]).map(o=>[o.key,o.close]));
+    for(const item of activeScope.items)overrides.set(cutoffKey(item),close);
+    const result=await api<{plan:Plan}>({kind:'preview-plan',overrides:[...overrides].map(([key,close])=>({key,close}))});
+    setPlan(result.plan);setConfirmed(false);setCutoffDirty(false);setNotice('مهلت انتخاب‌شده در پیش‌نمایش اعمال شد.');
+  });
   const applyPlan=(kind:'save-plan'|'publish-plan')=>void run(async()=>{
-    if(!plan)return;
-    const result=await api<{created:number;published:number}>({kind,key:plan.key});
+    if(!plan||cutoffDirty)return;
+    const result=await api<{created:number;published:number}>({kind,key:plan.key,overrides:plan.overrides??[]});
     await refresh();setNotice(kind==='publish-plan'?result.published+' پیش‌بینی منتشر شد.':result.created+' پیش‌نویس ذخیره شد.');
   });
   const parent=predictionBack(owner,id,selectedPlayer,params.get('from'));
@@ -166,15 +216,29 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
         {plan.unscheduled>0&&<span>{faNumber(plan.unscheduled)} بازی بدون زمان معتبر</span>}
         {plan.expired>0&&<span>{faNumber(plan.expired)} بازی با مهلت گذشته</span>}
       </div>}
+      {activeScope&&<section className="p07-cutoff-editor" aria-label="تنظیم مهلت ثبت پیش‌بینی">
+        <h3>تنظیم مهلت ثبت پیش‌بینی</h3>
+        <label>اعمال برای<select aria-label="اعمال مهلت برای" value={activeScope.key} disabled={busy} onChange={e=>{setScope(e.target.value);setCutoffDirty(false);setConfirmed(false)}}>{scopeOptions.map(o=><option key={o.key} value={o.key}>{o.label}</option>)}</select></label>
+        <div className="p07-cutoff-fields">
+          <label>تاریخ شمسی<input aria-label="تاریخ شمسی مهلت" placeholder="۱۴۰۵/۱۰/۰۵" dir="ltr" value={dateValue} onChange={e=>onCutoffChange(e.target.value,timeValue)} disabled={busy}/></label>
+          <label>ساعت ایران<input aria-label="ساعت مهلت" type="time" dir="ltr" value={timeValue} onChange={e=>onCutoffChange(dateValue,e.target.value)} disabled={busy}/></label>
+        </div>
+        {maxClose&&<small>آخرین مهلت مجاز: {formatDeadline(maxClose)}</small>}
+        <button type="button" className="outline-button" disabled={busy||!cutoffDirty} onClick={applyCutoff}>اعمال مهلت در پیش‌نمایش</button>
+        {cutoffDirty&&<small>ابتدا مهلت جدید را اعمال کنید.</small>}
+        {activeScope.items.some(i=>i.close!==defaultClose)&&<small>این بخش چند مهلت متفاوت دارد؛ اعمال، مهلت همهٔ موارد این بخش را یکسان می‌کند.</small>}
+      </section>}
+      {plan.drafts.length>0&&<p className="p07-cutoff-note">مهلت پیش‌نویس‌های ذخیره‌شده در بخش مربوط به همان سؤال نمایش داده می‌شود. تنظیم بالا فقط برای پیشنهادهای جدید است.</p>}
       {plan.items.length>0&&<SectionPicker sections={suggestions} title="مرحله یا گروه پیشنهادها" render={fixture=><article key={fixture.key} className="p07-fixture p07-suggestion">
         <FixtureHeader fixture={fixture}/>
-        <div className="p07-suggestion-kinds">{fixture.entries.map(entry=><div key={entry.key}><span>{kindLabel(entry.kind)}</span>{new Set(fixture.entries.map(e=>e.close)).size>1&&<time dateTime={entry.close}>{formatDeadline(entry.close)}</time>}</div>)}</div>
+        {fixture.entries[0]?.kind==='champion'&&<ChampionCandidates options={fixture.entries[0].value.spec?.options??[]}/>}
+        {fixture.entries[0]?.kind!=='champion'&&<div className="p07-suggestion-kinds">{fixture.entries.map(entry=><div key={entry.key}><span>{kindLabel(entry.kind)}</span>{new Set(fixture.entries.map(e=>e.close)).size>1&&<time dateTime={entry.close}>{formatDeadline(entry.close)}</time>}</div>)}</div>}
       </article>}/>}
       <div className="p07-actions"><button className="outline-button" type="button" disabled={busy} onClick={()=>void run(async()=>{await refresh()})}>تازه‌سازی پیشنهادها</button>
-      {plan.items.length>0&&<button type="button" className="outline-button" disabled={busy} onClick={()=>applyPlan('save-plan')}>ذخیرهٔ همهٔ پیش‌نویس‌ها</button>}</div>
+      {plan.items.length>0&&<button type="button" className="outline-button" disabled={busy||cutoffDirty} onClick={()=>applyPlan('save-plan')}>ذخیرهٔ همهٔ پیش‌نویس‌ها</button>}</div>
       {(plan.items.length+plan.drafts.length)>0&&<div className="p07-publish">
-        <label className="p07-confirm"><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/><span>پیش‌نمایش و مهلت‌ها را تأیید می‌کنم</span></label>
-        <button className="gold-button" type="button" disabled={busy||!confirmed} onClick={()=>applyPlan('publish-plan')}>انتشار {faNumber(plan.items.length+plan.drafts.length)} پیش‌بینی</button>
+        <label className="p07-confirm"><input type="checkbox" checked={confirmed} disabled={busy||cutoffDirty} onChange={event=>setConfirmed(event.target.checked)}/><span>پیش‌نمایش و مهلت‌ها را تأیید می‌کنم</span></label>
+        <button className="gold-button" type="button" disabled={busy||!confirmed||cutoffDirty} onClick={()=>applyPlan('publish-plan')}>انتشار {faNumber(plan.items.length+plan.drafts.length)} پیش‌بینی</button>
       </div>}
     </article>}
     {owner&&doc&&<details className="p07-manual"><summary>ساخت پیش‌بینی دستی</summary><form className="p07-manual-form" onSubmit={create}>
@@ -190,7 +254,8 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
       </select></label>}
       {type==='custom'&&<label>گزینه‌ها، هر گزینه در یک سطر <textarea name="choices" required/></label>}
       {legacy&&<p>فقط بازی بدون نتیجه با زمان رسمی ثبت‌شده برای پیش‌بینی قابل انتخاب است.</p>}
-      <label>مهلت ثبت به وقت دستگاه <input type="datetime-local" name="close" required/></label>
+      <label>تاریخ شمسی مهلت ثبت پیش‌بینی <input name="closeDate" placeholder="۱۴۰۵/۱۰/۰۵" dir="ltr" required/></label>
+      <label>ساعت ایران <input type="time" name="closeTime" dir="ltr" required/></label>
       <button className="gold-button" disabled={busy}>ذخیرهٔ پیش‌نویس</button>
     </form></details>}
     {!owner&&!loading&&questions.length>0&&groups.length===0&&<p>پیش‌بینی‌ای در این بخش وجود ندارد.</p>}
@@ -204,6 +269,7 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
       {new Set(fixture.entries.map(e=>e.close)).size>1&&<p className="p07-deadline">مهلت ثبت <time dateTime={q.closes_at}>{formatDeadline(q.closes_at)}</time></p>}
       {!owner&&q.own_answer!==null&&<p>پاسخ ثبت‌شده: {displayAnswer(q,q.own_answer)}</p>}
       {!owner&&q.official_answer!==undefined&&<p>نتیجهٔ رسمی: {displayAnswer(q,q.official_answer)}</p>}
+      {q.spec.kind==='champion'&&(owner||!signedIn||!q.is_open||q.own_answer!==null)&&<ChampionCandidates options={q.spec.options}/>}
       {!owner&&q.is_open&&!signedIn&&<p>برای ثبت پیش‌بینی، <a href="/account/">وارد حساب کاربری شوید.</a></p>}
       {!owner&&signedIn&&q.is_open&&q.own_answer===null&&<form className="p07-answer" onSubmit={event=>{
         event.preventDefault();const data=new FormData(event.currentTarget);
@@ -214,7 +280,7 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
         {q.spec.kind==='score'?<>
           <label><bdi>{q.spec.options[0]?.label}</bdi>{q.spec.options[0]?.platoId&&<small className="p06-plato-id" dir="ltr">{q.spec.options[0]?.platoId}</small>} <input name="first" type="number" min={q.spec.kind==='score'?q.spec.scoreRule?.min??0:0} max={q.spec.kind==='score'?q.spec.scoreRule?.max:undefined} step="1" required/></label>
           <label><bdi>{q.spec.options[1]?.label}</bdi>{q.spec.options[1]?.platoId&&<small className="p06-plato-id" dir="ltr">{q.spec.options[1]?.platoId}</small>} <input name="second" type="number" min={q.spec.kind==='score'?q.spec.scoreRule?.min??0:0} max={q.spec.kind==='score'?q.spec.scoreRule?.max:undefined} step="1" required/></label>
-        </>:q.spec.kind==='champion'&&q.spec.options.length>8?<label className="p07-champion-select">انتخاب قهرمان<select name="option" defaultValue="" required><option value="" disabled>بازیکن را انتخاب کنید</option>{q.spec.options.map(option=><option key={option.id} value={option.id}>{option.label}{option.platoId?' — '+option.platoId:''}</option>)}</select></label>:<div className="p07-options">{q.spec.options.map(option=><label className="p07-choice" key={option.id}><input type="radio" name="option" value={option.id} required/><span><bdi>{option.label}</bdi>{option.platoId&&<small dir="ltr">{option.platoId}</small>}</span></label>)}</div>}
+        </>:q.spec.kind==='champion'?<ChampionCandidates options={q.spec.options} selectable/>:<div className="p07-options">{q.spec.options.map(option=><label className="p07-choice" key={option.id}><input type="radio" name="option" value={option.id} required/><span><bdi>{option.label}</bdi>{option.platoId&&<small dir="ltr">{option.platoId}</small>}</span></label>)}</div>}
         <button className="gold-button" disabled={busy}>ثبت پاسخ</button>
       </form>}
       {owner&&q.status==='draft'&&<button disabled={busy} onClick={()=>apply(q,'publish')}>انتشار سؤال</button>}

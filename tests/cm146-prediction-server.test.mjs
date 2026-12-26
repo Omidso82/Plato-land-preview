@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createPredictionServer} from '../ops/universal-tournament/p07/predictionServer.ts';
 const id='00000000-0000-0000-0000-000000000001',owner='00000000-0000-0000-0000-000000000002',player='00000000-0000-0000-0000-000000000003';
 const future=new Date(Date.now()+3600_000).toISOString();
-const a={publicId:'E1',displayName:'Alpha'},b={publicId:'E2',displayName:'Beta'};
+const a={publicId:'E1',displayName:'Alpha',platoId:'Alpha_ID'},b={publicId:'E2',displayName:'Beta',platoId:'Beta_ID'};
 const rules={schema_version:1,rules_revision:1,game_code:'football',format:'groups_knockout',capacity_unit:'players',seeding:'random',
  group:{score:{min:0,max:3,winner_min:3,loser_max:2,allow_draw:false,winner_method:'score',no_show:'manual_review'},size:2,legs:1,qualifiers:1,points:{win:3,draw:0,loss:0},tie_breakers:['score_difference'],unresolved_tie:'hold'},
  knockout:{third_place:false,allow_bye:true,score:{min:0,max:3,winner_min:3,loser_max:2,allow_draw:false,winner_method:'score',no_show:'manual_review'},stage_scores:{}}};
@@ -66,4 +66,30 @@ test('direct batch publication respects draft-only INSERT and existing publish U
  assert.equal(result.status,200,await result.clone().text());
  assert.equal((await result.json()).published,3);
  assert.equal(qs.filter(q=>q.status==='published').length,3);
+});
+
+test('owner cutoff preview is read-only, strict, bound to key; exact and winner share cutoff; canonical champion IDs',async()=>{
+ qs=[];answers=[];
+ const original=(await(await server(req(true,owner))).json()).plan;
+ assert.deepEqual(original.items.find(i=>i.type==='champion').spec.options.map(o=>o.platoId),['Alpha_ID','Beta_ID']);
+ const close=new Date(Date.now()+1800_000).toISOString();
+ const overrides=[{key:'champion',close},{key:'group|'+g.id,close}];
+ assert.equal((await server(req(true,player,{kind:'preview-plan',overrides}))).status,403);
+ for(const invalid of [[{key:'champion',close:new Date(Date.now()-1000).toISOString()}],[{key:'champion',close:new Date(Date.parse(future)+1000).toISOString()}],[{key:'bad',close}],[{key:'champion',close},{key:'champion',close}]]){
+   assert.ok([400,409].includes((await server(req(true,owner,{kind:'preview-plan',overrides:invalid}))).status));
+ }
+ const result=await server(req(true,owner,{kind:'preview-plan',overrides}));
+ assert.equal(result.status,200,await result.clone().text());
+ const {plan}=await result.json();
+ assert.equal(qs.length,0);assert.notEqual(plan.key,original.key);
+ assert.ok(plan.items.every(i=>i.close===close&&i.latestClose===future));
+ assert.equal((await server(req(true,owner,{kind:'publish-plan',key:plan.key}))).status,409);
+ assert.equal(qs.length,0);
+ const save=await server(req(true,owner,{kind:'save-plan',key:plan.key,overrides:plan.overrides}));
+ assert.equal(save.status,200,await save.clone().text());
+ assert.ok(qs.every(q=>q.closes_at===close&&q.status==='draft'));
+ const fresh=(await(await server(req(true,owner))).json()).plan;
+ assert.equal(fresh.items.length,0);
+ assert.equal((await server(req(true,owner,{kind:'publish-plan',key:fresh.key}))).status,200);
+ assert.ok(qs.every(q=>q.closes_at===close&&q.status==='published'));
 });

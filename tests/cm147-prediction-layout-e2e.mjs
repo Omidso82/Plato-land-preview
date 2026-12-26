@@ -24,9 +24,11 @@ const doc={id,title:event.title,format:'groups_knockout',gameCode:'football',tea
 const question=(m,kind)=>({id:kind+'-'+m.matchId,title:(kind==='winner'?'برندهٔ ':'نتیجهٔ دقیق ')+m.groupId+' · '+m.slots.map(s=>s.entrant.displayName).join(' — '),status:'published',closes_at:deadline,spec:{kind,phase:'group',matchId:m.matchId,options:m.slots.map(s=>({id:s.entrant.publicId,label:s.entrant.displayName,platoId:s.entrant.platoId})),...(kind==='score'?{scoreRule:{min:0,max:3,allow_draw:false,winner_min:3,loser_max:2}}:{})},own_answer:null,is_open:true});
 const champ={id:'champion',title:'قهرمان مسابقه',status:'published',closes_at:deadline,spec:{kind:'champion',options:roster.map(e=>({id:e.publicId,label:e.displayName,platoId:e.platoId}))},own_answer:null,is_open:true};
 const questions=[champ,...groupMatches.flatMap(m=>['winner','score'].map(k=>question(m,k)))];
-const items=questions.map(q=>({type:q.spec.kind,title:q.title,close:q.closes_at,phase:q.spec.phase,matchId:q.spec.matchId}));
+const items=questions.map(q=>({type:q.spec.kind,title:q.title,close:q.closes_at,phase:q.spec.phase,matchId:q.spec.matchId,spec:q.spec,latestClose:q.closes_at}));
 const requests=[];(window as any).__cm147Requests=requests;
 let drafts=false,published=false;
+let overrides:any[]=[];
+const adjustedPlan=()=>({key:overrides.length?'adjusted-plan':'synthetic-plan',items:drafts||published?[]:items.map(i=>({...i,close:overrides.find(o=>o.key===(i.type==='champion'?'champion':i.phase+'|'+i.matchId))?.close??i.close})),drafts:drafts?questions.map(q=>q.id):[],waiting:16,unscheduled:0,expired:0,overrides});
 const nativeFetch=window.fetch.bind(window);
 window.fetch=async (input,init)=>{
  const url=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url,location.href);
@@ -43,12 +45,13 @@ window.fetch=async (input,init)=>{
   return response({event,owner:true,permissions:['registrations'],rules:{format:'groups_knockout',rules_revision:1},registrationOpen:false,rosterLocked:true,publicBracket:true});
  }
  if(endpoint==='published-tournaments')return response(doc);
- if(body?.kind==='save-plan'){drafts=true;return response({created:97,published:0});}
+ if(body?.kind==='preview-plan'){overrides=body.overrides;return response({plan:adjustedPlan()});}
+ if(body?.kind==='save-plan'){for(const q of questions){const o=body.overrides?.find(o=>o.key===(q.spec.kind==='champion'?'champion':q.spec.phase+'|'+q.spec.matchId));if(o)q.closes_at=o.close;}drafts=true;return response({created:97,published:0});}
  if(body?.kind==='publish-plan'){published=true;drafts=false;return response({created:97,published:97});}
  if(body?.kind==='answer'){const q=questions.find(q=>q.id===body.question);if(!q)throw Error('Unknown question');q.own_answer=body.answer;return response({ok:true});}
  if(body)throw Error('Unexpected mutation');
  if(isPublic)return response({questions});
- return response({questions:published?questions:drafts?questions.map(q=>({...q,status:'draft',is_open:false})):[],plan:{key:'synthetic-plan',items:drafts||published?[]:items,drafts:drafts?questions.map(q=>q.id):[],waiting:16,unscheduled:0,expired:0}});
+ return response({questions:published?questions:drafts?questions.map(q=>({...q,status:'draft',is_open:false})):[],plan:adjustedPlan()});
 };
 const [{default:AdaptiveTournamentAdmin},{default:UniversalPredictionPage}]=await Promise.all([import('./AdaptiveTournamentAdmin'),import('./UniversalPredictionPage')]);
 createRoot(document.getElementById('root')!).render(<div className="app-shell">{isPublic?<UniversalPredictionPage getToken={getToken}/>:<AdaptiveTournamentAdmin getToken={getToken}/>}</div>);
@@ -89,6 +92,20 @@ try{
     await checkbox.check();assert.equal(await publish.isEnabled(),true);
     await plan.getByRole('button',{name:/گروه H/}).click();assert.equal(await plan.locator('.p07-suggestion').count(),6);
     await plan.getByRole('button',{name:/قهرمان/}).click();assert.equal(await plan.locator('.p07-suggestion').count(),1);
+    assert.equal(await plan.locator('.p07-candidate-grid .p07-candidate').count(),8);
+    await plan.getByRole('searchbox').fill('player_31');await plan.getByText('player_31',{exact:true}).waitFor();
+    await plan.getByRole('searchbox').fill('');
+    await plan.getByRole('textbox',{name:'تاریخ شمسی مهلت'}).fill('1405/10/12');
+    await plan.getByLabel('ساعت مهلت',{exact:true}).fill('19:30');
+    assert.equal(await publish.isEnabled(),false);
+    await plan.getByRole('button',{name:'اعمال مهلت در پیش‌نمایش'}).click();
+    await root.getByText('مهلت انتخاب‌شده در پیش‌نمایش اعمال شد.').waitFor();
+    assert.equal(await plan.locator('.p07-suggestion time').getAttribute('datetime'),'2027-01-02T16:00:00.000Z');
+    await plan.getByLabel('اعمال مهلت برای').selectOption('group:A');
+    await plan.getByLabel('ساعت مهلت',{exact:true}).fill('20:00');
+    await plan.getByRole('button',{name:'اعمال مهلت در پیش‌نمایش'}).click();
+    await root.getByText('مهلت انتخاب‌شده در پیش‌نمایش اعمال شد.').waitFor();
+
     await plan.getByRole('button',{name:/گروه A/}).click();
     const manual=root.locator('.p07-manual');assert.equal(await manual.evaluate(e=>e.open),false);
     await manual.locator('summary').click();await fit();
@@ -101,7 +118,7 @@ try{
     assert.equal(await plan.getByRole('button',{name:/انتشار ۹۷ پیش‌بینی/}).isEnabled(),false);
     await plan.getByRole('checkbox').check();await plan.getByRole('button',{name:/انتشار ۹۷ پیش‌بینی/}).click();
     await root.getByText('97 پیش‌بینی منتشر شد.').waitFor();
-    assert.deepEqual(await page.evaluate(()=>window.__cm147Requests.filter(r=>r.method==='POST').map(r=>r.body.kind)),['save-plan','publish-plan']);
+    assert.deepEqual(await page.evaluate(()=>window.__cm147Requests.filter(r=>r.method==='POST').map(r=>r.body.kind)),['preview-plan','preview-plan','save-plan','publish-plan']);
     await page.goto('http://127.0.0.1:4197/'+html+'?public=1&id=synthetic-football');
     await root.locator('.p07-round').getByRole('button',{name:/گروه A/}).click();
     const first=root.locator('.p07-fixture').first();assert.equal(await first.locator('.p07-question').count(),2);
@@ -111,7 +128,13 @@ try{
     const scoreForm=first.locator('form.p07-answer');await scoreForm.locator('[name=first]').fill('3');await scoreForm.locator('[name=second]').fill('1');await scoreForm.getByRole('button',{name:'ثبت پاسخ'}).click();
     await first.getByText('پاسخ ثبت‌شده: 3 – 1').waitFor();
     assert.equal(await first.getByText(/پاسخ ثبت‌شده:/).count(),2);await fit();
-    await root.locator('.p07-round').getByRole('button',{name:/قهرمان/}).click();assert.equal(await root.locator('select[name=option] option').count(),33);
+    await root.locator('.p07-round').getByRole('button',{name:/قهرمان/}).click();assert.equal(await root.locator('.p07-candidate-grid .p07-choice').count(),8);
+    await root.getByRole('searchbox').fill('player_31');
+    await root.getByRole('radio').check();
+    await root.getByRole('searchbox').fill('');
+    await root.getByRole('button',{name:'ثبت پاسخ'}).click();
+    await root.getByText('پاسخ ثبت‌شده: بازیکن نمونه 31').waitFor();
+    assert.equal(await page.evaluate(()=>window.__cm147Requests.filter(r=>r.body?.kind==='answer').at(-1).body.answer),'entrant-31');
     if(width===390){await root.locator('.p07-round').getByRole('button',{name:/گروه A/}).click();await page.screenshot({path:'cm147-'+name+'-public.png',fullPage:true});}
     await context.close();console.log('CM147_PASS',name,width,'97 suggestions, 8 groups, owner batch, public winner and exact score');
    }
