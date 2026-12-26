@@ -1,0 +1,52 @@
+name: CM156 account navigation spacing
+on:
+  pull_request:
+    paths:
+      - 'src/App.tsx'
+      - 'src/styles.css'
+      - '.github/workflows/cm156-profile-spacing.yml'
+permissions:
+  contents: read
+jobs:
+  visual-spacing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: Check account navigation geometry without contacting production
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          from playwright.sync_api import sync_playwright
+          app=Path('src/App.tsx').read_text()
+          target='<div className="profile-action-links"><ScannerAccountEntry userId={sessionResolved?userId:null}/>{REWARDS_PLAYER_PUBLIC_ENABLED&&<button type="button" className="gold-button" onClick={()=>go(\'rewards\')}>باشگاه بازیکنان</button>}</div><form className="panel form-panel" onSubmit={saveProfile}>'
+          assert app.count(target)==1
+          css=re.sub(r'@import[^;]+;','',Path('src/styles.css').read_text())
+          scanner='<a class="gold-button" href="#">مدیریت آیدی‌های فعال</a>'
+          club='<button type="button" class="gold-button">باشگاه بازیکنان</button>'
+          with sync_playwright() as p:
+            b=p.chromium.launch(headless=True)
+            for width in (320,390,430,1366):
+              for actions in (club,scanner+club,''):
+                page=b.new_page(viewport={'width':width,'height':800},locale='fa-IR')
+                page.route('**/*',lambda route:route.abort())
+                page.set_content('<html dir="rtl" lang="fa"><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'</style><div class="page inner-page narrow-page"><div class="profile-action-links">'+actions+'</div><form class="panel form-panel"><div class="profile-preview">Test</div></form></div></html>',wait_until='domcontentloaded')
+                buttons=page.locator('.profile-action-links > *').all()
+                form=page.locator('.form-panel').bounding_box()
+                if buttons:
+                  boxes=[x.bounding_box() for x in buttons]
+                  gap=form['y']-max(x['y']+x['height'] for x in boxes)
+                  assert gap>=15.5,(width,actions,gap)
+                  assert all(x['x']>=0 and x['x']+x['width']<=width+0.5 for x in boxes)
+                else:
+                  assert page.locator('.profile-action-links').bounding_box() is None
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
+                print(f'PASS width={width} buttons={len(buttons)} gap={gap if buttons else "empty collapsed"}')
+                page.close()
+            b.close()
+          PY
