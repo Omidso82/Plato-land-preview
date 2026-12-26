@@ -11,9 +11,9 @@ const event={id,title:'Football',status:'ongoing',archived:false,public_bracket:
 const g={id:'g1',tournament_id:id,groupId:'G1',round:1,player_one_id:'p1',player_two_id:'p2',scheduled_at:future,player_one_score:null,player_two_score:null,winner_id:null,status:'scheduled',revision:0};
 const doc={id,title:'Football',format:'groups_knockout',team:false,status:'ongoing',archived:false,revision:1,gameCode:'football',
  groups:[{id:'G1',entrants:[a,b]}],groupMatches:[{matchId:g.id,stage:'group',groupId:'G1',status:'scheduled',scheduledAt:future,slots:[{kind:'entrant',entrant:a},{kind:'entrant',entrant:b}]}]};
-let actor,qs=[],answers=[],before;
+let actor,qs=[],answers=[],before,reward=null;
 const connect=async()=>({release(){},async query(sql,v=[]){let rows=[];
- if(sql==='begin')before=structuredClone(qs);
+ if(sql==='begin'){before=structuredClone(qs);actor=undefined;}
  else if(sql==='rollback')qs=before;
  else if(sql==='commit'){}
  else if(sql.includes('set_config'))actor=v[0];
@@ -25,6 +25,11 @@ const connect=async()=>({release(){},async query(sql,v=[]){let rows=[];
  else if(sql.includes('from private.p03_group_stage'))rows=[{groups:[{id:'G1',entrants:[{...a,playerId:'p1'},{...b,playerId:'p2'}]}],revision:1,finalized:false}];
  else if(sql.includes('from public.matches m'))rows=[g];
  else if(sql.includes('from private.p03_group_audit')||sql.includes('from public.tournament_knockout_draws'))rows=[];
+ else if(sql.includes('select settings,revision from private.p07_prediction_rewards'))rows=reward&&(actor===owner||qs.some(q=>q.status!=='draft'))?[reward]:[];
+ else if(sql.includes('select exists(select from private.p07_question'))rows=[{locked:qs.some(q=>q.status!=='draft')}];
+ else if(sql.includes('insert into private.p07_prediction_rewards')){reward={settings:JSON.parse(v[1]),revision:1};rows=[{revision:1}]}
+ else if(sql.includes('update private.p07_prediction_rewards')){if(reward?.revision===v[3]){reward={settings:JSON.parse(v[1]),revision:reward.revision+1};rows=[{revision:reward.revision}]}}
+ else if(sql.includes('private.p07_prediction_standings'))rows=[{ranking:{resolved:0,total:qs.filter(q=>q.status!=='draft').length,rows:[]}}];
  else if(sql.includes('left join private.p07_answer'))rows=qs.filter(q=>v[1]||q.status!=='draft').map(q=>({...q,is_open:q.status==='published'&&(!q.opens_at||Date.parse(q.opens_at)<=Date.now())&&Date.parse(q.closes_at)>Date.now(),is_scheduled:q.status==='published'&&q.opens_at&&Date.parse(q.opens_at)>Date.now(),own_answer:null}));
  else if(sql.includes('select * from private.p07_question where tournament_id'))rows=qs;
  else if(sql.includes('select * from private.p07_question where id='))rows=qs.filter(q=>q.id===v[0]);
@@ -120,4 +125,25 @@ test('CM149: scoped save persists both timestamps; reopening and modifying a dra
  assert.equal(publicState.questions[0].is_scheduled,true);assert.equal(publicState.questions[0].is_open,false);
  assert.equal((await server(req(false,player,{kind:'answer',question:q.id,answer:'E1'}))).status,409);
  assert.equal((await server(req(true,owner,{kind:'update-window',question:q.id,open:null,close}))).status,409);
+});
+
+test('CM150 owner saves independent prize rules, revision protected, unpublished private, immutable after publication',async()=>{
+ qs=[];answers=[];reward=null;
+ const settings={points:{winner:2,score:5,champion:10,custom:1},overrides:[{matchKey:'group|'+g.id,winner:3,score:7}],prizes:[{rank:1,amount:5000,unit:'آیتم پلاتو'},{rank:2,amount:2000,unit:'آیتم پلاتو'}],minCorrectPercent:50,tiePolicy:'hold',conditions:'test',showLeaderboard:false};
+ const body={kind:'save-reward-settings',settings,revision:0};
+ assert.equal((await server(req(true,player,body))).status,403);
+ assert.equal((await server(req(true,owner,{...body,settings:{...settings,overrides:[{matchKey:'unknown',winner:2,score:3}]}}))).status,400);
+ assert.equal((await server(req(true,owner,{...body,settings:{...settings,prizes:[settings.prizes[0],settings.prizes[0]]}}))).status,400);
+ assert.equal((await server(req(true,owner,body))).status,200);
+ const saved=(await(await server(req(true,owner))).json()).reward;
+ assert.deepEqual(saved.settings,settings);assert.equal(saved.revision,1);
+ assert.equal((await(await server(req(false,null))).json()).reward.settings,null);
+ assert.equal((await server(req(true,owner,body))).status,409);
+ const next={...settings,points:{...settings.points,winner:4}};
+ assert.equal((await server(req(true,owner,{...body,settings:next,revision:1}))).status,200);
+ const plan=(await(await server(req(true,owner))).json()).plan;
+ assert.equal((await server(req(true,owner,{kind:'publish-plan',key:plan.key}))).status,200);
+ const shown=(await(await server(req(false,null))).json()).reward;
+ assert.deepEqual(shown.settings,next);assert.equal(shown.locked,true);
+ assert.equal((await server(req(true,owner,{...body,revision:2}))).status,409);
 });

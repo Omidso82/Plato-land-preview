@@ -3,7 +3,7 @@ import { fetchTournamentApi } from './tournamentApi';
 import {useEffect,useState,type FormEvent,type ReactNode} from 'react';
 import {supabase} from './supabase';
 import {matchLabels,type PublishedTournament} from './publishedTournament';
-import {acceptsPrediction,type PredictionSpec,type PredictionValue,type PredictionOption} from './universalPrediction';
+import {acceptsPrediction,emptyPredictionRewards,parsePredictionRewards,predictionRewardPoints,type PredictionRewards,type PredictionRewardState,type PredictionSpec,type PredictionValue,type PredictionOption} from './universalPrediction';
 import type {PredictionCoverage,PredictionPlanItem} from './predictionCoverage';
 import {predictionSections,countQuestions,faNumber,formatDeadline,kindLabel,type LayoutEntry,type Fixture,type PredictionSection} from './predictionLayout';
 import {formatIranJalaliDateInput,formatIranClockInput,iranJalaliDateTimeToIso} from './iranDate';
@@ -104,6 +104,76 @@ function ChampionCandidates({options,selectable=false}:{options:PredictionOption
   </div>;
 }
 
+const pointKinds=[['winner','برندهٔ بازی'],['score','نتیجهٔ دقیق'],['champion','قهرمان مسابقه'],['custom','سؤال سفارشی']] as const;
+function RewardSummary({reward,owner=false}:{reward:PredictionRewardState;owner?:boolean}){
+  const [page,setPage]=useState(0);
+  const r=reward.settings,rankings=reward.standings;
+  if(!r)return <p className="p07-window-note">{reward.locked?'برای این پیش‌بینی جایزه‌ای تعریف نشده است.':'هنوز قوانین امتیاز و جایزه ذخیره نشده است.'}</p>;
+  const pages=Math.max(1,Math.ceil((rankings?.rows.length??0)/10)),current=Math.min(page,pages-1);
+  return <section className="p07-reward-summary">
+    <h3>امتیازهای پیش‌بینی</h3>
+    <div className="p07-reward-points">{pointKinds.map(([kind,label])=><div key={kind}><small>{label}</small><strong>{faNumber(r.points[kind])}</strong></div>)}</div>
+    {r.overrides.length>0&&<small>برخی دیدارها امتیاز اختصاصی دارند؛ امتیاز هر سؤال در کارت همان بازی مشخص است.</small>}
+    <h3>جوایز پیش‌بینی</h3>
+    {r.prizes.length?<div className="p07-prize-list">{r.prizes.map(prize=><div key={prize.rank}><span>رتبهٔ {faNumber(prize.rank)}</span><strong>{faNumber(prize.amount)} {prize.unit}</strong></div>)}</div>:<p>بدون جایزه</p>}
+    <small>حداقل پاسخ صحیح: {faNumber(r.minCorrectPercent)}٪ · {r.tiePolicy==='shared'?'رتبهٔ مشترک؛ تحویل با تأیید مالک':'تساوی امتیاز: تصمیم نهایی یا قرعه‌کشی با مالک'}</small>
+    {r.conditions&&<p className="p07-reward-conditions">{r.conditions}</p>}
+    {rankings&&<><h3>{owner||r.showLeaderboard?'جدول رتبه‌بندی':'امتیاز من'}</h3>
+      <p className="p07-window-note">{rankings.final?'محاسبهٔ نهایی؛ تحویل جایزه نیازمند تأیید مالک است.':'رتبه‌بندی موقت تا مشخص‌شدن همهٔ نتایج.'} {faNumber(rankings.resolved)} از {faNumber(rankings.total)} سؤال ارزیابی شده.</p>
+      {!rankings.rows.length&&<p>هنوز امتیازی برای نمایش وجود ندارد.</p>}
+      <div className="p07-standing-list">{rankings.rows.slice(current*10,current*10+10).map((row,i)=><div className="p07-standing" key={current*10+i}>
+        <strong className="p07-standing-rank">{row.rank===null?'—':faNumber(row.rank)}</strong>
+        <span><bdi>{row.name}</bdi>{row.platoId&&<small dir="ltr">{row.platoId}</small>}<small>{faNumber(row.correct)} پاسخ صحیح · {faNumber(row.submitted)} ثبت‌شده{row.tied?' · هم‌امتیاز':''}{!row.eligible?' · خارج از شرایط رتبه‌بندی':''}</small></span><strong>{faNumber(row.points)} امتیاز</strong>
+      </div>)}</div>
+      {pages>1&&<div className="p07-pagination"><button type="button" className="outline-button" disabled={current===0} onClick={()=>setPage(current-1)}>قبلی</button><span>{faNumber(current+1)} از {faNumber(pages)}</span><button type="button" className="outline-button" disabled={current===pages-1} onClick={()=>setPage(current+1)}>بعدی</button></div>}
+    </>}
+  </section>;
+}
+function RewardEditor({reward,doc,busy,onSave,onDirty,notice,error}:{reward:PredictionRewardState;doc:PublishedTournament;busy:boolean;onSave:(r:PredictionRewards)=>void;onDirty:(dirty:boolean)=>void;notice?:string;error?:string}){
+  const [r,setR]=useState<PredictionRewards>(reward.settings??emptyPredictionRewards());
+  const [matchKey,setMatchKey]=useState('');
+  const [validation,setValidation]=useState('');
+  const matches=[...(doc.groupMatches??[]).map(m=>({key:'group|'+m.matchId,label:'گروهی · '+matchLabels(m).join(' — ')})),...(doc.knockoutMatches??[]).map(m=>({key:'knockout|'+m.matchId,label:'حذفی · '+matchLabels(m).join(' — ')}))];
+  const change=(next:PredictionRewards)=>{setR(next);onDirty(true);setValidation('')};
+  const number=(v:string)=>v.trim()===''?NaN:Number(v);
+  const field=(n:number)=>Number.isFinite(n)?n:'';
+  const locked=reward.locked||doc.status==='completed'||doc.status==='cancelled';
+  return <article className="p07-rewards" aria-label="قوانین و جوایز پیش‌بینی">
+    <div className="p07-reward-heading"><h2>قوانین و جوایز پیش‌بینی</h2><span className="p07-state">{locked?'قفل‌شده':reward.settings?'ذخیره‌شده':'تنظیم نشده'}</span></div>
+    {locked?<RewardSummary reward={reward} owner/>:<form className="p07-reward-editor" onSubmit={e=>{e.preventDefault();const valid=parsePredictionRewards(r,new Set(matches.map(m=>m.key)));if(!valid){setValidation('امتیازها، رتبه‌های غیرتکراری و مبلغ و واحد جایزه را بررسی کنید.');return}onSave(valid)}}>
+      <small>این تنظیمات فقط برای {doc.title} است و با امتیاز باشگاه یا جایزهٔ اصلی مسابقه ارتباطی ندارد.</small>
+      <fieldset><legend>امتیاز پاسخ صحیح</legend><div className="p07-reward-fields">
+        {pointKinds.map(([key,label])=><label key={key}>{label}<input aria-label={label+' — امتیاز'} type="number" min="0" max="10000" step="1" value={field(r.points[key])} required disabled={busy} onChange={e=>change({...r,points:{...r.points,[key]:number(e.target.value)}})}/></label>)}
+      </div></fieldset>
+      <fieldset><legend>جوایز بر اساس رتبه</legend>
+        {!r.prizes.length&&<small>جایزه‌ای تعیین نشده است. برای تعریف جایزه رتبه اضافه کنید.</small>}
+        {r.prizes.map((p,i)=><div className="p07-prize-edit" key={i}>
+          <div className="p07-reward-heading"><strong>جایزهٔ {faNumber(i+1)}</strong><button type="button" className="outline-button" disabled={busy} onClick={()=>change({...r,prizes:r.prizes.filter((_,index)=>index!==i)})}>حذف</button></div>
+          <div className="p07-reward-fields"><label>رتبه<input aria-label={'رتبه جایزه '+(i+1)} type="number" min="1" max="100" step="1" required value={field(p.rank)} disabled={busy} onChange={e=>change({...r,prizes:r.prizes.map((x,j)=>j===i?{...x,rank:number(e.target.value)}:x)})}/></label>
+          <label>مقدار<input aria-label={'مقدار جایزه '+(i+1)} type="number" min="1" max="1000000000" step="1" required value={field(p.amount)} disabled={busy} onChange={e=>change({...r,prizes:r.prizes.map((x,j)=>j===i?{...x,amount:number(e.target.value)}:x)})}/></label></div>
+          <label>نوع / واحد جایزه<input aria-label={'واحد جایزه '+(i+1)} value={p.unit} required maxLength={80} placeholder="مثلاً آیتم پلاتو" disabled={busy} onChange={e=>change({...r,prizes:r.prizes.map((x,j)=>j===i?{...x,unit:e.target.value}:x)})}/></label>
+        </div>)}
+        <button type="button" className="outline-button" disabled={busy||r.prizes.length>=100} onClick={()=>change({...r,prizes:[...r.prizes,{rank:Array.from({length:100},(_,i)=>i+1).find(n=>!r.prizes.some(p=>p.rank===n))??1,amount:0,unit:''}]})}>+ افزودن جایزه</button>
+      </fieldset>
+      <fieldset><legend>شرایط و رتبه‌بندی</legend>
+        <label>حداقل درصد پاسخ صحیح برای دریافت جایزه<input aria-label="حداقل درصد پاسخ صحیح" type="number" min="0" max="100" step="1" required value={field(r.minCorrectPercent)} disabled={busy} onChange={e=>change({...r,minCorrectPercent:number(e.target.value)})}/></label>
+        <label>در صورت تساوی امتیاز<select value={r.tiePolicy} disabled={busy} onChange={e=>change({...r,tiePolicy:e.target.value as PredictionRewards['tiePolicy']})}><option value="hold">تصمیم یا قرعه‌کشی با تأیید مالک</option><option value="shared">رتبهٔ مشترک؛ تحویل با تأیید مالک</option></select></label>
+        <label>شرایط تکمیلی (اختیاری)<textarea value={r.conditions} maxLength={1000} rows={3} disabled={busy} onChange={e=>change({...r,conditions:e.target.value})}/></label>
+        <label className="p07-confirm"><input type="checkbox" checked={r.showLeaderboard} disabled={busy} onChange={e=>change({...r,showLeaderboard:e.target.checked})}/><span>نمایش جدول امتیازها و نام و Plato ID شرکت‌کنندگان در سایت</span></label>
+      </fieldset>
+      <details className="p07-reward-overrides"><summary>امتیاز اختصاصی یک دیدار ({faNumber(r.overrides.length)})</summary>
+        <label>انتخاب دیدار<select aria-label="دیدار با امتیاز اختصاصی" value={matchKey} disabled={busy} onChange={e=>setMatchKey(e.target.value)}><option value="">انتخاب کنید</option>{matches.filter(m=>!r.overrides.some(o=>o.matchKey===m.key)).map(m=><option key={m.key} value={m.key}>{m.label}</option>)}</select></label>
+        <button type="button" className="outline-button" disabled={busy||!matchKey} onClick={()=>{change({...r,overrides:[...r.overrides,{matchKey,winner:r.points.winner,score:r.points.score}]});setMatchKey('')}}>افزودن تنظیم اختصاصی</button>
+        {r.overrides.map((o,i)=><div className="p07-prize-edit" key={o.matchKey}><div className="p07-reward-heading"><strong><bdi>{matches.find(m=>m.key===o.matchKey)?.label??o.matchKey}</bdi></strong><button type="button" disabled={busy} className="outline-button" onClick={()=>change({...r,overrides:r.overrides.filter((_,j)=>j!==i)})}>حذف</button></div><div className="p07-reward-fields">{(['winner','score'] as const).map(k=><label key={k}>{k==='winner'?'برندهٔ بازی':'نتیجهٔ دقیق'}<input type="number" min="0" max="10000" step="1" required value={field(o[k])} disabled={busy} onChange={e=>change({...r,overrides:r.overrides.map((v,j)=>j===i?{...v,[k]:number(e.target.value)}:v)})}/></label>)}</div></div>)}
+      </details>
+      <p className="p07-window-note">پس از انتشار اولین پیش‌بینی، تنظیمات قفل می‌شوند. هیچ جایزه‌ای خودکار پرداخت نمی‌شود.</p>
+      <button type="submit" className="gold-button" disabled={busy}>{busy?'در حال ذخیره…':'ذخیره قوانین و جوایز'}</button>
+      {(validation||error)&&<p className="p07-window-error" role="alert">{validation||error}</p>}
+      {notice&&<p className="p07-window-success" role="status">{notice}</p>}
+    </form>}
+  </article>;
+}
+
 export default function UniversalPredictionPage({managedEventId,getToken}:{managedEventId?:string;getToken?:()=>Promise<string>}={}){
   const embedded=managedEventId!==undefined;
   const owner=embedded||location.pathname.replace(/\/+$/,'')==='/universal-prediction-admin';
@@ -112,6 +182,9 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
   const [questions,setQuestions]=useState<Question[]>([]);
   const [loading,setLoading]=useState(true);
   const [plan,setPlan]=useState<Plan>();
+  const [reward,setReward]=useState<PredictionRewardState>();
+  const [rewardDirty,setRewardDirty]=useState(false);
+  const [rewardFeedback,setRewardFeedback]=useState<{error?:string;notice?:string}>({});
   const [confirmed,setConfirmed]=useState(false);
   const [scope,setScope]=useState('all');
   const [scheduleFeedback,setScheduleFeedback]=useState<{error?:string;notice?:string}>({});
@@ -141,8 +214,8 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
   }
   async function refresh(){
     if(!id)return;
-    const result=await api<{questions:Question[];legacyDoc?:PublishedTournament;plan?:Plan}>();
-    setQuestions(result.questions);setPlan(result.plan);setConfirmed(false);setCutoffDirty(false);
+    const result=await api<{questions:Question[];legacyDoc?:PublishedTournament;plan?:Plan;reward?:PredictionRewardState}>();
+    setQuestions(result.questions);setPlan(result.plan);setReward(result.reward);setConfirmed(false);setCutoffDirty(false);
     if(result.legacyDoc){setLegacy(true);setType('winner');setDoc(result.legacyDoc);}
     return Boolean(result.legacyDoc);
   }
@@ -153,7 +226,7 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
   useEffect(()=>{
     if(owner&&selectedPlayer)void run(async()=>setProfile(await api<Profile>(undefined,selectedPlayer)));
     if(!id)return;
-    setLoading(true);setFilter('all');setScope('all');setScheduleFeedback({});setQuestions([]);setPlan(undefined);setLegacy(false);setDoc(undefined);setPublicationUnavailable(false);
+    setLoading(true);setFilter('all');setScope('all');setScheduleFeedback({});setQuestions([]);setPlan(undefined);setReward(undefined);setRewardDirty(false);setRewardFeedback({});setLegacy(false);setDoc(undefined);setPublicationUnavailable(false);
     void refresh().then(async isLegacy=>{
       if(!isLegacy){
         const response=await fetchTournamentApi('/api/published-tournaments?id='+encodeURIComponent(id));
@@ -222,7 +295,7 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
     }catch(e){setScheduleFeedback({error:(e as Error).message});}
   });
   const applyPlan=(kind:'save-plan'|'publish-plan')=>void run(async()=>{
-    if(!plan||cutoffDirty)return;
+    if(!plan||cutoffDirty||rewardDirty)return;
     const result=await api<{created:number;published:number}>({kind,key:plan.key,overrides:plan.overrides??[]});
     await refresh();setNotice(kind==='publish-plan'?result.published+' پیش‌بینی منتشر شد.':result.created+' پیش‌نویس ذخیره شد.');
   });
@@ -256,6 +329,8 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
       <h3>محرومیت‌ها</h3><ul>{profile.suspensions?.map(item=><li key={item.id}>{item.reason} — {item.status}</li>)}</ul></>}
       {id&&!legacy&&<button disabled={busy} onClick={()=>void run(async()=>{await api({kind:'registry'});setNotice('سوابق و رتبه‌ها ثبت شدند.');})}>ثبت سوابق فهرست قفل‌شده</button>}
     </section>}
+    {owner&&doc&&reward&&<RewardEditor key={id+'|'+reward.revision+'|'+reward.locked} reward={reward} doc={doc} busy={busy} onDirty={dirty=>{setRewardDirty(dirty);setConfirmed(false);setRewardFeedback({})}} onSave={settings=>void run(async()=>{try{await api({kind:'save-reward-settings',settings,revision:reward.revision});await refresh();setRewardDirty(false);setRewardFeedback({notice:'قوانین و جوایز این مسابقه ذخیره شد.'})}catch(e){setRewardFeedback({error:(e as Error).message})}})} {...rewardFeedback}/>}
+    {!owner&&reward?.settings&&questions.length>0&&<article className="p07-rewards"><RewardSummary reward={reward}/></article>}
     {owner&&plan&&<article className="p07-plan">
       <h2>مدیریت و زمان‌بندی پیش‌بینی</h2>
       <div className="p07-stats">
@@ -278,12 +353,14 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
         {fixture.entries[0]?.kind==='champion'&&<ChampionCandidates options={fixture.entries[0].value.spec?.options??[]}/>}
 
       </article>}/>}
+      {rewardDirty&&<p className="p07-window-note">تغییرات قوانین و جوایز هنوز ذخیره نشده است.</p>}
+      {reward&&!reward.settings&&<p className="p07-window-note">جایزه تعریف نشده است؛ انتشار به معنی پیش‌بینی بدون جایزه خواهد بود.</p>}
       {cutoffDirty&&<p className="p07-window-note">تغییرات زمان‌بندی هنوز ذخیره نشده است.</p>}
       <div className="p07-actions"><button className="outline-button" type="button" disabled={busy} onClick={()=>void run(async()=>{await refresh()})}>تازه‌سازی پیشنهادها</button>
-      {plan.items.length>0&&<button type="button" className="outline-button" disabled={busy||cutoffDirty} onClick={()=>applyPlan('save-plan')}>ذخیرهٔ همهٔ پیش‌نویس‌ها</button>}</div>
+      {plan.items.length>0&&<button type="button" className="outline-button" disabled={busy||cutoffDirty||rewardDirty} onClick={()=>applyPlan('save-plan')}>ذخیرهٔ همهٔ پیش‌نویس‌ها</button>}</div>
       {(plan.items.length+plan.drafts.length)>0&&<div className="p07-publish">
-        <label className="p07-confirm"><input type="checkbox" checked={confirmed} disabled={busy||cutoffDirty} onChange={event=>setConfirmed(event.target.checked)}/><span>فهرست و زمان شروع و پایان را برای انتشار تأیید می‌کنم</span></label>
-        <button className="gold-button" type="button" disabled={busy||!confirmed||cutoffDirty} onClick={()=>applyPlan('publish-plan')}>انتشار {faNumber(plan.items.length+plan.drafts.length)} پیش‌بینی</button>
+        <label className="p07-confirm"><input type="checkbox" checked={confirmed} disabled={busy||cutoffDirty||rewardDirty} onChange={event=>setConfirmed(event.target.checked)}/><span>فهرست، زمان‌ها و قوانین جایزه را برای انتشار تأیید می‌کنم</span></label>
+        <button className="gold-button" type="button" disabled={busy||!confirmed||cutoffDirty||rewardDirty} onClick={()=>applyPlan('publish-plan')}>انتشار {faNumber(plan.items.length+plan.drafts.length)} پیش‌بینی</button>
       </div>}
     </article>}
     {owner&&doc&&<details className="p07-manual"><summary>ساخت پیش‌بینی دستی</summary><form className="p07-manual-form" onSubmit={create}>
@@ -314,6 +391,7 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
       <div className="p07-question-heading"><h3>{fixture.players?kindLabel(q.spec.kind):q.title===fixture.title?kindLabel(q.spec.kind):q.title}</h3>
       <span className={'p07-state '+(q.is_open?'p07-state-open':'')}>{q.status==='draft'?'پیش‌نویس':q.is_open?'باز برای ثبت':q.is_scheduled?'در انتظار شروع':q.official_answer!==undefined?'نتیجه مشخص شد':'بسته'}</span></div>
       {new Set(fixture.entries.map(e=>e.close)).size>1&&<p className="p07-deadline">مهلت ثبت <time dateTime={q.closes_at}>{formatDeadline(q.closes_at)}</time></p>}
+      {reward?.settings&&<p className="p07-deadline"><span>امتیاز پاسخ صحیح</span><strong>{faNumber(predictionRewardPoints(reward.settings,q.spec))}</strong></p>}
       <p className="p07-deadline"><span>شروع ثبت</span><span>{q.opens_at?formatDeadline(q.opens_at):'پس از انتشار'}</span></p>
       {!owner&&q.own_answer!==null&&<p>پاسخ ثبت‌شده: {displayAnswer(q,q.own_answer)}</p>}
       {!owner&&q.official_answer!==undefined&&<p>نتیجهٔ رسمی: {displayAnswer(q,q.official_answer)}</p>}
@@ -334,12 +412,12 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
       {owner&&doc&&q.status==='draft'&&<details className="p07-draft-edit"><summary>ویرایش زمان‌بندی این سؤال</summary>
       <WindowEditor key={q.id+'|'+q.closes_at+'|'+q.opens_at} initialOpen={q.opens_at} initialClose={q.closes_at} busy={busy} onSave={(open,close)=>void run(async()=>{await api({kind:'update-window',question:q.id,open,close});await refresh();setNotice('زمان‌بندی سؤال ذخیره شد.')})} error={error}/>
       </details>}
-      {owner&&q.status==='draft'&&<button disabled={busy} onClick={()=>apply(q,'publish')}>انتشار سؤال</button>}
+      {owner&&q.status==='draft'&&<button disabled={busy||rewardDirty} onClick={()=>apply(q,'publish')}>انتشار سؤال</button>}
       {owner&&q.status==='published'&&<button disabled={busy} onClick={()=>apply(q,'close')}>بستن ثبت پاسخ</button>}
       {owner&&q.status!=='draft'&&!q.is_open&&!q.is_scheduled&&<>
         {q.spec.kind==='custom'&&<form onSubmit={event=>{
           event.preventDefault();const data=new FormData(event.currentTarget);
-          void run(async()=>{await api({kind:'custom-key',question:q.id,answer:data.get('answer'),reason:data.get('reason')});setPreview(undefined);setNotice('کلید سفارشی ثبت شد.');});
+          void run(async()=>{await api({kind:'custom-key',question:q.id,answer:data.get('answer'),reason:data.get('reason')});setPreview(undefined);await refresh();setNotice('کلید سفارشی ثبت شد.');});
         }}>
           <label>گزینهٔ صحیح <select name="answer">{q.spec.options.map(option=><option key={option.id} value={option.id}>{option.label}</option>)}</select></label>
           <label>دلیل <input name="reason" maxLength={500} required/></label><button disabled={busy}>ثبت کلید سفارشی</button>

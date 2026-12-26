@@ -28,6 +28,7 @@ const items=questions.map(q=>({type:q.spec.kind,title:q.title,close:q.closes_at,
 const requests=[];(window as any).__cm147Requests=requests;
 const savedIds=new Set<string>();
 let published=false;
+let rewardSettings:any=null;let rewardRevision=0;
 let overrides:any[]=[];
 const scopeKey=(i:any)=>i.type==='champion'?'champion':i.phase+'|'+i.matchId;
 const adjustedPlan=()=>{
@@ -50,6 +51,7 @@ window.fetch=async (input,init)=>{
   return response({event,owner:true,permissions:['registrations'],rules:{format:'groups_knockout',rules_revision:1},registrationOpen:false,rosterLocked:true,publicBracket:true});
  }
  if(endpoint==='published-tournaments')return response(doc);
+ if(body?.kind==='save-reward-settings'){rewardSettings=body.settings;rewardRevision++;return response({saved:true,revision:rewardRevision});}
  if(body?.kind==='preview-plan'){overrides=body.overrides;return response({plan:adjustedPlan()});}
  if(body?.kind==='save-window'||body?.kind==='save-plan'){
   let created=0,updated=0;
@@ -59,8 +61,8 @@ window.fetch=async (input,init)=>{
  if(body?.kind==='publish-plan'){published=true;savedIds.clear();return response({created:97,published:97});}
  if(body?.kind==='answer'){const q=questions.find(q=>q.id===body.question);if(!q)throw Error('Unknown question');q.own_answer=body.answer;return response({ok:true});}
  if(body)throw Error('Unexpected mutation');
- if(isPublic)return response({questions});
- return response({questions:published?questions:questions.filter(q=>savedIds.has(q.id)).map(q=>({...q,status:'draft',is_open:false})),plan:adjustedPlan()});
+ if(isPublic)return response({questions,reward:{settings:{points:{winner:2,score:5,champion:10,custom:1},overrides:[],prizes:[{rank:1,amount:5000,unit:"آیتم پلاتو"}],minCorrectPercent:50,tiePolicy:"hold",conditions:"",showLeaderboard:false},revision:1,locked:true}});
+ return response({questions:published?questions:questions.filter(q=>savedIds.has(q.id)).map(q=>({...q,status:'draft',is_open:false})),plan:adjustedPlan(),reward:{settings:rewardSettings,revision:rewardRevision,locked:published}});
 };
 const [{default:AdaptiveTournamentAdmin},{default:UniversalPredictionPage}]=await Promise.all([import('./AdaptiveTournamentAdmin'),import('./UniversalPredictionPage')]);
 createRoot(document.getElementById('root')!).render(<div className="app-shell">{isPublic?<UniversalPredictionPage getToken={getToken}/>:<AdaptiveTournamentAdmin getToken={getToken}/>}</div>);
@@ -93,6 +95,18 @@ try{
       const r=el.getBoundingClientRect();
       return el.scrollWidth<=el.clientWidth+1&&[...el.querySelectorAll('.p07-fixture,.p07-tab,.p07-player,.p07-confirm,.p07-manual-form input,.p07-manual-form select')].filter(n=>n.getBoundingClientRect().width>0).every(n=>{const b=n.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1;});
     }),true);
+    await fit();
+    const rewards=root.locator('.p07-rewards');
+    await rewards.getByLabel('برندهٔ بازی — امتیاز',{exact:true}).fill('2');
+    await rewards.getByLabel('نتیجهٔ دقیق — امتیاز',{exact:true}).fill('5');
+    await rewards.getByLabel('قهرمان مسابقه — امتیاز',{exact:true}).fill('10');
+    await rewards.getByRole('button',{name:'+ افزودن جایزه'}).click();
+    await rewards.getByLabel('مقدار جایزه 1').fill('5000');
+    await rewards.getByLabel('واحد جایزه 1').fill('آیتم پلاتو');
+    await rewards.getByLabel('حداقل درصد پاسخ صحیح').fill('50');
+    await rewards.getByRole('button',{name:'ذخیره قوانین و جوایز'}).click();
+    await rewards.getByText('قوانین و جوایز این مسابقه ذخیره شد.').waitFor();
+    assert.equal(await rewards.getByLabel('مقدار جایزه 1').inputValue(),'5000');
     await fit();
     const checkbox=plan.locator('.p07-confirm input');const box=await checkbox.boundingBox();
     assert.ok(box.width>=16&&box.width<=30&&box.height>=16&&box.height<=30,JSON.stringify(box));
@@ -139,8 +153,9 @@ try{
     assert.equal(await plan.getByRole('button',{name:/انتشار ۹۷ پیش‌بینی/}).isEnabled(),false);
     await plan.getByRole('checkbox').check();await plan.getByRole('button',{name:/انتشار ۹۷ پیش‌بینی/}).click();
     await root.getByText('97 پیش‌بینی منتشر شد.').waitFor();
-    assert.deepEqual(await page.evaluate(()=>window.__cm147Requests.filter(r=>r.method==='POST').map(r=>r.body.kind)),['preview-plan','save-window','preview-plan','save-window','preview-plan','save-window','save-plan','publish-plan']);
+    assert.deepEqual(await page.evaluate(()=>window.__cm147Requests.filter(r=>r.method==='POST').map(r=>r.body.kind)),['save-reward-settings','preview-plan','save-window','preview-plan','save-window','preview-plan','save-window','save-plan','publish-plan']);
     await page.goto('http://127.0.0.1:4197/'+html+'?public=1&id=synthetic-football');
+    await root.locator('.p07-rewards').getByText('۵٬۰۰۰ آیتم پلاتو',{exact:true}).waitFor();
     await root.locator('.p07-round').getByRole('button',{name:/گروه A/}).click();
     const first=root.locator('.p07-fixture').first();assert.equal(await first.locator('.p07-question').count(),2);
     assert.equal(await first.locator('.p07-player small').count(),2);

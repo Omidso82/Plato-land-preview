@@ -1,5 +1,5 @@
 import type { GroupPgConnection } from '../../../src/postgresTournamentGroupStore.ts';
-import { acceptsPrediction, equalPrediction, officialPredictionValue, predictionMatch, type PredictionSpec, type PredictionValue } from '../../../src/universalPrediction.ts';
+import { acceptsPrediction, equalPrediction, officialPredictionValue, predictionMatch, parsePredictionRewards, type PredictionRewards, type PredictionRewardState, type PredictionSpec, type PredictionValue } from '../../../src/universalPrediction.ts';
 import type { PublishedTournament } from '../../../src/publishedTournament.ts';
 import { predictionCoverage, publicPredictionEntrants, readyPredictionMatch } from '../../../src/predictionCoverage.ts';
 import { matchLabels } from '../../../src/publishedTournament.ts';
@@ -103,6 +103,7 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
         const eventId=event?.id??legacyDoc!.id;
         const status=event?.status??legacyDoc!.status;
         const legacy=Boolean(legacyDoc);
+        const rewardRow=(await query<{settings:PredictionRewards;revision:number}>('select settings,revision from private.p07_prediction_rewards where tournament_id=$1',[eventId])).rows[0];
         const readDoc=async()=>legacyDoc??{...await active(query,eventId,restrictedPublicRead),status};
         const liveDoc=(published:PublishedTournament)=>event&&!restricted?projectPublication(query,{...event,public_bracket:true},specSections,published.revision):Promise.resolve(published);
         async function plan(questions:Question[],published:PublishedTournament,rawOverrides?:unknown){
@@ -142,7 +143,7 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
           const items=configured.filter(i=>!i.draftId);
           const validDraft=(i:typeof configured[number])=>Date.parse(i.close)>Date.now()&&Date.parse(i.close)<=Date.parse(i.latestClose)&&(!i.open||Date.parse(i.open)<Date.parse(i.close));
           const drafts=configured.filter(i=>i.draftId&&validDraft(i)).map(i=>i.draftId!);
-          const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([eventId,published.revision,configured,questions.map(q=>[q.id,q.status,q.opens_at??null,q.closes_at,q.spec])])));
+          const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([eventId,published.revision,rewardRow?.revision??0,configured,questions.map(q=>[q.id,q.status,q.opens_at??null,q.closes_at,q.spec])])));
           const key=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
           return {...coverage,items,drafts,key,editable:configured,overrides:[...overrides].map(([key,window])=>({key,...window}))};
 
@@ -162,7 +163,17 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
             try { if(q.is_open||q.is_scheduled)ensureOpen(currentDoc,q.spec,Date.parse(q.closes_at),legacy); return q; }
             catch { return {...q,is_open:false,is_scheduled:false}; }
           }).map(q=>({...q,...(!ownerRoute&&!q.is_open&&!q.is_scheduled&&q.spec.kind!=='custom'?{official_answer:officialPredictionValue(currentDoc,q.spec)}:{})}));
-          return {questions:visible,...(ownerRoute?{plan:await plan(questions,doc)}:{}),...(legacyDoc&&ownerRoute?{legacyDoc}: {})};
+          const reward:PredictionRewardState={settings:rewardRow?.settings??null,revision:rewardRow?.revision??0,locked:questions.some(q=>q.status!=='draft')};
+          if(reward.settings&&reward.locked){
+            const official=Object.fromEntries(questions.flatMap(q=>{
+              if(q.spec.kind==='custom'||q.status==='draft'||q.status!=='closed'&&Date.parse(q.closes_at)>Date.now())return [];
+              const value=officialPredictionValue(doc!,q.spec);
+              return value===undefined?[]:[[q.id,value]];
+            }));
+            const ranking=(await query<{ranking:Omit<NonNullable<PredictionRewardState['standings']>,'final'>|null}>('select private.p07_prediction_standings($1::uuid,$2::jsonb) ranking',[eventId,JSON.stringify(official)])).rows[0]?.ranking;
+            if(ranking)reward.standings={...ranking,final:status==='completed'&&ranking.total>0&&ranking.total===ranking.resolved};
+          }
+          return {questions:visible,reward,...(ownerRoute?{plan:await plan(questions,doc)}:{}),...(legacyDoc&&ownerRoute?{legacyDoc}: {})};
         }
         let body:Record<string,unknown>;
         try { body=await request.json(); } catch { return reject(400,'درخواست معتبر نیست.'); }
@@ -173,6 +184,18 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
         }
         const published=await readDoc();
         const live=()=>liveDoc(published);
+        if(ownerRoute&&body.kind==='save-reward-settings'){
+          if(status==='completed'||status==='cancelled')return conflict();
+          const keys=new Set([...(published.groupMatches??[]).map(m=>'group|'+m.matchId),...(published.knockoutMatches??[]).map(m=>'knockout|'+m.matchId)]);
+          const settings=parsePredictionRewards(body.settings,keys);
+          if(!settings)return reject(400,'امتیازها، رتبه‌ها و شرایط جایزه را بررسی کنید.');
+          if(body.revision!==(rewardRow?.revision??0))return reject(409,'تنظیمات تغییر کرده است؛ صفحه را تازه‌سازی کنید.');
+          if((await query<{locked:boolean}>("select exists(select from private.p07_question where tournament_id=$1 and status<>'draft') locked",[eventId])).rows[0]?.locked)return reject(409,'پس از انتشار پیش‌بینی، قوانین جوایز قابل تغییر نیست.');
+          const updated=rewardRow?await query('update private.p07_prediction_rewards set settings=$2::jsonb,revision=revision+1,updated_by=$3 where tournament_id=$1 and revision=$4 returning revision',[eventId,JSON.stringify(settings),actor,body.revision]):
+            await query('insert into private.p07_prediction_rewards(tournament_id,settings,revision,updated_by) values($1,$2::jsonb,1,$3) on conflict do nothing returning revision',[eventId,JSON.stringify(settings),actor]);
+          if(!updated.rows.length)return conflict();
+          return {saved:true,revision:updated.rows[0]};
+        }
         if(ownerRoute&&(body.kind==='preview-plan'||body.kind==='save-plan'||body.kind==='save-window'||body.kind==='publish-plan')){
           const questions=(await query<Question>('select * from private.p07_question where tournament_id=$1 order by closes_at,id for update',[id])).rows;
           const candidate=await plan(questions,published,body.overrides);
