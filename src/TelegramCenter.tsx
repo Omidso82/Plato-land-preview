@@ -44,7 +44,9 @@ export default function TelegramCenter(){
   if(!token)throw Error('ابتدا وارد حساب مالک شوید.');
   const params=new URLSearchParams({center:kind,selector:choice});
   const response=await fetchTournamentApi('/api/tournament-announcements?'+params,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
-  const out=await response.json();if(!response.ok)throw Error(out.error||'عملیات انجام نشد.');return out;
+  const out=await response.json();if(!response.ok)throw Error(out.error||'عملیات انجام نشد.');
+  if(kind==='catalog'&&(!out.catalog||!['events','predictionEvents','news','dates'].every(k=>Array.isArray(out.catalog[k]))||!Array.isArray(out.history)))throw Error('سرویس گزارش‌های جدید هنوز در دسترس نیست؛ از مسیر مسابقات قبلی استفاده کنید.');
+  if(kind!=='catalog'&&!body&&(!Array.isArray(out.pages)||!Array.isArray(out.history)||!Array.isArray(out.destinations)||typeof out.key!=='string'))throw Error('پیش‌نمایش معتبر دریافت نشد.');return out;
  }
  const run=async(work:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');setNotice('');try{await work()}catch(e){setError((e as Error).message)}finally{lock.current=false;setBusy(false)}};
  const reset=()=>{setPreview(undefined);setTargets([]);setConfirm(false);setNotice('');setError('')};
