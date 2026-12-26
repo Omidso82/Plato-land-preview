@@ -1,5 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
+import { fetchTournamentApi } from './tournamentApi';
+import PlayerManagedTournament from './PlayerManagedTournament';
+import { eligibleForDetails, isManagedTournament, readPlayerPublication, type PublicationState } from './playerTournamentProjection';
 import { formatIranDate, formatIranDateTime } from './iranDate';
 import { CalendarDays, Trophy, Users, Swords, RefreshCw, Clock3 } from 'lucide-react';
 
@@ -11,45 +14,64 @@ type Snapshot = { players?:Player[]; groups?:{name:string;players:Player[]}[]; d
 const statusText:Record<string,string>={pending:'در انتظار بررسی',approved:'تأیید شده',registered:'تأیید شده',rejected:'رد شده',withdrawn:'انصراف داده'};
 
 export default function PlayerTournamentHub(){
- const [items,setItems]=useState<{registration:Row;tournament:Tournament;snapshot:Snapshot|null;members:any[]}[]>([]);
+ const [items,setItems]=useState<{registration:Row;tournament:Tournament;snapshot:Snapshot|null;members:any[];publication?:PublicationState}[]>([]);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState('');
- const load=useCallback(async()=>{
+ const alive=useRef(false);
+ const request=useRef(0);
+ const load=useCallback(async(quiet=false)=>{
+  const version=++request.current;
+  const current=()=>alive.current&&request.current===version;
   if(!supabase){setError('اتصال به سرور برقرار نیست.');setLoading(false);return;}
-  setLoading(true);setError('');
+  if(!quiet)setLoading(true);setError('');
   try{
    const {data:{user},error:authError}=await supabase.auth.getUser();if(authError)throw authError;if(!user)throw new Error('برای دیدن مسابقات وارد حساب خود شو.');
    const {data:regs,error:regError}=await supabase.from('registrations').select('id,tournament_id,status,registration_type,is_reserve,display_name,plato_id,team_name,created_at').eq('player_id',user.id).order('created_at',{ascending:false});
    if(regError)throw regError;
    const rows=(regs||[]) as Row[];
-   if(!rows.length){setItems([]);return;}
+   if(!rows.length){if(current())setItems([]);return;}
    const ids=[...new Set(rows.map(r=>r.tournament_id))];
-   const [{data:ts,error:tsError},{data:members,error:membersError},{data:snapshots,error:snapshotError}]=await Promise.all([
+   const [{data:ts,error:tsError},{data:members,error:membersError}]=await Promise.all([
     supabase.from('tournaments').select('id,title,game_type,series_name,description,rules,status,registration_open,starts_at,platform_settings').in('id',ids),
-    supabase.from('registration_members').select('registration_id,display_name,plato_id,is_captain').in('registration_id',rows.map(r=>r.id)),
-    supabase.from('competition_snapshots').select('tournament_id,snapshot').in('tournament_id',ids)
+    supabase.from('registration_members').select('registration_id,display_name,plato_id,is_captain').in('registration_id',rows.map(r=>r.id))
    ]);
-   if(tsError)throw tsError;if(membersError)throw membersError;if(snapshotError)throw snapshotError;
+   if(tsError)throw tsError;if(membersError)throw membersError;
    const tmap=new Map((ts||[]).map((t:any)=>[t.id,t as Tournament]));
+   const legacyIds=ids.filter(id=>tmap.has(id)&&!isManagedTournament(tmap.get(id)?.platform_settings));
+   const managedIds=[...new Set(rows.filter(r=>eligibleForDetails(r.status,r.is_reserve)&&isManagedTournament(tmap.get(r.tournament_id)?.platform_settings)).map(r=>r.tournament_id))];
+   const publications=new Map<string,PublicationState>();
+   const snapshotsPromise=legacyIds.length?supabase.from('competition_snapshots').select('tournament_id,snapshot').in('tournament_id',legacyIds):Promise.resolve({data:[],error:null});
+   for(let i=0;i<managedIds.length;i+=4){
+    if(!current())return;
+    await Promise.all(managedIds.slice(i,i+4).map(async id=>publications.set(id,await readPlayerPublication(id,fetchTournamentApi))));
+   }
+   const {data:snapshots,error:snapshotError}=await snapshotsPromise;
+   if(snapshotError&&!managedIds.length)throw snapshotError;
    const smap=new Map((snapshots||[]).map((s:any)=>[s.tournament_id,s.snapshot as Snapshot]));
    const mmap=new Map<string,any[]>();(members||[]).forEach((m:any)=>mmap.set(m.registration_id,[...(mmap.get(m.registration_id)||[]),m]));
-   setItems(rows.flatMap(registration=>{const tournament=tmap.get(registration.tournament_id);if(!tournament)return[];return[{registration,tournament,snapshot:smap.get(tournament.id)||null,members:mmap.get(registration.id)||[]}]}));
-  }catch(e:any){setError(e?.message||'دریافت مسابقات ثبت‌نام‌شده ناموفق بود.');}
-  finally{setLoading(false);}
+   if(current())setItems(rows.flatMap(registration=>{const tournament=tmap.get(registration.tournament_id);if(!tournament)return[];return[{registration,tournament,snapshot:smap.get(tournament.id)||null,members:mmap.get(registration.id)||[],publication:publications.get(tournament.id)}]}));
+  }catch(e:any){if(current()){setItems([]);setError(e?.message||'دریافت مسابقات ثبت‌نام‌شده ناموفق بود.');}}
+  finally{if(current())setLoading(false);}
  },[]);
- useEffect(()=>{void load();},[load]);
+ useEffect(()=>{
+  alive.current=true;void load();
+  const refresh=()=>{if(document.visibilityState==='visible')void load(true);};
+  const timer=window.setInterval(refresh,45000);
+  window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);
+  return()=>{alive.current=false;++request.current;clearInterval(timer);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};
+ },[load]);
  useEffect(()=>{
   if(!supabase)return;
-  let channel:any;
-  supabase.auth.getUser().then(({data})=>{if(data.user)channel=supabase.channel('player-tournament-hub-'+data.user.id)
+  let channel:any;let disposed=false;
+  supabase.auth.getUser().then(({data})=>{if(!disposed&&data.user)channel=supabase.channel('player-tournament-hub-'+data.user.id)
    .on('postgres_changes',{event:'*',schema:'public',table:'registrations',filter:'player_id=eq.'+data.user.id},()=>void load())
    .on('postgres_changes',{event:'*',schema:'public',table:'competition_snapshots'},()=>void load())
    .subscribe();});
-  return()=>{if(channel)supabase?.removeChannel(channel)};
+  return()=>{disposed=true;if(channel)supabase?.removeChannel(channel)};
  },[load]);
  return <section className="player-tournament-hub panel">
   <div className="player-hub-heading"><div><span className="section-kicker">مسابقات من</span><h2>مسابقات و وضعیت رقابت‌ها</h2><p>مسابقاتی که با این حساب ثبت‌نام کرده‌ای، همراه با وضعیت تأیید و برنامهٔ بازی‌ها.</p></div><button type="button" className="outline-button" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/> بروزرسانی</button></div>
-  {loading?<p className="empty-state">در حال دریافت مسابقات از سرور…</p>:error?<p className="auth-inline-error" role="alert">{error}</p>:!items.length?<p className="empty-state">هنوز ثبت‌نامی برای این حساب پیدا نشد.</p>:items.map(({registration:r,tournament:t,snapshot,members})=>{
+  {loading?<p className="empty-state">در حال دریافت مسابقات از سرور…</p>:error?<p className="auth-inline-error" role="alert">{error}</p>:!items.length?<p className="empty-state">هنوز ثبت‌نامی برای این حساب پیدا نشد.</p>:items.map(({registration:r,tournament:t,snapshot,members,publication})=>{
    const approved=['approved','registered'].includes(r.status);
    const settings=t.platform_settings||{};
    const myName=r.registration_type==='team'?(r.team_name||r.display_name||'تیم'):r.display_name||'بازیکن';
@@ -69,7 +91,7 @@ export default function PlayerTournamentHub(){
     {r.created_at&&<p className="player-tournament-date"><Clock3 size={15}/> زمان ثبت درخواست: {formatIranDateTime(r.created_at)}</p>}
     {t.starts_at&&<p className="player-tournament-date"><CalendarDays size={15}/> شروع مسابقه: {formatIranDate(t.starts_at)}</p>}
     {r.registration_type==='team'&&members.length>0&&<div className="player-team-members"><strong>اعضای تیم</strong>{members.map((m:any)=><span key={m.plato_id}>{m.display_name} · {m.plato_id}{m.is_captain?' (سرگروه)':''}</span>)}</div>}
-    {approved&&!r.is_reserve?<div className="player-competition-details">
+    {approved&&!r.is_reserve?isManagedTournament(settings)?<PlayerManagedTournament state={publication} platoId={r.plato_id} game={t.game_type}/>:<div className="player-competition-details">
      {publicSeeding&&<div className="player-detail-block"><h4><Trophy size={16}/> سیدبندی</h4>{seedIndex>=0?<><p>رتبهٔ شما در سیدبندی: <strong>{seedIndex+1}</strong></p><div className="player-seed-list">{seedList.map((player,index)=><div key={player.id} className={player.id===myEntryId?'is-mine':''}><b>{index+1}</b><span>{player.name}</span><small>{player.platoId}</small></div>)}</div></>:<p>سیدبندی هنوز توسط مدیر مسابقه ثبت نشده است.</p>}</div>}
      {settings.progression!=='knockout_only'&&publicDraw&&<div className="player-detail-block"><h4><Users size={16}/> گروه‌بندی</h4>{group?<><p>شما در <strong>گروه {group.name}</strong> قرار گرفته‌ای.</p><div className="player-seed-list">{group.players.map(player=><div key={player.id} className={player.id===myEntryId?'is-mine':''}><span>{player.name}</span><small>{player.platoId}</small></div>)}</div></>:<p>قرعه‌کشی گروهی هنوز ثبت نشده است.</p>}</div>}
      {settings.progression==='knockout_only'&&publicBracket&&<div className="player-detail-block"><h4><Swords size={16}/> مرحلهٔ حذفی و حریف</h4>{nextMatch?<><p>{nextMatch.round||'مرحلهٔ حذفی'} · {opponent?<>حریف شما: <strong>{opponent.name}</strong> (Plato ID: {opponent.platoId})</>: 'در این دور استراحت داری یا حریف هنوز مشخص نشده است.'}</p><div className="player-bracket-list">{(snapshot?.knockoutRounds||[]).map((round,ri)=><div key={round.name+'-'+ri}><strong>{round.name}</strong>{round.matches.map((match,mi)=><p key={match.id} className={match.player1?.id===myEntryId||match.player2?.id===myEntryId?'is-mine':''}>بازی {mi+1}: {match.player1?.name||'در انتظار صعود'} <span>—</span> {match.player2?.name||'در انتظار صعود'}{match.winnerId&&<small> · برنده مشخص شده</small>}</p>)}</div>)}</div></>:<p>قرعه و حریف‌ها هنوز توسط مدیر مسابقه منتشر نشده‌اند.</p>}</div>}
