@@ -28,7 +28,7 @@ const connect=async()=>({release(){},async query(sql,v=[]){let rows=[];
  else if(sql.includes('left join private.p07_answer'))rows=qs.filter(q=>v[1]||q.status!=='draft').map(q=>({...q,is_open:q.status==='published',own_answer:null}));
  else if(sql.includes('select * from private.p07_question where tournament_id'))rows=qs;
  else if(sql.includes('select * from private.p07_question where id='))rows=qs.filter(q=>q.id===v[0]);
- else if(sql.includes('insert into private.p07_question')){const q={id:'00000000-0000-0000-0000-'+String(100+qs.length).padStart(12,'0'),title:v[1],closes_at:v[2],spec:JSON.parse(v[3]),status:v[4]??'draft'};qs.push(q);rows=[q]}
+ else if(sql.includes('insert into private.p07_question')){assert.equal(v.length,4,'production INSERT has no status grant');const q={id:'00000000-0000-0000-0000-'+String(100+qs.length).padStart(12,'0'),title:v[1],closes_at:v[2],spec:JSON.parse(v[3]),status:v[4]??'draft'};qs.push(q);rows=[q]}
  else if(sql.includes("update private.p07_question set status='published'")){const q=qs.find(q=>q.id===v[0]);q.status='published';rows=[q]}
  else if(sql.includes('private.p08_prediction_open'))rows=[{allowed:true}];
  else if(sql.includes('insert into private.p07_answer')){answers.push(JSON.parse(v[2]));rows=[{question_id:v[0]}]}
@@ -57,4 +57,13 @@ test('real prediction handler: owner suggested plan only, atomic save/publish, s
  assert.equal((await server(req(false,player,{kind:'answer',question:score.id,answer:[3,3]}))).status,409);
  assert.equal((await server(req(false,player,{kind:'answer',question:score.id,answer:[3,1]}))).status,200);
  assert.equal(answers.length,1);
+});
+
+test('direct batch publication respects draft-only INSERT and existing publish UPDATE',async()=>{
+ qs=[];answers=[];
+ const plan=(await(await server(req(true,owner))).json()).plan;
+ const result=await server(req(true,owner,{kind:'publish-plan',key:plan.key}));
+ assert.equal(result.status,200,await result.clone().text());
+ assert.equal((await result.json()).published,3);
+ assert.equal(qs.filter(q=>q.status==='published').length,3);
 });
