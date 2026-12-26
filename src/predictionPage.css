@@ -93,3 +93,8 @@
 .p07-predictions .p07-draft-edit{margin:.65rem 0;padding:.6rem;border:1px solid var(--p07-line);border-radius:.55rem}
 .p07-predictions .p07-draft-edit summary{cursor:pointer;color:var(--p07-gold);font-size:.84rem;margin-bottom:.5rem}
 @media(min-width:700px){.p07-predictions .p07-cutoff-editor{padding:1rem}.p07-predictions .p07-window fieldset{padding:.8rem}}
+
+.p07-predictions .p07-start-mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem}
+.p07-predictions .p07-start-mode button{font-size:.8rem;line-height:1.5;padding:.5rem}
+.p07-predictions .p07-start-mode button[aria-pressed=true]{background:#e8c575;color:#171309;border-color:#e8c575;font-weight:650}
+@media(max-width:360px){.p07-predictions .p07-start-mode{grid-template-columns:minmax(0,1fr)}}

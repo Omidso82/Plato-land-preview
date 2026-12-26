@@ -105,7 +105,7 @@ try{
     await plan.getByRole('searchbox').fill('player_31');await plan.getByText('player_31',{exact:true}).waitFor();
     await plan.getByRole('searchbox').fill('');
     await plan.getByLabel('اعمال مهلت برای').selectOption('champion');
-    await plan.getByLabel('نوع شروع').selectOption('scheduled');
+    await plan.getByRole('button',{name:'تاریخ و ساعت مشخص',exact:true}).click();
     await plan.getByLabel('تاریخ شمسی شروع',{exact:true}).fill('1405/10/12');
     await plan.getByLabel('ساعت شروع',{exact:true}).fill('12:00');
     await plan.getByRole('textbox',{name:'تاریخ شمسی مهلت'}).fill('1405/10/12');

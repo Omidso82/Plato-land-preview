@@ -63,7 +63,7 @@ function WindowEditor({initialOpen,initialClose,maxClose,busy,onSave,onDirty,not
   return <form className="p07-window" onSubmit={submit}>
     {mixed&&<p className="p07-window-note">این انتخاب چند زمان متفاوت دارد. ذخیره، زمان همهٔ موارد انتخابی را یکسان می‌کند.</p>}
     <fieldset><legend>شروع ثبت پیش‌بینی</legend>
-      <label>نوع شروع<select value={mode} disabled={busy} onChange={e=>{setMode(e.target.value);dirty()}}><option value="immediate">بلافاصله پس از انتشار</option><option value="scheduled">تاریخ و ساعت مشخص</option></select></label>
+      <div className="p07-start-mode" role="group" aria-label="نوع شروع"><button type="button" className="outline-button" disabled={busy} aria-pressed={mode==='immediate'} onClick={()=>{setMode('immediate');dirty()}}>بلافاصله پس از انتشار</button><button type="button" className="outline-button" disabled={busy} aria-pressed={mode==='scheduled'} onClick={()=>{setMode('scheduled');dirty()}}>تاریخ و ساعت مشخص</button></div>
       {mode==='scheduled'&&<div className="p07-cutoff-fields">
         <label>تاریخ شروع (شمسی)<input aria-label="تاریخ شمسی شروع" dir="ltr" placeholder="۱۴۰۵/۱۰/۰۵" value={startDate} required onChange={e=>{setStartDate(e.target.value);dirty()}} disabled={busy}/></label>
         <label>ساعت شروع<input aria-label="ساعت شروع" type="time" dir="ltr" value={startTime} required onChange={e=>{setStartTime(e.target.value);dirty()}} disabled={busy}/></label>
@@ -331,7 +331,7 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
         </>:q.spec.kind==='champion'?<ChampionCandidates options={q.spec.options} selectable/>:<div className="p07-options">{q.spec.options.map(option=><label className="p07-choice" key={option.id}><input type="radio" name="option" value={option.id} required/><span><bdi>{option.label}</bdi>{option.platoId&&<small dir="ltr">{option.platoId}</small>}</span></label>)}</div>}
         <button className="gold-button" disabled={busy}>ثبت پاسخ</button>
       </form>}
-      {owner&&q.status==='draft'&&<details className="p07-draft-edit"><summary>ویرایش زمان‌بندی این سؤال</summary>
+      {owner&&doc&&q.status==='draft'&&<details className="p07-draft-edit"><summary>ویرایش زمان‌بندی این سؤال</summary>
       <WindowEditor key={q.id+'|'+q.closes_at+'|'+q.opens_at} initialOpen={q.opens_at} initialClose={q.closes_at} busy={busy} onSave={(open,close)=>void run(async()=>{await api({kind:'update-window',question:q.id,open,close});await refresh();setNotice('زمان‌بندی سؤال ذخیره شد.')})} error={error}/>
       </details>}
       {owner&&q.status==='draft'&&<button disabled={busy} onClick={()=>apply(q,'publish')}>انتشار سؤال</button>}
