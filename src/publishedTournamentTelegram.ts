@@ -118,7 +118,7 @@ export function renderTournamentTelegram(doc:PublishedTournament,template:Telegr
         const tiebreak=result.decision?.method==='tiebreak'&&result.decision.scores
           ? ' · تساوی‌شکن '+formatSeries4TelegramScore(a,b,...result.decision.scores):'';
         const decision=result.decision?.method==='forfeit'?' · عدم حضور/انصراف':result.decision?.method==='bye'?' · صعود مستقیم':'';
-        const score=result.scores?.every(n=>n!==null)?formatSeries4TelegramScore(a,b,...result.scores):a+' — '+b;
+        const score=result.scores?.[0]!=null&&result.scores?.[1]!=null?formatSeries4TelegramScore(a,b,result.scores[0],result.scores[1]):a+' — '+b;
         lines.push(prefix+' · '+score+(winner?' · برنده '+labelEntrant(winner):'')+decision+tiebreak);
         for(const leg of result.legs??[]){
           const first=labelMember(leg.first,match.slots[0].entrant),second=labelMember(leg.second,match.slots[1].entrant);
