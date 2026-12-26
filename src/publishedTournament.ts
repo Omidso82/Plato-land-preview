@@ -23,6 +23,8 @@ export type PublishedTournament = {
   roster?: PublishedEntrant[];
   seeding?: {metric:string; entries:PublishedSeedEntry[]};
   groupFinalized?: boolean;
+  gameCode?: string;
+  groupDrawAllowed?: boolean;
   groups?: { id: string; entrants: PublicEntrant[]; standings?: TournamentStanding[]; qualifiers?: PublicEntrant[] }[];
   groupMatches?: PublishedMatch[];
   bracket?: PublicKnockoutReadModel;
@@ -73,3 +75,4 @@ export function matchWhen(match:PublishedMatch) {
 export function footballGroupLabel(game:string, groupId:string):string {
   return game==='football'&&/^G[1-8]$/.test(groupId)?String.fromCharCode(64+Number(groupId.slice(1))):groupId;
 }
+

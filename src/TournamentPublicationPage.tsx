@@ -6,6 +6,8 @@ import { entrantLabel, EVENT_STATUS, matchLabels, matchWhen, stageLabel, publicP
 import { publicBracketForDiagram } from './publicTournamentReadAdapter';
 import PublicKnockoutDiagram from './PublicKnockoutDiagram';
 import PublicSiteHeader,{PublicSiteFooter} from './PublicSiteHeader';
+import TemporaryPageHeader from './TemporaryPageHeader';
+import FootballPublicDashboard from './FootballPublicDashboard';
 import {readTournamentExperience,statusLabel,tehranDate,type Experience} from './PublicTournamentExperience';
 import {persianDisplayText} from './persianDisplayText';
 import './tournamentPublication.css';
@@ -127,6 +129,11 @@ export default function TournamentPublicationPage(){
             {experience.registration_available&&experience.status==='published'&&!experience.bracket&&<a className="gold-button p06-registration-link" href={publicationRegistrationLink(detail.id,origin)}>ثبت‌نام مسابقه</a>}
           </>}
       </section>;
+  if(detail?.gameCode==='football'&&detail.groupDrawAllowed===false&&detail.groups?.length&&detail.seeding?.entries.length){
+    return <><main className="public-site-content series4-public" dir="rtl"><TemporaryPageHeader backHref={parent.href} backLabel={parent.label}/>
+      <FootballPublicDashboard detail={detail} details={eventDetails} error={error} prediction={import.meta.env.VITE_P07_PREDICTIONS==="true"?<a href={publicPredictionLink(detail.id,origin)}>پیش‌بینی مسابقه</a>:undefined}/>
+    </main><PublicSiteFooter/></>;
+  }
   return <><PublicSiteHeader current="tournaments"/><main className="p06-page" dir="rtl">
     <a className="outline-button" href={parent.href}>{parent.label}</a>
     <h1>{detail?.title||'مسابقات منتشرشده'}</h1>
@@ -169,4 +176,5 @@ export default function TournamentPublicationPage(){
     </>}
   </main><PublicSiteFooter/></>;
 }
+
 

@@ -35,10 +35,10 @@ function resultParticipant(displayName?:string|null,platoId?:string|null):string
   return name&&id&&name!==id ? name+' · '+id : name||id||'جایگاه تعیین‌نشده';
 }
 
-function ResultForm({ submit, busy, action, matchId, revision, stageRevision, scores, participants, winner, disabled, scoreTiebreak, noShow, group, matrix }: {
+function ResultForm({ submit, busy, action, matchId, revision, stageRevision, scores, participants, winner, disabled, scoreTiebreak, noShow, group, matrix, footballNoDraw }: {
   submit:Submit;busy:boolean;action:'group-result'|'knockout-result';matchId:string;revision:number;
   stageRevision?:number;scores:[number|null,number|null];participants:[string,string];winner?:string|null;disabled?:boolean;scoreTiebreak?:boolean;
-  noShow:string;group?:boolean; matrix?:boolean;
+  noShow:string;group?:boolean; matrix?:boolean; footballNoDraw?:boolean;
 }) {
   const [first,second]=participants;
   function send(event:FormEvent<HTMLFormElement>) {
@@ -60,6 +60,11 @@ function ResultForm({ submit, busy, action, matchId, revision, stageRevision, sc
     }
     if (data.get('one')===''||data.get('two')==='') return;
     const pair:[number,number]=[Number(data.get('one')),Number(data.get('two'))];
+    if(footballNoDraw&&pair[0]===pair[1]){
+      const field=event.currentTarget.elements.namedItem('two') as HTMLInputElement|null;
+      field?.setCustomValidity('نتیجهٔ مساوی در فوتبال مجاز نیست؛ یک بازیکن باید برنده باشد.');
+      field?.reportValidity();return;
+    }
     if (action==='group-result') {
       const side=data.get('group-tie');
       void submit({kind:action,...base,expectedStageRevision:stageRevision,
@@ -70,7 +75,8 @@ function ResultForm({ submit, busy, action, matchId, revision, stageRevision, sc
         ...(scoreTiebreak && a!==''&&b!==''?{tiebreak:[Number(a),Number(b)] as const}:{})}});
     }
   }
-  return <form className="p05-result" onSubmit={send} key={revision}>
+  return <form className="p05-result" onSubmit={send} key={revision} onInput={event=>{if(footballNoDraw)(event.currentTarget.elements.namedItem('two') as HTMLInputElement|null)?.setCustomValidity('');}}>
+
     <fieldset disabled={busy||disabled}><legend>{revision?'اصلاح نتیجه':'ثبت نتیجه'}</legend>
       <label>نوع نتیجه<select name="mode" defaultValue={matrix?(noShow==='double_no_show'?'double_no_show':noShow==='manual_review'?'review_pending':'forfeit-one'):'score'}><option value="score" disabled={matrix}>امتیاز</option>
         {(noShow==='forfeit'||noShow==='manual_review')&&<><option value="forfeit-one">عدم حضور {second}</option><option value="forfeit-two">عدم حضور {first}</option></>}
@@ -494,7 +500,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
             {resultAccess&&!closed&&officialResultAllowed&&<ResultForm matrix={data.rules.team?.mode==='member_matrix'} submit={submit} busy={busy} action="group-result" matchId={match.id} group
               revision={match.revision} stageRevision={data.group.revision} scores={[match.player_one_score,match.player_two_score]}
                participants={[groupResultParticipant(match.player_one_id),groupResultParticipant(match.player_two_id)]}
-              scoreTiebreak={data.rules.group.score.winner_method==='tiebreak'} noShow={data.rules.group.score.no_show}/>}
+              footballNoDraw={data.rules.game_code==='football'&&!data.rules.group.score.allow_draw} scoreTiebreak={data.rules.group.score.winner_method==='tiebreak'} noShow={data.rules.group.score.no_show}/>}
           </details>)}</div>
         </article>)}
         {data.group&&!data.group.finalized&&resultAccess&&officialResultAllowed&&act('تأیید نتایج گروهی',{kind:'confirm-groups',expectedRevision:data.group.revision},
