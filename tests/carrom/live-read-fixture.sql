@@ -1,7 +1,7 @@
 -- Test-only copy of read functions inspected in Production 2026-12-26; no live data or credentials.
 create table private.p06_publication(tournament_id uuid primary key, revision integer not null, document jsonb not null, active boolean default true, published_at timestamptz default now());
 -- The original P04 fixture predates the unrelated football seeding feature.
-create table if not exists private.p09_group_seeding(tournament_id uuid,revision integer,stats jsonb,ordered_player_ids uuid[],metric text);
+create table if not exists private.p09_group_seeding(tournament_id uuid,revision integer,stats jsonb,ordered_player_ids jsonb,metric text);
 set check_function_bodies=off;
 CREATE OR REPLACE FUNCTION private.resolve_tournament_knockout_slot(p_slot jsonb, p_matches jsonb)
  RETURNS jsonb

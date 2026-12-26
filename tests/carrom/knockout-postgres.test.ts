@@ -34,7 +34,7 @@ Deno.test('Carrom: real PostgreSQL writer + production public read; 16 players a
         await c.query('commit');
       }catch(e){await c.query('rollback');throw e;}finally{c.release();}
       const get=()=>publicServer(new Request('http://fixture/api/published-tournaments?id='+event));
-      const publicDoc=async():Promise<PublishedTournament>=>{const r=await get();assertEquals(r.status,200,await r.clone().text());return r.json();};
+      const publicDoc=async():Promise<PublishedTournament>=>{const r=await get();if(r.status!==200)await pool.query('select document from private.p08_read_publication($1::uuid)',[event]);assertEquals(r.status,200,await r.clone().text());return r.json();};
       const project=(visible:boolean)=>projectPublication((sql,values)=>pool.query(sql,values),{id:event,title:'Synthetic Carrom',status:'published',archived:false,public_bracket:visible,rules},sections,1);
       const store=async(visible:boolean)=>{
         const doc=await project(visible);
