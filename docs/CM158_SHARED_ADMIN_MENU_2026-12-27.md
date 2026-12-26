@@ -1,0 +1,4 @@
+# CM158 — Shared administrative navigation (IR only)
+Date: 2026-12-27. Owner explicitly approved the fix.
+Root cause: the public header only rendered the administrative link when an account-specific onManage callback was supplied; the callback is absent on the homepage and other public routes.
+Fix: the existing shared AuthProfileProvider controls link visibility; require a resolved signed-in session, user ID, successful authorized role resolution, and no pending role check. Preserve the account-specific callback when available; other routes use the existing internal navigation. No database or authorization changes. No change to temporary pages without the shared site menu. Regression checks: actual shared-header public pages, owner/manager/member/guest/role-error, Chromium/WebKit, direct admin navigation. Release only after successful CI and exact R114 IR gate. Status: implementation submitted, production release not yet verified.
