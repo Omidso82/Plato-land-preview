@@ -184,15 +184,16 @@ BEGIN
  RETURN jsonb_build_object('display_name',m.display_name,'plato_id',m.plato_id,'points',m.total,'has_photo',m.avatar_key IS NOT NULL,'categories',categories,'honors',honors);
 END $$;
 -- Authorization for an IR avatar derivative: only the *current* object of an eligible member.
+-- Return only a non-reversible digest of the random canonical path, never the path or account UUID.
 -- Existing own-avatar API remains unchanged. Caller must use the member-specific handler.
-CREATE FUNCTION public.rewards_club_avatar_key(p_plato_id text) RETURNS text
+CREATE FUNCTION public.rewards_club_avatar_digest(p_plato_id text) RETURNS text
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='pg_catalog' AS $$
 DECLARE k text;
 BEGIN
  PERFORM rewards.cm154_require_viewer();
  SELECT avatar_key INTO STRICT k FROM rewards.cm154_members() WHERE normalized_id=lower(btrim(p_plato_id)) AND (avatar_key IS NULL OR avatar_key LIKE 'plato-land/accounts/'||account_id||'/avatars/%');
  IF k IS NULL OR k !~ '^plato-land/accounts/[0-9a-f-]{36}/avatars/[0-9a-f-]{36}\.(jpg|png|webp)$' THEN RETURN NULL; END IF;
- RETURN k;
+ RETURN encode(sha256(convert_to(k,'UTF8')),'hex');
 END $$;
 -- Qualification is based on actual daily awards, not wallet balance or manual credits.
 CREATE FUNCTION rewards.cm154_referral_evidence(p_player uuid,p_requested timestamptz)
@@ -320,7 +321,7 @@ REVOKE ALL ON FUNCTION private.cm154_award_referrals() FROM PUBLIC,anon,authenti
 DO $$
 DECLARE f text;
 BEGIN
- FOREACH f IN ARRAY ARRAY['rewards_club_directory(text,integer)','rewards_club_member_profile(text)','rewards_club_avatar_key(text)',
+ FOREACH f IN ARRAY ARRAY['rewards_club_directory(text,integer)','rewards_club_member_profile(text)','rewards_club_avatar_digest(text)',
  'rewards_submit_referral(text)','rewards_my_referrals(integer)','rewards_owner_referrals(integer)','rewards_owner_decide_referral(uuid,boolean,text)'] LOOP
   EXECUTE 'REVOKE ALL ON FUNCTION public.'||f||' FROM PUBLIC,anon,authenticated,service_role';
   EXECUTE 'GRANT EXECUTE ON FUNCTION public.'||f||' TO authenticated';

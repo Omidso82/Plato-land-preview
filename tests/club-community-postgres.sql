@@ -54,6 +54,7 @@ DECLARE result_id uuid; BEGIN
  RETURN result_id;
 END$$;
 INSERT INTO public.profiles SELECT ('00000000-0000-0000-0000-00000000000'||i)::uuid,'Fixture '||i,'fixture_'||i,NULL,'private@example.invalid' FROM generate_series(1,4) i;
+UPDATE public.profiles SET avatar_url='plato-land/accounts/'||id||'/avatars/11111111-1111-1111-1111-111111111111.jpg' WHERE plato_id='fixture_2';
 INSERT INTO rewards.players SELECT id,id,'active' FROM public.profiles;
 INSERT INTO rewards.wallets(player_id) SELECT id FROM rewards.players;
 INSERT INTO rewards.auth_account_projection SELECT id,now()-interval '1 month',null,null,now()-interval '1 month' FROM public.profiles;
@@ -66,6 +67,7 @@ SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
 SELECT public.fixture_assert((SELECT count(*)=4 FROM public.rewards_club_directory()),'directory');
 SELECT public.fixture_assert(NOT (public.rewards_club_member_profile('fixture_2') ? 'email'),'no email');
+SELECT public.fixture_assert(public.rewards_club_avatar_digest('fixture_2')=encode(sha256(convert_to('plato-land/accounts/00000000-0000-0000-0000-000000000002/avatars/11111111-1111-1111-1111-111111111111.jpg','UTF8')),'hex'),'only opaque photo digest');
 SELECT public.fixture_assert(EXISTS(SELECT 1 FROM jsonb_array_elements(public.rewards_club_member_profile('fixture_1')->'honors') h WHERE h->>'title'='سری سوم تخته‌نرد' AND h->>'placement'='1'),'verified Series 3 champion');
 SELECT public.fixture_assert(EXISTS(SELECT 1 FROM jsonb_array_elements(public.rewards_club_member_profile('fixture_1')->'honors') h WHERE h->>'title'='سری دوم تخته‌نرد' AND h->>'placement'='1'),'verified Series 2 champion');
 SELECT public.fixture_assert((SELECT count(*)=6 FROM jsonb_object_keys(public.rewards_club_member_profile('fixture_2'))),'allowlisted profile keys');

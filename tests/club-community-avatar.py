@@ -1,4 +1,5 @@
 import io
+import hashlib
 import json
 import tempfile
 import threading
@@ -21,9 +22,9 @@ class Auth:
         if bearer not in users: raise Denied(401,"Invalid")
         return users[bearer]
     keys={}
-    def member_key(self,bearer,plato_id):
+    def member_digest(self,bearer,plato_id):
         if plato_id not in self.keys: raise Denied(404,"Not found")
-        return self.keys[plato_id]
+        return hashlib.sha256(self.keys[plato_id].encode()).hexdigest()
     def owner(self,bearer): return bearer=="Bearer owner"
 
 def picture(fmt="JPEG",size=(600,400)):
@@ -81,6 +82,11 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.request(path=path,origin="https://evil.invalid",token="user-b")[0],403)
         self.assertEqual(self.request(path=path+"&key="+key,token="user-b")[0],400)
         self.assertEqual(self.request("POST",path,data=raw,mime="image/jpeg")[0],403)
+        # A hash is never accepted as an original key and the replacement supersedes the old derivative.
+        digest=hashlib.sha256(key.encode()).hexdigest()
+        self.assertEqual(self.request(path="/avatar?key="+digest,token="user-b")[0],400)
+        replacement=self.upload(picture(size=(200,100)))["key"];Auth.keys["fixture_a"]=replacement
+        self.assertNotEqual(self.request(path=path,token="user-b")[2],b)
         del Auth.keys["fixture_a"]
         self.assertEqual(self.request(path=path,token="user-b")[0],404)
     def test_member_missing_and_arbitrary_path(self):

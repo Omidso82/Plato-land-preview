@@ -1,5 +1,7 @@
 """Private IR avatar service candidate. Fixed loopback endpoint; never serve from webroot."""
 import io
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -78,11 +80,11 @@ class Auth:
                     raise Denied(403,"Account unavailable")
             except (TypeError,ValueError): raise Denied(403,"Account unavailable")
         return uid
-    def member_key(self,bearer,plato_id):
-        # SQL authorizes only current verified member images, never client-provided object keys.
-        key=self.call("/rest/v1/rpc/rewards_club_avatar_key",bearer,json.dumps({"p_plato_id":plato_id}).encode())
-        if not isinstance(key,str) or not KEY.fullmatch(key): raise Denied(404,"Not found")
-        return key
+    def member_digest(self,bearer,plato_id):
+        # SQL authorizes only the current member image, without exposing its object path.
+        digest=self.call("/rest/v1/rpc/rewards_club_avatar_digest",bearer,json.dumps({"p_plato_id":plato_id}).encode())
+        if not isinstance(digest,str) or not re.fullmatch(r"[0-9a-f]{64}",digest): raise Denied(404,"Not found")
+        return digest
     def owner(self,bearer):
         # Only metadata (never another account's image) may be returned to site owner.
         if self.call("/rest/v1/rpc/current_user_role",bearer,b"{}")!="owner": return False
@@ -141,6 +143,31 @@ class Store:
         except FileNotFoundError: raise Denied(404,"Not found")
         except OSError: raise Denied(503,"Storage unavailable")
         return body,TYPES[ext]
+    def read_digest(self,digest):
+        # Resolve against local canonical filenames only. No original read until
+        # exact hash match; no outbound fallback or account UUID disclosure.
+        if not isinstance(digest,str) or not re.fullmatch(r"[0-9a-f]{64}",digest):
+            raise Denied(404,"Not found")
+        seen=0
+        try:
+            with os.scandir(self.root) as users:
+                for user in users:
+                    seen+=1
+                    if seen>25000: raise Denied(503,"Storage unavailable")
+                    if not USER.fullmatch(user.name) or not user.is_dir(follow_symlinks=False):
+                        continue
+                    with os.scandir(user.path) as files:
+                        for file in files:
+                            seen+=1
+                            if seen>25000: raise Denied(503,"Storage unavailable")
+                            key=f"plato-land/accounts/{user.name}/avatars/{file.name}"
+                            if not KEY.fullmatch(key) or not file.is_file(follow_symlinks=False):
+                                continue
+                            if hmac.compare_digest(hashlib.sha256(key.encode("utf-8")).hexdigest(),digest):
+                                return self.read(key)
+        except OSError:
+            raise Denied(503,"Storage unavailable")
+        raise Denied(404,"Not found")
     def _save(self,key,data,imported=False):
         uid,name,ext=parse_key(key)
         check_image(data,ext,imported)
@@ -245,8 +272,8 @@ def handler(auth,store):
                 if set(params)=={"member"}:
                     member=params["member"][0]
                     if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}",member): raise Denied(400,"Invalid member")
-                    key=auth.member_key(bearer,member)
-                    data,_=store.read(key)
+                    digest=auth.member_digest(bearer,member)
+                    data,_=store.read_digest(digest)
                     self.respond(200,thumbnail(data),"image/jpeg")
                     return
                 key=params.get("key",[""])[0]
