@@ -26,7 +26,7 @@ export type PublishedTournament = {
   gameCode?: string;
   startsAt?:string;
   groupDrawAllowed?: boolean;
-  groups?: { id: string; entrants: PublicEntrant[]; standings?: TournamentStanding[]; qualifiers?: PublicEntrant[] }[];
+  groups?: { id: string; entrants: PublicEntrant[]; standings?: TournamentStanding[]; qualifiers?: PublicEntrant[]; securedQualifiers?: PublicEntrant[] }[];
   groupMatches?: PublishedMatch[];
   bracket?: PublicKnockoutReadModel;
   knockoutMatches?: PublishedMatch[];
