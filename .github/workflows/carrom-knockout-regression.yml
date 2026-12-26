@@ -29,6 +29,24 @@ jobs:
         env:
           P04_PG_SOCKET: /tmp/carrom-socket
         run: python tests/carrom/run.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Render actual database snapshots in desktop and iPhone-sized browsers
+        run: |
+          mkdir -p tests/carrom/browser-data
+          cp /tmp/carrom-socket/carrom-*.json tests/carrom/browser-data/
+          npm ci
+          npm install --no-save --no-package-lock --no-audit --no-fund @playwright/test@1.66.0
+          npx playwright install --with-deps chromium webkit
+          node tests/carrom/browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: carrom-bracket-browser-evidence
+          path: carrom-*.png
+          if-no-files-found: warn
       - name: Stop isolated PostgreSQL
         if: always()
         run: docker rm -f carrom-pg || true

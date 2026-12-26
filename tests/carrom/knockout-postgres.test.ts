@@ -73,6 +73,7 @@ Deno.test('Carrom: real PostgreSQL writer + production public read; 16 players a
         await store(true); // explicit full publication control; no further publishing for remaining results
       }
       let doc=await publicDoc();
+      if(candidate)await Deno.writeTextFile(host+'/carrom-'+size+'-first.json',JSON.stringify(doc));
       assertEquals(doc.knockoutMatches!.find(m=>m.matchId===first.id)?.result?.scores,[1,0]);
       await assertRejects(()=>save(first.id,state.revision-1,{kind:'score',scores:[1,0]}));
       await assertRejects(()=>save(first.id,state.revision,{kind:'score',scores:[1,0]}));
@@ -83,7 +84,7 @@ Deno.test('Carrom: real PostgreSQL writer + production public read; 16 players a
         const one=resolveKnockoutSlot(match.slotOne,state.plan.matches);
         const two=resolveKnockoutSlot(match.slotTwo,state.plan.matches);
         assert(one&&two,'Both participants resolved from saved feeder winners');
-        if(i===1){
+        if(i===1||(candidate&&size===14&&match.stage==='final')){
           state=await save(matchId,state.revision,{kind:'review_pending'},'Synthetic absence review');
           assertEquals(state.plan.matches.find(m=>m.id===matchId)?.winnerRegistrationId,null);
           state=await save(matchId,state.revision,{kind:'forfeit',winner:1},'Synthetic reviewed decision');
@@ -112,7 +113,8 @@ Deno.test('Carrom: real PostgreSQL writer + production public read; 16 players a
       }
       assertEquals(doc.knockoutMatches!.filter(m=>m.status==='completed').length,size-1);
       const count=(await pool.query('select count(*)::int n from public.tournament_knockout_result_history where tournament_id=$1',[event])).rows[0].n;
-      assertEquals(count,size); // n-1 decisions + pending review
+      assertEquals(count,size+(candidate&&size===14?1:0)); // n-1 results + manual absence reviews
+      if(candidate)await Deno.writeTextFile(host+'/carrom-'+size+'-final.json',JSON.stringify(doc));
       console.log((candidate?'CANDIDATE PASS: ':'BASELINE PASS: ')+size+' players, '+(size-1)+' saved matches, public advancement, podium, completed status, '+count+' history records');
     }
   }finally{await pool.end();}
