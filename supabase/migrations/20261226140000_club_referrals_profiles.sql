@@ -101,7 +101,7 @@ BEGIN
  -- Current official engine podiums (even when no club points awarded) + prior canonical results.
  -- No drafts/unofficial finishes, no manual-award title or client data.
  WITH podium AS (
-  SELECT t.id,t.title,t.game_type,t.completed_at,p.rank_no AS placement
+  SELECT t.id::text AS id,t.title,t.game_type,t.completed_at,p.rank_no AS placement
   FROM public.tournaments t JOIN public.tournament_knockout_draws d ON d.tournament_id=t.id
   JOIN private.p02_registration_config c ON c.tournament_id=t.id
   CROSS JOIN LATERAL rewards.cm154_safe_podium(d.draw,
@@ -112,12 +112,37 @@ BEGIN
   WHERE t.status='completed' AND t.completed_at IS NOT NULL AND private.is_tournament_public(t.id) AND r.player_id=m.account_id
    AND r.status='approved' AND NOT r.is_reserve
  ), legacy AS (
-  SELECT t.id,t.title,t.game_type,t.completed_at,r.placement
+  SELECT t.id::text AS id,t.title,t.game_type,t.completed_at,r.placement
   FROM public.tournaments t JOIN public.tournament_results r ON r.tournament_id=t.id
   WHERE t.status='completed' AND t.completed_at IS NOT NULL AND private.is_tournament_public(t.id)
    AND r.player_id=m.account_id AND r.placement BETWEEN 1 AND 3
    AND NOT EXISTS(SELECT 1 FROM public.tournament_knockout_draws d WHERE d.tournament_id=t.id)
- ), all_rows AS (SELECT * FROM podium UNION SELECT * FROM legacy)
+ ), series3_results AS (
+   SELECT stage_key,player_a_plato_id AS a,player_b_plato_id AS b,score_a,score_b,updated_at
+   FROM public.plato_land_series3_public_knockout_results
+   WHERE stage_key IN ('final','thirdPlace') AND result_status='completed' AND score_a<>score_b
+ ), series4_results AS (
+   SELECT r.stage,r.plato_a AS a,r.plato_b AS b,r.points_a AS score_a,r.points_b AS score_b,h.saved_at
+   FROM public.plato_land_temp_series4_knockout_results() r
+   JOIN public.plato_land_series4_knockout_scores s ON s.match_id=r.match_key
+   JOIN public.plato_land_series4_knockout_score_history h ON h.match_id=s.match_id AND h.version=s.version AND h.score_a=s.score_a AND h.score_b=s.score_b
+   WHERE public.series4_public_features_status() AND r.stage IN ('final','third_place') AND r.points_a<>r.points_b
+ ), old_podium AS (
+   SELECT 'backgammon-series3' AS id,'سری سوم تخته‌نرد' AS title,'تخته‌نرد' AS game_type,
+     (SELECT max(updated_at) FROM series3_results) AS completed_at,p.placement,p.plato_id
+   FROM series3_results r CROSS JOIN LATERAL (VALUES
+      (CASE WHEN r.stage_key='final' THEN 1 ELSE 3 END,CASE WHEN r.score_a>r.score_b THEN r.a ELSE r.b END),
+      (CASE WHEN r.stage_key='final' THEN 2 ELSE NULL END,CASE WHEN r.score_a>r.score_b THEN r.b ELSE r.a END)) p(placement,plato_id)
+   WHERE p.placement IS NOT NULL AND (SELECT count(*)=2 AND count(*) FILTER(WHERE stage_key='final')=1 AND count(*) FILTER(WHERE stage_key='thirdPlace')=1 FROM series3_results)
+   UNION ALL
+   SELECT 'backgammon-series4','سری چهارم تخته‌نرد','تخته‌نرد',
+     (SELECT max(saved_at) FROM series4_results),p.placement,p.plato_id
+   FROM series4_results r CROSS JOIN LATERAL (VALUES
+      (CASE WHEN r.stage='final' THEN 1 ELSE 3 END,CASE WHEN r.score_a>r.score_b THEN r.a ELSE r.b END),
+      (CASE WHEN r.stage='final' THEN 2 ELSE NULL END,CASE WHEN r.score_a>r.score_b THEN r.b ELSE r.a END)) p(placement,plato_id)
+   WHERE p.placement IS NOT NULL AND (SELECT count(*)=2 AND count(*) FILTER(WHERE stage='final')=1 AND count(*) FILTER(WHERE stage='third_place')=1 FROM series4_results)
+ ), all_rows AS (SELECT * FROM podium UNION SELECT * FROM legacy
+ UNION SELECT id,title,game_type,completed_at,placement FROM old_podium WHERE lower(btrim(plato_id))=m.normalized_id)
  SELECT coalesce(jsonb_agg(jsonb_build_object('title',title,'game',game_type,'date',completed_at,'placement',placement) ORDER BY completed_at DESC,placement),'[]'::jsonb) INTO honors FROM all_rows;
  RETURN jsonb_build_object('display_name',m.display_name,'plato_id',m.plato_id,'points',m.total,'has_photo',m.avatar_key IS NOT NULL,'categories',categories,'honors',honors);
 END $$;
@@ -137,7 +162,7 @@ CREATE FUNCTION rewards.cm154_referral_evidence(p_player uuid,p_requested timest
 RETURNS TABLE(start_day date,end_day date,points bigint)
 LANGUAGE sql STABLE SET search_path='pg_catalog' AS $$
  WITH days AS (
-  SELECT e.activity_date AS day,sum(t.delta_earned)::bigint AS points
+  SELECT e.activity_date AS activity_day,sum(t.delta_earned)::bigint AS points
   FROM rewards.activity_events e JOIN rewards.point_transactions t ON t.event_id=e.id AND t.player_id=e.player_id
   JOIN rewards.scoring_rule_versions v ON v.id=t.rule_version_id JOIN rewards.scoring_rules r ON r.id=v.rule_id AND r.rule_key='daily_activity'
   WHERE e.player_id=p_player AND e.event_type='daily_activity' AND e.status='eligible'
@@ -145,9 +170,9 @@ LANGUAGE sql STABLE SET search_path='pg_catalog' AS $$
     AND t.created_at>=p_requested AND NOT EXISTS(SELECT 1 FROM rewards.late_event_reviews lr WHERE lr.event_id=e.id AND lr.rejected_at IS NOT NULL)
   GROUP BY e.activity_date HAVING sum(t.delta_earned)>0
  ), windows AS (
-  SELECT day,lag(day,6) OVER (ORDER BY day) AS first_day,sum(days.points) OVER(ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)::bigint AS total FROM days
+  SELECT activity_day,lag(activity_day,6) OVER (ORDER BY activity_day) AS first_day,sum(days.points) OVER(ORDER BY activity_day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)::bigint AS total FROM days
  )
- SELECT first_day,day,total FROM windows WHERE day-first_day=6 AND total>=70 ORDER BY day LIMIT 1
+ SELECT first_day,activity_day,total FROM windows WHERE activity_day-first_day=6 AND total>=70 ORDER BY activity_day LIMIT 1
 $$;
 REVOKE ALL ON FUNCTION rewards.cm154_referral_evidence(uuid,timestamptz) FROM PUBLIC,anon,authenticated,service_role;
 CREATE FUNCTION public.rewards_submit_referral(p_plato_id text) RETURNS uuid
@@ -205,14 +230,14 @@ BEGIN
  IF p_offset IS NULL OR p_offset NOT BETWEEN 0 AND 10000 THEN RAISE EXCEPTION 'Invalid pagination'; END IF;
  RETURN QUERY SELECT q.invited_normalized_id,q.state,q.requested_at,
  CASE WHEN q.state='credited' THEN 7 WHEN q.state='approved' THEN coalesce((
-  WITH days AS (SELECT DISTINCT e.activity_date day FROM rewards.activity_events e JOIN rewards.point_transactions t ON t.event_id=e.id AND t.player_id=e.player_id
+  WITH days AS (SELECT DISTINCT e.activity_date AS activity_day FROM rewards.activity_events e JOIN rewards.point_transactions t ON t.event_id=e.id AND t.player_id=e.player_id
    JOIN rewards.scoring_rule_versions v ON v.id=t.rule_version_id JOIN rewards.scoring_rules r ON r.id=v.rule_id AND r.rule_key='daily_activity'
    WHERE e.player_id=q.invited_id AND e.event_type='daily_activity' AND e.status='eligible' AND t.delta_earned>0 AND t.created_at>=q.requested_at
     AND e.activity_date>=(q.requested_at AT TIME ZONE 'Asia/Tehran')::date
     AND e.activity_date<=(now() AT TIME ZONE 'Asia/Tehran')::date
     AND NOT EXISTS(SELECT 1 FROM rewards.late_event_reviews lr WHERE lr.event_id=e.id AND lr.rejected_at IS NOT NULL)),
-   islands AS (SELECT day,day-row_number() OVER(ORDER BY day)::integer grp FROM days)
-  SELECT least(7,count(*))::integer FROM islands GROUP BY grp HAVING max(day)>=(now() AT TIME ZONE 'Asia/Tehran')::date-1 ORDER BY max(day) DESC LIMIT 1),0) ELSE 0 END,
+   islands AS (SELECT activity_day,activity_day-row_number() OVER(ORDER BY activity_day)::integer AS grp FROM days)
+  SELECT least(7,count(*))::integer FROM islands GROUP BY grp HAVING max(activity_day)>=(now() AT TIME ZONE 'Asia/Tehran')::date-1 ORDER BY max(activity_day) DESC LIMIT 1),0) ELSE 0 END,
  q.qualified_from,q.qualified_to,CASE WHEN q.state='credited' THEN 80::bigint ELSE 0::bigint END
  FROM rewards.referrals_cm154 q WHERE q.referrer_id=me ORDER BY q.requested_at DESC,q.id LIMIT 21 OFFSET p_offset;
 END $$;

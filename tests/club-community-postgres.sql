@@ -24,6 +24,15 @@ CREATE TABLE private.p02_registration_config(tournament_id uuid,roster_locked_at
 CREATE TABLE private.p03_group_stage(tournament_id uuid,finalized boolean);
 CREATE TABLE public.registrations(id uuid,tournament_id uuid,player_id uuid,status text,is_reserve boolean);
 CREATE TABLE public.tournament_results(tournament_id uuid,player_id uuid,placement integer);
+CREATE TABLE public.plato_land_series3_public_knockout_results(stage_key text,player_a_plato_id text,player_b_plato_id text,score_a smallint,score_b smallint,result_status text,updated_at timestamptz);
+CREATE TABLE public.plato_land_series4_knockout_scores(match_id text,version integer,score_a int,score_b int);
+CREATE TABLE public.plato_land_series4_knockout_score_history(match_id text,version integer,score_a int,score_b int,saved_at timestamptz);
+CREATE FUNCTION public.series4_public_features_status() RETURNS boolean LANGUAGE sql STABLE AS $$SELECT true$$;
+CREATE FUNCTION public.plato_land_temp_series4_knockout_results() RETURNS TABLE(match_key text,stage text,plato_a text,plato_b text,points_a int,points_b int) LANGUAGE sql STABLE AS $$
+ SELECT match_id,CASE WHEN match_id='fixture_final' THEN 'final' ELSE 'third_place' END,'fixture_2','fixture_3',score_a,score_b FROM public.plato_land_series4_knockout_scores$$;
+INSERT INTO public.plato_land_series3_public_knockout_results VALUES('final','fixture_1','fixture_2',5,2,'completed',now()-interval '10 days'),('thirdPlace','fixture_3','fixture_4',5,1,'completed',now()-interval '10 days');
+INSERT INTO public.plato_land_series4_knockout_scores VALUES('fixture_final',1,5,1),('fixture_third',1,1,5);
+INSERT INTO public.plato_land_series4_knockout_score_history VALUES('fixture_final',1,5,1,now()-interval '1 day'),('fixture_third',1,1,5,now()-interval '1 day');
 CREATE FUNCTION rewards.current_actor() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
 CREATE FUNCTION public.current_user_role() RETURNS text LANGUAGE sql STABLE AS $$SELECT CASE WHEN rewards.current_actor()='00000000-0000-0000-0000-000000000004' THEN 'owner' ELSE 'user' END$$;
 CREATE FUNCTION rewards.require_manager_permission(uuid,text) RETURNS void LANGUAGE plpgsql AS $$BEGIN IF public.current_user_role()<>'owner' THEN RAISE EXCEPTION 'denied' USING ERRCODE='42501'; END IF; END$$;
@@ -52,6 +61,7 @@ SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
 SELECT public.fixture_assert((SELECT count(*)=4 FROM public.rewards_club_directory()),'directory');
 SELECT public.fixture_assert(NOT (public.rewards_club_member_profile('fixture_2') ? 'email'),'no email');
+SELECT public.fixture_assert(jsonb_array_length(public.rewards_club_member_profile('fixture_1')->'honors')=1,'verified legacy champion');
 SELECT public.fixture_assert((SELECT count(*)=6 FROM jsonb_object_keys(public.rewards_club_member_profile('fixture_2'))),'allowlisted profile keys');
 DO $$BEGIN
  BEGIN PERFORM public.rewards_submit_referral('fixture_1'); RAISE EXCEPTION 'self unexpectedly allowed'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'Invalid referred Plato ID' THEN RAISE; END IF; END;
