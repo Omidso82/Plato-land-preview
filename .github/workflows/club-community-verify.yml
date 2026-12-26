@@ -34,7 +34,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install Pillow==13.0.0
-      - run: PYTHONPATH=ops/club-community python -m unittest discover -s tests -p 'club-community-avatar.py' -v
+      - run: PYTHONPATH=ops/club-community python tests/club-community-avatar.py
       - name: Verify database policies in disposable PostgreSQL
         env:
           PGPASSWORD: fixture
