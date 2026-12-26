@@ -4,6 +4,7 @@ on:
     paths:
       - 'src/**'
       - 'tests/cm143-football-display.test.mjs'
+      - 'tests/cm144-football-public.test.mjs'
       - '.github/workflows/cm143-football-public.yml'
   workflow_dispatch:
 permissions:
@@ -17,7 +18,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - run: node --experimental-strip-types --test tests/cm143-football-display.test.mjs
+      - run: node --experimental-strip-types --test tests/cm143-football-display.test.mjs tests/cm144-football-public.test.mjs
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm run build

@@ -1,0 +1,14 @@
+/* Same layout system as the active series-four backgammon dashboard. */
+.football-public-panel .football-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+.football-public-panel .football-identity{display:flex;flex-direction:column;align-items:flex-start;text-align:right;gap:2px;min-width:0;max-width:100%;overflow-wrap:anywhere;line-height:1.55}
+.football-public-panel .football-id{color:#bfb39b;font-weight:400;font-size:.92em;max-width:100%;overflow-wrap:anywhere}
+.football-public-panel .football-standings td:nth-child(2),.football-public-panel .football-seeds td:nth-child(2){font-weight:700;font-size:clamp(9px,2.6vw,11px);text-align:right;padding-inline:3px}
+.football-public-panel .series4-contestants .football-identity,.football-public-panel .series4-knockout-list .football-identity{align-items:center;text-align:center}
+.football-public-panel .series4-score{white-space:normal;overflow-wrap:normal;min-width:2.5em}
+.football-public-panel .football-muted{font-size:11px;line-height:1.8;color:#bfb39b;margin:0}
+.football-public-panel .football-day-toggle{width:100%;background:transparent;border:0;color:inherit;text-align:right;cursor:pointer;font-family:inherit;padding:0}
+.football-public-panel .football-qualifiers{display:flex;flex-wrap:wrap;gap:8px;color:#e4c77e;padding-top:8px;font-size:11px}
+.football-public-panel .football-event-details{margin-top:12px}
+.football-public-panel .football-event-details summary,.football-public-panel details>summary{cursor:pointer;color:#e4c77e;font-weight:700;font-size:12px}
+.football-public-panel .football-event-details .p06-event-details{font-size:12px;line-height:1.8}
+@media(max-width:480px){.football-public-panel .football-tabs button{font-size:10px;padding-inline:2px}.football-public-panel .football-standings th,.football-public-panel .football-standings td{padding-inline:1px}}

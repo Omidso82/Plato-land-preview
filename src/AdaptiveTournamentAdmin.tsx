@@ -35,14 +35,16 @@ function resultParticipant(displayName?:string|null,platoId?:string|null):string
   return name&&id&&name!==id ? name+' · '+id : name||id||'جایگاه تعیین‌نشده';
 }
 
-function ResultForm({ submit, busy, action, matchId, revision, stageRevision, scores, participants, winner, disabled, scoreTiebreak, noShow, group, matrix }: {
+function ResultForm({ submit, busy, action, matchId, revision, stageRevision, scores, participants, winner, disabled, scoreTiebreak, noShow, group, matrix, footballNoDraw }: {
   submit:Submit;busy:boolean;action:'group-result'|'knockout-result';matchId:string;revision:number;
   stageRevision?:number;scores:[number|null,number|null];participants:[string,string];winner?:string|null;disabled?:boolean;scoreTiebreak?:boolean;
-  noShow:string;group?:boolean; matrix?:boolean;
+  noShow:string;group?:boolean; matrix?:boolean; footballNoDraw?:boolean;
 }) {
   const [first,second]=participants;
+  const [scoreError,setScoreError]=useState('');
   function send(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setScoreError('');
     const data=new FormData(event.currentTarget);
     const reason=String(data.get('reason')??'');
     const base={matchId,expectedRevision:action==='knockout-result'?stageRevision:revision,reason};
@@ -60,6 +62,7 @@ function ResultForm({ submit, busy, action, matchId, revision, stageRevision, sc
     }
     if (data.get('one')===''||data.get('two')==='') return;
     const pair:[number,number]=[Number(data.get('one')),Number(data.get('two'))];
+    if(footballNoDraw&&pair[0]===pair[1]){setScoreError('نتیجهٔ مساوی در فوتبال مجاز نیست؛ یک بازیکن باید برنده باشد.');return;}
     if (action==='group-result') {
       const side=data.get('group-tie');
       void submit({kind:action,...base,expectedStageRevision:stageRevision,
@@ -81,6 +84,7 @@ function ResultForm({ submit, busy, action, matchId, revision, stageRevision, sc
       {!matrix&&scoreTiebreak&&(group?<label>برندهٔ تساوی‌شکن<select name="group-tie"><option value="">تعیین نشده</option><option value="0">{first}</option><option value="1">{second}</option></select></label>
         :<div className="p05-fields"><label><span>تساوی‌شکن <bdi>{first}</bdi></span><input type="number" min="0" name="tie-one"/></label><label><span>تساوی‌شکن <bdi>{second}</bdi></span><input type="number" min="0" name="tie-two"/></label></div>)}
       <label>دلیل اصلاح یا ارجاع<input name="reason" maxLength={300} required={revision>0}/></label>
+      {scoreError&&<p role="alert">{scoreError}</p>}
       <button className="gold-button" type="submit">{revision?'ذخیره اصلاح':'ذخیره نتیجه'}</button>
     </fieldset>
     {disabled&&<small>هر دو جایگاه بازی باید تعیین شده باشند و مسابقه باز باشد.</small>}
@@ -494,7 +498,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
             {resultAccess&&!closed&&officialResultAllowed&&<ResultForm matrix={data.rules.team?.mode==='member_matrix'} submit={submit} busy={busy} action="group-result" matchId={match.id} group
               revision={match.revision} stageRevision={data.group.revision} scores={[match.player_one_score,match.player_two_score]}
                participants={[groupResultParticipant(match.player_one_id),groupResultParticipant(match.player_two_id)]}
-              scoreTiebreak={data.rules.group.score.winner_method==='tiebreak'} noShow={data.rules.group.score.no_show}/>}
+              footballNoDraw={data.rules.game_code==='football'&&!data.rules.group.score.allow_draw} scoreTiebreak={data.rules.group.score.winner_method==='tiebreak'} noShow={data.rules.group.score.no_show}/>}
           </details>)}</div>
         </article>)}
         {data.group&&!data.group.finalized&&resultAccess&&officialResultAllowed&&act('تأیید نتایج گروهی',{kind:'confirm-groups',expectedRevision:data.group.revision},
