@@ -1,0 +1,6 @@
+# CM148 — Prediction deadlines and champion options — 2026-12-26
+Owner-requested correction of CM147 mobile workspace: date/time and candidate identities were absent.
+- Owner can choose champion, all available matches, a group/stage, or an individual match and apply dates/times using the existing Jalali/Tehran converter. Deadline is for prediction submission, not tournament registration. Current saved drafts retain their stored cutoff; no SQL privileges/schema changes.
+- Read-only owner preview recomputes canonical suggestions and a revision-bound key; server validates unknown/duplicate cutoffs, expiration, and official start. Save/publish revalidate and transactionally persist the exact approved cutoff. Explicit owner publication remains required.
+- Champion candidates come from the canonical prediction spec, not guessed names or client-created IDs. Name and Plato ID appear in owner preview, saved question, and public view, with search/pagination and explicit selection. Existing answer/evaluation semantics retained.
+- No changes to tournament registrations, draws, match results, existing questions/answers, club or Telegram. No predictions published as part of this task. IR only. Release and verification evidence pending.

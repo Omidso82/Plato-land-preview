@@ -97,19 +97,36 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
         const legacy=Boolean(legacyDoc);
         const readDoc=async()=>legacyDoc??{...await active(query,eventId,restrictedPublicRead),status};
         const liveDoc=(published:PublishedTournament)=>event&&!restricted?projectPublication(query,{...event,public_bracket:true},specSections,published.revision):Promise.resolve(published);
-        async function plan(questions:Question[],published:PublishedTournament){
+        async function plan(questions:Question[],published:PublishedTournament,rawOverrides?:unknown){
           const current=await liveDoc(published);
           const rules=readTournamentRules(event?.rules);
           const coverage=predictionCoverage(published,questions.map(q=>q.spec),Date.now(),event?.starts_at?new Date(event.starts_at).toISOString():undefined,legacy,Boolean(rules)&&rules?.team?.mode!=='member_matrix');
-          const items=coverage.items.flatMap(item=>{
+          const baseItems=coverage.items.flatMap(item=>{
             try {if(item.type==='champion'&&restrictedPublicRead&&!event?.public_bracket)return [];const spec=makeSpec(published,item,event?.rules);ensureOpen(current,spec,Date.parse(item.close),legacy);return [{...item,spec}];}catch{return [];}
           });
+          // A cutoff is scoped to the champion or a match (winner and exact
+          // score share it). Never accept a time after the official start.
+          const cutoffKey=(item:typeof baseItems[number])=>item.type==='champion'?'champion':item.phase+'|'+item.matchId;
+          const overrides=new Map<string,string>();
+          if(rawOverrides!==undefined){
+            if(!Array.isArray(rawOverrides)||rawOverrides.length>baseItems.length)return reject(400,'مهلت‌های انتخاب‌شده معتبر نیستند.');
+            for(const override of rawOverrides){
+              if(!override||typeof override.key!=='string'||typeof override.close!=='string'||overrides.has(override.key))return reject(400,'مهلت‌های انتخاب‌شده معتبر نیستند.');
+              const matches=baseItems.filter(item=>cutoffKey(item)===override.key);
+              const close=Date.parse(override.close);
+              if(!matches.length)return reject(409,'فهرست پیشنهادها تغییر کرده است؛ تازه‌سازی کنید.');
+              if(!Number.isFinite(close)||close<=Date.now()||matches.some(item=>close>Date.parse(item.close)))
+                return reject(400,'مهلت پیش‌بینی باید در آینده و حداکثر تا شروع رسمی بازی یا مسابقه باشد.');
+              overrides.set(override.key,new Date(close).toISOString());
+            }
+          }
+          const items=baseItems.map(item=>({...item,close:overrides.get(cutoffKey(item))??item.close,latestClose:item.close}));
           const drafts=questions.filter(q=>q.status==='draft'&&q.spec.kind!=='custom'&&Date.parse(q.closes_at)>Date.now()).filter(q=>{
             try{if(q.spec.kind==='champion'&&restrictedPublicRead&&!event?.public_bracket)return false;ensureOpen(published,q.spec,Date.parse(q.closes_at),legacy);ensureOpen(current,q.spec,Date.parse(q.closes_at),legacy);return true;}catch{return false;}
           }).map(q=>q.id);
           const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([eventId,published.revision,items,drafts])));
           const key=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
-          return {...coverage,items,drafts,key};
+          return {...coverage,items,drafts,key,overrides:[...overrides].map(([key,close])=>({key,close}))};
         }
         if (request.method==='GET') {
           let doc:PublishedTournament|undefined;
@@ -136,9 +153,10 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
         }
         const published=await readDoc();
         const live=()=>liveDoc(published);
-        if(ownerRoute&&(body.kind==='save-plan'||body.kind==='publish-plan')){
+        if(ownerRoute&&(body.kind==='preview-plan'||body.kind==='save-plan'||body.kind==='publish-plan')){
           const questions=(await query<Question>('select * from private.p07_question where tournament_id=$1 order by closes_at,id for update',[id])).rows;
-          const candidate=await plan(questions,published);
+          const candidate=await plan(questions,published,body.overrides);
+          if(body.kind==='preview-plan')return {plan:candidate};
           if(body.key!==candidate.key)return reject(409,'برنامهٔ پیش‌بینی تغییر کرده است؛ فهرست را تازه‌سازی کنید.');
           const publish=body.kind==='publish-plan';
           for(const item of candidate.items){
