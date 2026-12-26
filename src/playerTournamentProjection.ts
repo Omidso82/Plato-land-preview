@@ -5,7 +5,7 @@ export const isManagedTournament = (settings: {p05_managed?: unknown} | null | u
   settings?.p05_managed === true || settings?.p05_managed === 'true';
 export const eligibleForDetails = (status: string, reserve: boolean) =>
   !reserve && (status === 'approved' || status === 'registered');
-export type PublicationState = {kind:'ready';event:PublishedTournament} | {kind:'unpublished'|'unavailable'};
+export type PublicationState = {kind:'ready';event:PublishedTournament} | {kind:'unpublished'} | {kind:'unavailable'};
 
 export async function readPlayerPublication(id:string, fetcher:(path:string,init:RequestInit)=>Promise<Response>):Promise<PublicationState> {
   const controller = new AbortController();
