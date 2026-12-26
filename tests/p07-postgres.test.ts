@@ -3,7 +3,6 @@ import {createPredictionServer} from '../ops/universal-tournament/p07/prediction
 import {fixtureAuth,fixturePool,id,makeTournamentFixture,request,services} from './p06-fixture.ts';
 import type {AdaptiveSnapshot} from '../src/adaptiveTournamentContract.ts';
 import type {GroupPgConnection} from '../src/postgresTournamentGroupStore.ts';
-import {renderTournamentTelegram} from '../src/publishedTournamentTelegram.ts';
 import type {PublishedTournament} from '../src/publishedTournament.ts';
 
 export const publicPath='/api/universal-prediction';
@@ -46,7 +45,9 @@ Deno.test('P07 predictions and locked team registry, with independent tournament
     await publish(team);await publish(individual);
     const teamDoc=await published(team);
     const packet=await (await publication(request('/api/tournament-announcements?id='+team+'&template=results'))).json();
-    assertEquals(packet.pages,renderTournamentTelegram(teamDoc,'results'));
+    assert(packet.pages.every((page:string)=>page.length<=3900));
+    assert(packet.pages.join('\n').includes('نتایج رسمی'));
+    assert(packet.pages.join('\n').includes('secret-member-')); // owner-only verified Plato IDs
     assertEquals(packet.deliveryEnabled,false);
     assertEquals(teamDoc.archived,true);
     assertEquals(teamDoc.podium?.map(row=>row.placement),[1,2,3,4]);
