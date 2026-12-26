@@ -126,3 +126,18 @@
 .p07-predictions .p07-standing small{display:block;text-align:right}
 .p07-predictions .p07-reward-conditions{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:360px){.p07-predictions .p07-reward-fields{grid-template-columns:minmax(0,1fr)}}
+
+/* CM152: public entry-first prediction view; owner configuration stays unchanged. */
+.p07-predictions .p07-public-prize{display:grid;gap:.25rem;margin:.75rem 0;padding:.7rem .8rem;border:1px solid var(--p07-line);border-radius:.65rem;background:#211c13}
+.p07-predictions .p07-public-prizes{display:grid;gap:.3rem}
+.p07-predictions .p07-public-prizes>div{display:flex;align-items:center;justify-content:space-between;gap:.35rem .8rem;flex-wrap:wrap;font-size:.88rem;min-width:0}
+.p07-predictions .p07-public-prizes strong{color:var(--p07-gold);overflow-wrap:anywhere;font-size:1.04rem}
+.p07-predictions .p07-public-conditions{min-width:0;color:var(--p07-muted);font-size:.76rem;line-height:1.55}
+.p07-predictions .p07-public-conditions summary{cursor:pointer;width:fit-content;min-height:34px;display:flex;align-items:center;gap:.3rem;color:#d3bc88;padding:.2rem 0}
+.p07-predictions .p07-public-conditions summary::before{content:'+';font-size:1rem}
+.p07-predictions .p07-public-conditions[open] summary::before{content:'−'}
+.p07-predictions .p07-public-conditions p{margin:.3rem 0;overflow-wrap:anywhere}
+.p07-predictions .p07-public-filters{grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr))}
+.p07-predictions .p07-public-standings{display:grid;gap:.5rem;margin-top:1rem;padding:.8rem;border:1px solid var(--p07-line);border-radius:.65rem;background:#18191c}
+.p07-predictions .p07-public-standings h2{font-size:.98rem;color:var(--p07-gold);margin:0}
+.p07-predictions .p07-public-standings small{font-size:.76rem;color:var(--p07-muted)}
