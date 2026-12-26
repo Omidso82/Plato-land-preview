@@ -142,10 +142,13 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
           if(body.key!==candidate.key)return reject(409,'برنامهٔ پیش‌بینی تغییر کرده است؛ فهرست را تازه‌سازی کنید.');
           const publish=body.kind==='publish-plan';
           for(const item of candidate.items){
-            const inserted=await query(`insert into private.p07_question(tournament_id,title,closes_at,spec,status)
-              select $1,$2,$3,$4,$5 where $3::timestamptz>clock_timestamp() returning id`,
-              [id,item.title,item.close,JSON.stringify(item.spec),publish?'published':'draft']);
-            if(!inserted.rows.length)return conflict();
+            // The production runtime may INSERT drafts only. Publishing must
+            // use the existing status UPDATE policy, in this same transaction.
+            const inserted=await query<{id:string}>(`insert into private.p07_question(tournament_id,title,closes_at,spec)
+              select $1,$2,$3,$4 where $3::timestamptz>clock_timestamp() returning id`,
+              [id,item.title,item.close,JSON.stringify(item.spec)]);
+            if(!inserted.rows[0]?.id)return conflict();
+            if(publish&&!(await query("update private.p07_question set status='published' where id=$1 and status='draft' and closes_at>clock_timestamp() returning id",[inserted.rows[0].id])).rows.length)return conflict();
           }
           if(publish)for(const question of candidate.drafts){
             if(!(await query("update private.p07_question set status='published' where id=$1 and status='draft' and closes_at>clock_timestamp() returning id",[question])).rows.length)return conflict();
