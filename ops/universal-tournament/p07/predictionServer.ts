@@ -11,7 +11,7 @@ import { recordRegistry, registryProfile } from './registry.ts';
 
 type Query = GroupPgConnection['query'];
 type Session = {auth:{getUser():Promise<{data:{user:{id:string}|null};error:unknown}>}};
-type Question = {id:string;title:string;status:string;closes_at:string;spec:PredictionSpec};
+type Question = {id:string;title:string;status:string;closes_at:string;opens_at?:string|null;spec:PredictionSpec};
 type Event = PublicationEvent & {locked:boolean;starts_at?:string};
 class Rejected extends Error { constructor(readonly status:number, message:string) { super(message); } }
 const uuid = (value:unknown):value is string => typeof value==='string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
@@ -54,6 +54,14 @@ function makeSpec(doc:PublishedTournament, body:Record<string,unknown>, rules:un
   const scoreRule=body.phase==='group'?parsed?.group?.score:parsed?.knockout.stage_scores[match.stage==='preliminary'||match.stage==='final'||match.stage==='third_place'?match.stage:'round']??parsed?.knockout.score;
   if(body.phase==='group'&&body.type==='winner'&&match.stage==='group'&&readTournamentRules(rules)?.group?.score.allow_draw) options.push({id:'draw',label:'مساوی'});
   return {kind:body.type,phase:body.phase,matchId:match.matchId,options,...(body.type==='score'&&scoreRule&&parsed?.team?.mode!=='member_matrix'?{scoreRule}:{})};
+}
+
+function parseWindow(rawOpen:unknown,rawClose:unknown,maxClose:number){
+  const close=typeof rawClose==='string'?Date.parse(rawClose):NaN;
+  const open=rawOpen==null?null:typeof rawOpen==='string'?Date.parse(rawOpen):NaN;
+  if(!Number.isFinite(close)||close<=Date.now()||close>maxClose||open!==null&&(!Number.isFinite(open)||open>=close))
+    return reject(400,'زمان شروع باید پیش از پایان باشد؛ پایان در آینده و حداکثر تا زمان رسمی بازی باشد.');
+  return {open:open===null?null:new Date(open).toISOString(),close:new Date(close).toISOString()};
 }
 
 function ensureOpen(doc:PublishedTournament,spec:PredictionSpec,close:number,legacy=false) {
@@ -104,44 +112,56 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
           const baseItems=coverage.items.flatMap(item=>{
             try {if(item.type==='champion'&&restrictedPublicRead&&!event?.public_bracket)return [];const spec=makeSpec(published,item,event?.rules);ensureOpen(current,spec,Date.parse(item.close),legacy);return [{...item,spec}];}catch{return [];}
           });
-          // A cutoff is scoped to the champion or a match (winner and exact
-          // score share it). Never accept a time after the official start.
-          const cutoffKey=(item:typeof baseItems[number])=>item.type==='champion'?'champion':item.phase+'|'+item.matchId;
-          const overrides=new Map<string,string>();
+          // Scope both proposed and persisted drafts by stable question identity.
+          const cutoffKey=(spec:PredictionSpec)=>spec.kind==='champion'?'champion':spec.kind==='custom'?'custom':spec.phase+'|'+spec.matchId;
+          const all=predictionCoverage(published,[],Date.now(),event?.starts_at?new Date(event.starts_at).toISOString():undefined,legacy,Boolean(rules)&&rules?.team?.mode!=='member_matrix');
+          const saved=questions.flatMap(q=>{
+            if(q.status!=='draft'||q.spec.kind==='custom')return [];
+            const official=all.items.find(i=>i.type===q.spec.kind&&cutoffKey(q.spec)===(i.type==='champion'?'champion':i.phase+'|'+i.matchId));
+            if(!official)return [];
+            try{
+              const canonical=makeSpec(published,official,event?.rules);
+              if(canonical.options.length!==q.spec.options.length||canonical.options.some((o,i)=>o.id!==q.spec.options[i]?.id||o.label!==q.spec.options[i]?.label||o.platoId!==q.spec.options[i]?.platoId))return [];
+              if(q.spec.kind==='champion'&&restrictedPublicRead&&!event?.public_bracket)return [];
+              ensureOpen(published,q.spec,Date.parse(official.close),legacy);ensureOpen(current,q.spec,Date.parse(official.close),legacy);
+              return [{...official,title:q.title,spec:q.spec,close:new Date(q.closes_at).toISOString(),open:q.opens_at?new Date(q.opens_at).toISOString():null,latestClose:official.close,draftId:q.id}];
+            }catch{return [];}
+          });
+          const editable=[...baseItems.map(i=>({...i,open:null as string|null,latestClose:i.close,draftId:undefined as string|undefined})),...saved];
+          const overrides=new Map<string,{open:string|null;close:string}>();
           if(rawOverrides!==undefined){
-            if(!Array.isArray(rawOverrides)||rawOverrides.length>baseItems.length)return reject(400,'مهلت‌های انتخاب‌شده معتبر نیستند.');
+            if(!Array.isArray(rawOverrides)||rawOverrides.length>editable.length)return reject(400,'زمان‌بندی انتخاب‌شده معتبر نیست.');
             for(const override of rawOverrides){
-              if(!override||typeof override.key!=='string'||typeof override.close!=='string'||overrides.has(override.key))return reject(400,'مهلت‌های انتخاب‌شده معتبر نیستند.');
-              const matches=baseItems.filter(item=>cutoffKey(item)===override.key);
-              const close=Date.parse(override.close);
-              if(!matches.length)return reject(409,'فهرست پیشنهادها تغییر کرده است؛ تازه‌سازی کنید.');
-              if(!Number.isFinite(close)||close<=Date.now()||matches.some(item=>close>Date.parse(item.close)))
-                return reject(400,'مهلت پیش‌بینی باید در آینده و حداکثر تا شروع رسمی بازی یا مسابقه باشد.');
-              overrides.set(override.key,new Date(close).toISOString());
+              if(!override||typeof override.key!=='string'||overrides.has(override.key))return reject(400,'زمان‌بندی انتخاب‌شده معتبر نیست.');
+              const matches=editable.filter(item=>cutoffKey(item.spec)===override.key);
+              if(!matches.length)return reject(409,'فهرست تغییر کرده است؛ تازه‌سازی کنید.');
+              overrides.set(override.key,parseWindow(override.open,override.close,Math.min(...matches.map(i=>Date.parse(i.latestClose)))));
             }
           }
-          const items=baseItems.map(item=>({...item,close:overrides.get(cutoffKey(item))??item.close,latestClose:item.close}));
-          const drafts=questions.filter(q=>q.status==='draft'&&q.spec.kind!=='custom'&&Date.parse(q.closes_at)>Date.now()).filter(q=>{
-            try{if(q.spec.kind==='champion'&&restrictedPublicRead&&!event?.public_bracket)return false;ensureOpen(published,q.spec,Date.parse(q.closes_at),legacy);ensureOpen(current,q.spec,Date.parse(q.closes_at),legacy);return true;}catch{return false;}
-          }).map(q=>q.id);
-          const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([eventId,published.revision,items,drafts])));
+          const configured=editable.map(i=>({...i,...overrides.get(cutoffKey(i.spec))}));
+          const items=configured.filter(i=>!i.draftId);
+          const validDraft=(i:typeof configured[number])=>Date.parse(i.close)>Date.now()&&Date.parse(i.close)<=Date.parse(i.latestClose)&&(!i.open||Date.parse(i.open)<Date.parse(i.close));
+          const drafts=configured.filter(i=>i.draftId&&validDraft(i)).map(i=>i.draftId!);
+          const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([eventId,published.revision,configured,questions.map(q=>[q.id,q.status,q.opens_at??null,q.closes_at,q.spec])])));
           const key=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
-          return {...coverage,items,drafts,key,overrides:[...overrides].map(([key,close])=>({key,close}))};
+          return {...coverage,items,drafts,key,editable:configured,overrides:[...overrides].map(([key,window])=>({key,...window}))};
+
         }
         if (request.method==='GET') {
           let doc:PublishedTournament|undefined;
           try{doc=await readDoc();}catch(e){if(!ownerRoute||!(e instanceof Rejected)||e.status!==404)throw e;}
-          const questions=(await query<Question & {is_open:boolean}>(`select q.*,a.answer as own_answer,
-            q.status='published' and q.closes_at>clock_timestamp() and $4 not in ('completed','cancelled') is_open
+          const questions=(await query<Question & {is_open:boolean;is_scheduled?:boolean}>(`select q.*,a.answer as own_answer,
+            q.status='published' and (q.opens_at is null or q.opens_at<=clock_timestamp()) and q.closes_at>clock_timestamp() and $4 not in ('completed','cancelled') is_open,
+            q.status='published' and q.opens_at>clock_timestamp() and q.closes_at>clock_timestamp() and $4 not in ('completed','cancelled') is_scheduled
             from private.p07_question q left join private.p07_answer a on a.question_id=q.id and a.user_id=$3
             where q.tournament_id=$1 and ($2 or q.status<>'draft') order by q.closes_at,q.id`,
             [eventId,ownerRoute,actor??null,status])).rows;
           if(!doc)return {questions:questions.map(q=>({...q,is_open:false}))};
           const currentDoc=doc;
           const visible=questions.map(q=>{
-            try { if(q.is_open)ensureOpen(currentDoc,q.spec,Date.parse(q.closes_at),legacy); return q; }
-            catch { return {...q,is_open:false}; }
-          }).map(q=>({...q,...(!ownerRoute&&!q.is_open&&q.spec.kind!=='custom'?{official_answer:officialPredictionValue(currentDoc,q.spec)}:{})}));
+            try { if(q.is_open||q.is_scheduled)ensureOpen(currentDoc,q.spec,Date.parse(q.closes_at),legacy); return q; }
+            catch { return {...q,is_open:false,is_scheduled:false}; }
+          }).map(q=>({...q,...(!ownerRoute&&!q.is_open&&!q.is_scheduled&&q.spec.kind!=='custom'?{official_answer:officialPredictionValue(currentDoc,q.spec)}:{})}));
           return {questions:visible,...(ownerRoute?{plan:await plan(questions,doc)}:{}),...(legacyDoc&&ownerRoute?{legacyDoc}: {})};
         }
         let body:Record<string,unknown>;
@@ -153,25 +173,42 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
         }
         const published=await readDoc();
         const live=()=>liveDoc(published);
-        if(ownerRoute&&(body.kind==='preview-plan'||body.kind==='save-plan'||body.kind==='publish-plan')){
+        if(ownerRoute&&(body.kind==='preview-plan'||body.kind==='save-plan'||body.kind==='save-window'||body.kind==='publish-plan')){
           const questions=(await query<Question>('select * from private.p07_question where tournament_id=$1 order by closes_at,id for update',[id])).rows;
           const candidate=await plan(questions,published,body.overrides);
           if(body.kind==='preview-plan')return {plan:candidate};
           if(body.key!==candidate.key)return reject(409,'برنامهٔ پیش‌بینی تغییر کرده است؛ فهرست را تازه‌سازی کنید.');
           const publish=body.kind==='publish-plan';
-          for(const item of candidate.items){
-            // The production runtime may INSERT drafts only. Publishing must
-            // use the existing status UPDATE policy, in this same transaction.
-            const inserted=await query<{id:string}>(`insert into private.p07_question(tournament_id,title,closes_at,spec)
-              select $1,$2,$3,$4 where $3::timestamptz>clock_timestamp() returning id`,
-              [id,item.title,item.close,JSON.stringify(item.spec)]);
+          const targets=body.kind==='save-window'?new Set(candidate.overrides.map(o=>o.key)):undefined;
+          if(targets&&!targets.size)return reject(400,'زمان‌بندی معتبر انتخاب کنید.');
+          const selected=candidate.editable.filter(i=>!targets||targets.has(i.spec.kind==='champion'?'champion':i.spec.kind==='custom'?'custom':i.spec.phase+'|'+i.spec.matchId));
+          let created=0,updated=0,publishedCount=0;
+          for(const item of selected){
+            const key=item.spec.kind==='champion'?'champion':item.spec.kind==='custom'?'custom':item.spec.phase+'|'+item.spec.matchId;
+            const changing=candidate.overrides.some(o=>o.key===key);
+            if(item.draftId){
+              if(changing){
+                const result=await query("update private.p07_question set opens_at=$2::timestamptz,closes_at=$3::timestamptz where id=$1 and status='draft' returning id",[item.draftId,item.open,item.close]);
+                if(!result.rows.length)return conflict();
+                updated++;
+              }
+              if(publish&&candidate.drafts.includes(item.draftId)){
+                if(!(await query("update private.p07_question set status='published' where id=$1 and status='draft' and closes_at>clock_timestamp() returning id",[item.draftId])).rows.length)return conflict();
+                publishedCount++;
+              }
+              continue;
+            }
+            const inserted=await query<{id:string}>(`insert into private.p07_question(tournament_id,title,closes_at,spec,opens_at)
+              select $1,$2,$3::timestamptz,$4::jsonb,$5::timestamptz where $3::timestamptz>clock_timestamp() returning id`,
+              [id,item.title,item.close,JSON.stringify(item.spec),item.open]);
             if(!inserted.rows[0]?.id)return conflict();
-            if(publish&&!(await query("update private.p07_question set status='published' where id=$1 and status='draft' and closes_at>clock_timestamp() returning id",[inserted.rows[0].id])).rows.length)return conflict();
+            created++;
+            if(publish){
+              if(!(await query("update private.p07_question set status='published' where id=$1 and status='draft' and closes_at>clock_timestamp() returning id",[inserted.rows[0].id])).rows.length)return conflict();
+              publishedCount++;
+            }
           }
-          if(publish)for(const question of candidate.drafts){
-            if(!(await query("update private.p07_question set status='published' where id=$1 and status='draft' and closes_at>clock_timestamp() returning id",[question])).rows.length)return conflict();
-          }
-          return {created:candidate.items.length,published:publish?candidate.items.length+candidate.drafts.length:0};
+          return {created,updated,published:publishedCount};
         }
         if(ownerRoute&&body.kind==='create') {
           const close=typeof body.close==='string'?Date.parse(body.close):NaN;
@@ -179,10 +216,12 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
             return reject(400,'عنوان و مهلت معتبر لازم است.');
           const spec=makeSpec(published,body,event?.rules);
           if(restrictedPublicRead&&spec.kind==='champion'&&!event?.public_bracket)return conflict();
+          const deadline=spec.kind==='champion'&&event?.starts_at?Date.parse(event.starts_at):Infinity;
+          const window=parseWindow(body.open,body.close,deadline);
           ensureOpen(await live(),spec,close,legacy);
-          const created=(await query(`insert into private.p07_question(tournament_id,title,closes_at,spec)
-            select $1,$2,$3,$4 where $3::timestamptz>clock_timestamp() returning id`,
-            [id,body.title.trim(),new Date(close).toISOString(),JSON.stringify(spec)])).rows[0];
+          const created=(await query(`insert into private.p07_question(tournament_id,title,closes_at,spec,opens_at)
+            select $1,$2,$3::timestamptz,$4::jsonb,$5::timestamptz where $3::timestamptz>clock_timestamp() returning id`,
+            [id,body.title.trim(),window.close,JSON.stringify(spec),window.open])).rows[0];
           return created??conflict();
         }
         if(!uuid(body.question)) return reject(400,'شناسهٔ سؤال معتبر نیست.');
@@ -190,18 +229,27 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
         if(!q||(!ownerRoute&&q.status==='draft')) return reject(404,'سؤال در دسترس نیست.');
         const close=new Date(q.closes_at).getTime();
         if(!ownerRoute&&body.kind==='answer') {
-          if(q.status!=='published'||!acceptsPrediction(q.spec,body.answer)) return conflict();
+          if(q.status!=='published'||q.opens_at&&Date.parse(q.opens_at)>Date.now()||!acceptsPrediction(q.spec,body.answer)) return conflict();
           ensureOpen(published,q.spec,close,legacy);
           if(restricted) {
             if(!(await query<{allowed:boolean}>('select private.p08_prediction_open($1::uuid) allowed',[q.id])).rows[0]?.allowed) return conflict();
           } else ensureOpen(await live(),q.spec,close,legacy);
           const rows=await query(`insert into private.p07_answer(question_id,user_id,answer)
-            select $1,$2,$3 where $4::timestamptz>clock_timestamp()
-            on conflict do nothing returning question_id`,[q.id,actor,JSON.stringify(body.answer),q.closes_at]);
+            select $1,$2,$3 where $4::timestamptz>clock_timestamp() and ($5::timestamptz is null or $5::timestamptz<=clock_timestamp())
+            on conflict do nothing returning question_id`,[q.id,actor,JSON.stringify(body.answer),q.closes_at,q.opens_at??null]);
           if(!rows.rows.length) return conflict();
           return {submitted:true};
         }
         if(!ownerRoute) return reject(403,'دسترسی مالک لازم است.');
+        if(body.kind==='update-window'){
+          if(q.status!=='draft')return conflict();
+          const max=q.spec.kind==='champion'&&event?.starts_at?Date.parse(event.starts_at):Infinity;
+          const window=parseWindow(body.open,body.close,max);
+          ensureOpen(published,q.spec,Date.parse(window.close),legacy);
+          ensureOpen(await live(),q.spec,Date.parse(window.close),legacy);
+          if(!(await query("update private.p07_question set opens_at=$2::timestamptz,closes_at=$3::timestamptz where id=$1 and status='draft' returning id",[q.id,window.open,window.close])).rows.length)return conflict();
+          return {updated:true};
+        }
         if(body.kind==='publish') {
           if(q.status!=='draft'||(restrictedPublicRead&&q.spec.kind==='champion'&&!event?.public_bracket)) return conflict();
           ensureOpen(published,q.spec,close,legacy);

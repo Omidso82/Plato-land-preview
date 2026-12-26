@@ -25,10 +25,11 @@ const connect=async()=>({release(){},async query(sql,v=[]){let rows=[];
  else if(sql.includes('from private.p03_group_stage'))rows=[{groups:[{id:'G1',entrants:[{...a,playerId:'p1'},{...b,playerId:'p2'}]}],revision:1,finalized:false}];
  else if(sql.includes('from public.matches m'))rows=[g];
  else if(sql.includes('from private.p03_group_audit')||sql.includes('from public.tournament_knockout_draws'))rows=[];
- else if(sql.includes('left join private.p07_answer'))rows=qs.filter(q=>v[1]||q.status!=='draft').map(q=>({...q,is_open:q.status==='published',own_answer:null}));
+ else if(sql.includes('left join private.p07_answer'))rows=qs.filter(q=>v[1]||q.status!=='draft').map(q=>({...q,is_open:q.status==='published'&&(!q.opens_at||Date.parse(q.opens_at)<=Date.now())&&Date.parse(q.closes_at)>Date.now(),is_scheduled:q.status==='published'&&q.opens_at&&Date.parse(q.opens_at)>Date.now(),own_answer:null}));
  else if(sql.includes('select * from private.p07_question where tournament_id'))rows=qs;
  else if(sql.includes('select * from private.p07_question where id='))rows=qs.filter(q=>q.id===v[0]);
- else if(sql.includes('insert into private.p07_question')){assert.equal(v.length,4,'production INSERT has no status grant');const q={id:'00000000-0000-0000-0000-'+String(100+qs.length).padStart(12,'0'),title:v[1],closes_at:v[2],spec:JSON.parse(v[3]),status:v[4]??'draft'};qs.push(q);rows=[q]}
+ else if(sql.includes('insert into private.p07_question')){assert.equal(v.length,5,'production INSERT has no status grant');const q={id:'00000000-0000-0000-0000-'+String(100+qs.length).padStart(12,'0'),title:v[1],closes_at:v[2],spec:JSON.parse(v[3]),status:'draft',opens_at:v[4]??null};qs.push(q);rows=[q]}
+ else if(sql.includes('update private.p07_question set opens_at=')){const q=qs.find(q=>q.id===v[0]&&q.status==='draft');if(q){q.opens_at=v[1];q.closes_at=v[2];rows=[q]}}
  else if(sql.includes("update private.p07_question set status='published'")){const q=qs.find(q=>q.id===v[0]);q.status='published';rows=[q]}
  else if(sql.includes('private.p08_prediction_open'))rows=[{allowed:true}];
  else if(sql.includes('insert into private.p07_answer')){answers.push(JSON.parse(v[2]));rows=[{question_id:v[0]}]}
@@ -92,4 +93,31 @@ test('owner cutoff preview is read-only, strict, bound to key; exact and winner 
  assert.equal(fresh.items.length,0);
  assert.equal((await server(req(true,owner,{kind:'publish-plan',key:fresh.key}))).status,200);
  assert.ok(qs.every(q=>q.closes_at===close&&q.status==='published'));
+});
+
+test('CM149: scoped save persists both timestamps; reopening and modifying a draft; scheduled response rejected',async()=>{
+ qs=[];answers=[];
+ const open=new Date(Date.now()+900_000).toISOString(),close=new Date(Date.now()+1800_000).toISOString();
+ const overrides=[{key:'champion',open,close}];
+ const preview=await server(req(true,owner,{kind:'preview-plan',overrides}));
+ assert.equal(preview.status,200,await preview.clone().text());
+ const {plan}=await preview.json();
+ const saved=await server(req(true,owner,{kind:'save-window',key:plan.key,overrides}));
+ assert.equal(saved.status,200,await saved.clone().text());
+ assert.equal(qs.length,1);assert.equal(qs[0].opens_at,open);assert.equal(qs[0].closes_at,close);
+ const refreshed=(await(await server(req(true,owner))).json()).plan;
+ assert.equal(refreshed.editable.find(i=>i.type==='champion').open,open);
+ const invalid=await server(req(true,owner,{kind:'preview-plan',overrides:[{key:'champion',open:close,close}]}));
+ assert.equal(invalid.status,400);
+ const adjusted=[{key:'champion',open:null,close}];
+ const edited=(await(await server(req(true,owner,{kind:'preview-plan',overrides:adjusted}))).json()).plan;
+ assert.equal((await server(req(true,owner,{kind:'save-window',key:edited.key,overrides:adjusted}))).status,200);
+ assert.equal(qs.length,1);assert.equal(qs[0].opens_at,null);
+ const q=qs[0];
+ assert.equal((await server(req(true,owner,{kind:'update-window',question:q.id,open,close}))).status,200);
+ assert.equal((await server(req(true,owner,{kind:'publish',question:q.id}))).status,200);
+ const publicState=await(await server(req(false,player))).json();
+ assert.equal(publicState.questions[0].is_scheduled,true);assert.equal(publicState.questions[0].is_open,false);
+ assert.equal((await server(req(false,player,{kind:'answer',question:q.id,answer:'E1'}))).status,409);
+ assert.equal((await server(req(true,owner,{kind:'update-window',question:q.id,open:null,close}))).status,409);
 });

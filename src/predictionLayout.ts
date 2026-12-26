@@ -10,7 +10,7 @@ export const faNumber=(n:number)=>new Intl.NumberFormat('fa-IR').format(n);
 export function formatDeadline(date:string){
   const time=new Date(date);
   if(!Number.isFinite(time.getTime()))return 'زمان نامشخص';
-  return new Intl.DateTimeFormat('fa-IR',{timeZone:'Asia/Tehran',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(time);
+  return new Intl.DateTimeFormat('fa-IR',{timeZone:'Asia/Tehran',year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(time);
 }
 export const kindLabel=(kind:PredictionSpec['kind'])=>({champion:'قهرمان مسابقه',winner:'برندهٔ بازی',score:'نتیجهٔ دقیق',custom:'پیش‌بینی ویژه'}[kind]);
 
