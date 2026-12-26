@@ -49,7 +49,7 @@ export default function PublicKnockoutDiagram({bracket}:{bracket:PublicBracket})
   const matches=bracket.matches;
   const layout=useMemo(()=>layoutBracket(matches),[matches]);
   const final=layout.finalCard?.match;
-  const champion=final?.winner_plato_id && final.score_one!=null && final.score_two!=null
+  const champion=final?.winner_plato_id
     ? [final.player_one,final.player_two].find(player=>player?.plato_id===final.winner_plato_id)
     : undefined;
   const ref=useRef<HTMLDivElement>(null);
