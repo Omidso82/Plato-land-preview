@@ -2,6 +2,7 @@ import React from 'react';
 import {ArrowRight,ArrowDownLeft,ArrowUpRight,ChevronDown,ChevronLeft,ChevronRight,Gift,History,RefreshCw,ShieldCheck,Wallet} from 'lucide-react';
 import {formatIranDate,formatIranDateTime} from './iranDate';
 import './rewardsPlayer.css';
+import {RewardsClubCommunity} from './RewardsClubCommunity';
 
 type Row=Record<string,unknown>;
 type Props={
@@ -19,7 +20,7 @@ const prose=(v:unknown)=>typeof v==='string'?v.replace(/\d/g,d=>'۰۱۲۳۴۵۶�
 const label=(v:unknown)=>typeof v==='string'&&v.trim()?v:'—';
 const date=(v:unknown)=>typeof v==='string'&&Number.isFinite(Date.parse(v))?formatIranDateTime(v):'—';
 const safeError=(v:string)=>/[\u0600-\u06ff]/.test(v)&&!/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(v)?v:'دریافت یا ثبت اطلاعات انجام نشد. دوباره تلاش کنید.';
-const historyReasons:Record<string,string>={daily_activity:'فعالیت روزانه',reward_reservation:'رزرو امتیاز برای جایزه',reward_release:'بازگشت امتیاز رزروشده',reward_delivery:'دریافت جایزه',profile_photo:'تکمیل پروفایل',tournament_registration:'ثبت‌نام قطعی مسابقه',tournament_no_show:'عدم حضور در بازی',tournament_withdrawal:'انصراف غیرمجاز',challenge_award:'برنده چالش',manual_credit:'اعطای امتیاز توسط مالک',manual_debit:'کسر امتیاز توسط مالک',correction:'اصلاح امتیاز'};
+const historyReasons:Record<string,string>={referral_award:'معرفی عضو فعال',daily_activity:'فعالیت روزانه',reward_reservation:'رزرو امتیاز برای جایزه',reward_release:'بازگشت امتیاز رزروشده',reward_delivery:'دریافت جایزه',profile_photo:'تکمیل پروفایل',tournament_registration:'ثبت‌نام قطعی مسابقه',tournament_no_show:'عدم حضور در بازی',tournament_withdrawal:'انصراف غیرمجاز',challenge_award:'برنده چالش',manual_credit:'اعطای امتیاز توسط مالک',manual_debit:'کسر امتیاز توسط مالک',correction:'اصلاح امتیاز'};
 const historySources:Record<string,string>={scanner:'اسکنر',telegram:'تلگرام',owner:'مالک',tournament:'مسابقات',profile:'پروفایل'};
 const signed=(v:unknown)=>{const a=amount(v);return a!=='—'&&((typeof v==='number'&&v>0)||(typeof v==='string'&&/^\d+$/.test(v)&&BigInt(v)>0n))?'+'+a:a;};
 const direction=(v:unknown)=>{const n=typeof v==='number'||typeof v==='string'?Number(v):NaN;return Number.isFinite(n)&&n!==0?n>0?'gain':'loss':'neutral';};
@@ -39,6 +40,7 @@ export default function RewardsPlayerPanel({playerStatus,wallet,catalog,requests
     </div>
     {status&&<p role="status" className="rp-feedback">{status}</p>}{error&&<p role="alert" className="rp-feedback rp-error">{safeError(error)}</p>}{notice&&<p role="status" className="rp-feedback rp-notice">{notice}</p>}
     {playerStatus&&<>
+      <RewardsClubCommunity member={member&&verified} active={active}/>
       <section className="rp-section" aria-labelledby="rp-wallet-title">
         <h2 id="rp-wallet-title"><Wallet size={20} aria-hidden="true"/> کیف امتیاز</h2>
         {wallet?<div className="rp-wallet">{walletFields.map(([key,title])=><article className={'rp-metric'+(key==='available'?' rp-metric-main':'')} key={key}><span>{title}</span><strong aria-label={title+': '+amount(wallet[key])}>{amount(wallet[key])}</strong></article>)}</div>:<p className="rp-empty">اطلاعات کیف امتیاز در دسترس نیست.</p>}
@@ -93,3 +95,4 @@ export default function RewardsPlayerPanel({playerStatus,wallet,catalog,requests
     </>}
   </section>;
 }
+
