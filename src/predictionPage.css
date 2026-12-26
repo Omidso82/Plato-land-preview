@@ -75,3 +75,21 @@
 .p07-predictions .p07-pagination button{margin:0;min-width:0;width:100%;min-height:44px;padding:.35rem}
 .p07-predictions .p07-answer>.gold-button{grid-column:1/-1}
 @media(max-width:360px){.p07-predictions .p07-cutoff-fields{grid-template-columns:minmax(0,1fr)}}
+/* CM149: operational scheduling workspace, not a transient preview. */
+.p07-predictions .p07-window{display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;min-width:0;margin:0}
+.p07-predictions .p07-window fieldset{display:grid;gap:.55rem;min-width:0;width:100%;margin:0;padding:.65rem;border:1px solid #494134;border-radius:.55rem;background:#111214}
+.p07-predictions .p07-window legend{padding:0 .35rem;color:var(--p07-gold);font-size:.87rem;font-weight:650}
+.p07-predictions .p07-window label{display:grid;gap:.3rem;min-width:0;width:100%;margin:0;font-size:.81rem}
+.p07-predictions .p07-window :is(input,select){display:block;width:100%;min-width:0;max-width:100%;min-height:44px;margin:0;font:inherit;color:#eee8df;background:#16171a;border:1px solid var(--p07-line);border-radius:.45rem;padding:.45rem;color-scheme:dark}
+.p07-predictions .p07-window button{width:100%;min-width:0;margin:0;min-height:44px;padding:.65rem;white-space:normal}
+.p07-predictions :is(.p07-window-error,.p07-window-success,.p07-window-note){margin:0;padding:.6rem .7rem;border-radius:.45rem;font-size:.82rem;line-height:1.55}
+.p07-predictions .p07-window-error{background:#3a2020;color:#ffb7ab;border:1px solid #78433f}
+.p07-predictions .p07-window-success{background:#183326;color:#b9edce;border:1px solid #346e4e}
+.p07-predictions .p07-window-note{background:#302717;color:#ead4a6}
+.p07-predictions .p07-window-preview{display:grid;gap:.35rem;margin-top:.7rem}
+.p07-predictions .p07-window-preview>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.25rem .4rem;background:#222018;border-radius:.45rem;padding:.5rem;font-size:.8rem}
+.p07-predictions .p07-window-preview small{grid-column:1/-1;color:var(--p07-muted);font-size:.76rem}
+.p07-predictions .p07-window-preview span{color:var(--p07-gold);font-size:.76rem}
+.p07-predictions .p07-draft-edit{margin:.65rem 0;padding:.6rem;border:1px solid var(--p07-line);border-radius:.55rem}
+.p07-predictions .p07-draft-edit summary{cursor:pointer;color:var(--p07-gold);font-size:.84rem;margin-bottom:.5rem}
+@media(min-width:700px){.p07-predictions .p07-cutoff-editor{padding:1rem}.p07-predictions .p07-window fieldset{padding:.8rem}}

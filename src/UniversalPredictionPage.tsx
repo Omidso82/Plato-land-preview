@@ -10,10 +10,10 @@ import {formatIranJalaliDateInput,formatIranClockInput,iranJalaliDateTimeToIso} 
 import './tournamentPublication.css';
 import './predictionPage.css';
 
-type Question={id:string;title:string;status:string;closes_at:string;spec:PredictionSpec;own_answer:PredictionValue|null;is_open:boolean;official_answer?:PredictionValue};
-type PlanItem=PredictionPlanItem & {spec:PredictionSpec;latestClose?:string};
-type Cutoff={key:string;close:string};
-type Plan=Omit<PredictionCoverage,'items'> & {items:PlanItem[];key:string;drafts:string[];overrides?:Cutoff[]};
+type Question={id:string;title:string;status:string;closes_at:string;opens_at?:string|null;is_scheduled?:boolean;spec:PredictionSpec;own_answer:PredictionValue|null;is_open:boolean;official_answer?:PredictionValue};
+type PlanItem=PredictionPlanItem & {spec:PredictionSpec;latestClose?:string;open?:string|null;draftId?:string};
+type Cutoff={key:string;open:string|null;close:string};
+type Plan=Omit<PredictionCoverage,'items'> & {items:PlanItem[];key:string;drafts:string[];editable?:PlanItem[];overrides?:Cutoff[]};
 type Preview={key:string;answer:PredictionValue;total:number;correct:number};
 type Profile={entries:{tournament_id:string;title:string;team_name:string|null;captain:boolean;group_points:number|null;group_wins:number|null;group_losses:number|null;results:{revision:number;placement:string|null}[]}[];
   membershipHistory:{tournament_id:string;title:string;team_name:string|null;reason:string;created_at:string;joined:boolean}[];
@@ -40,10 +40,48 @@ function FixtureHeader<T>({fixture}:{fixture:Fixture<T>}){
     {dates.length===1&&<div className="p07-deadline"><span>مهلت ثبت پیش‌بینی</span><time dateTime={dates[0]}>{formatDeadline(dates[0])}</time></div>}
   </header>;
 }
-const planEntry=(item:PlanItem,index:number):LayoutEntry<PlanItem>=>({key:item.type+'|'+(item.matchId??index),kind:item.type,title:item.title,close:item.close,phase:item.phase,matchId:item.matchId,options:item.spec?.options,value:item});
+const planEntry=(item:PlanItem,index:number):LayoutEntry<PlanItem>=>({key:item.draftId??item.type+'|'+(item.matchId??index),kind:item.type,title:item.title,close:item.close,phase:item.phase,matchId:item.matchId,options:item.spec?.options,value:item});
 const questionEntry=(q:Question):LayoutEntry<Question>=>({key:q.id,kind:q.spec.kind,title:q.title,close:q.closes_at,options:q.spec.options,...('matchId' in q.spec?{matchId:q.spec.matchId,phase:q.spec.phase}:{}),value:q});
 
 const cutoffKey=(item:PlanItem)=>item.type==='champion'?'champion':item.phase+'|'+item.matchId;
+function WindowEditor({initialOpen,initialClose,maxClose,busy,onSave,onDirty,notice,error,mixed=false}:{initialOpen?:string|null;initialClose:string;maxClose?:string;busy:boolean;onSave:(open:string|null,close:string)=>void;onDirty?:(dirty:boolean)=>void;notice?:string;error?:string;mixed?:boolean}){
+  const [mode,setMode]=useState(initialOpen?'scheduled':'immediate');
+  const [startDate,setStartDate]=useState(formatIranJalaliDateInput(initialOpen??new Date().toISOString()));
+  const [startTime,setStartTime]=useState(formatIranClockInput(initialOpen??new Date().toISOString()));
+  const [endDate,setEndDate]=useState(formatIranJalaliDateInput(initialClose));
+  const [endTime,setEndTime]=useState(formatIranClockInput(initialClose));
+  const [validation,setValidation]=useState('');
+  function dirty(){setValidation('');onDirty?.(true)}
+  function submit(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    const open=mode==='scheduled'?iranJalaliDateTimeToIso(startDate,startTime):null;
+    const close=iranJalaliDateTimeToIso(endDate,endTime);
+    if(!close||mode==='scheduled'&&!open){setValidation('تاریخ و ساعت شروع و پایان را کامل وارد کنید.');return;}
+    if(Date.parse(close)<=Date.now()||open&&Date.parse(open)>=Date.parse(close)||maxClose&&Date.parse(close)>Date.parse(maxClose)){setValidation('پایان باید در آینده، بعد از شروع و حداکثر تا زمان رسمی بازی باشد.');return;}
+    setValidation('');onSave(open,close);
+  }
+  return <form className="p07-window" onSubmit={submit}>
+    {mixed&&<p className="p07-window-note">این انتخاب چند زمان متفاوت دارد. ذخیره، زمان همهٔ موارد انتخابی را یکسان می‌کند.</p>}
+    <fieldset><legend>شروع ثبت پیش‌بینی</legend>
+      <label>نوع شروع<select value={mode} disabled={busy} onChange={e=>{setMode(e.target.value);dirty()}}><option value="immediate">بلافاصله پس از انتشار</option><option value="scheduled">تاریخ و ساعت مشخص</option></select></label>
+      {mode==='scheduled'&&<div className="p07-cutoff-fields">
+        <label>تاریخ شروع (شمسی)<input aria-label="تاریخ شمسی شروع" dir="ltr" placeholder="۱۴۰۵/۱۰/۰۵" value={startDate} required onChange={e=>{setStartDate(e.target.value);dirty()}} disabled={busy}/></label>
+        <label>ساعت شروع<input aria-label="ساعت شروع" type="time" dir="ltr" value={startTime} required onChange={e=>{setStartTime(e.target.value);dirty()}} disabled={busy}/></label>
+      </div>}
+    </fieldset>
+    <fieldset><legend>پایان ثبت پیش‌بینی</legend>
+      <div className="p07-cutoff-fields">
+        <label>تاریخ پایان (شمسی)<input aria-label="تاریخ شمسی مهلت" placeholder="۱۴۰۵/۱۰/۰۵" dir="ltr" required value={endDate} onChange={e=>{setEndDate(e.target.value);dirty()}} disabled={busy}/></label>
+        <label>ساعت پایان<input aria-label="ساعت مهلت" type="time" dir="ltr" required value={endTime} onChange={e=>{setEndTime(e.target.value);dirty()}} disabled={busy}/></label>
+      </div>
+      {maxClose&&<small>آخرین پایان مجاز: {formatDeadline(maxClose)}</small>}
+    </fieldset>
+    <small>همهٔ ساعت‌ها بر اساس زمان ایران هستند.</small>
+    <button className="gold-button" disabled={busy}>{busy?'در حال ذخیره…':'ذخیره زمان‌بندی'}</button>
+    {(validation||error)&&<p className="p07-window-error" role="alert">{validation||error}</p>}
+    {notice&&<p className="p07-window-success" role="status">{notice}</p>}
+  </form>;
+}
 function ChampionCandidates({options,selectable=false}:{options:PredictionOption[];selectable?:boolean}){
   const [search,setSearch]=useState('');
   const [page,setPage]=useState(0);
@@ -75,12 +113,11 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
   const [loading,setLoading]=useState(true);
   const [plan,setPlan]=useState<Plan>();
   const [confirmed,setConfirmed]=useState(false);
-  const [scope,setScope]=useState('champion');
-  const [cutoffDate,setCutoffDate]=useState('');
-  const [cutoffTime,setCutoffTime]=useState('');
+  const [scope,setScope]=useState('all');
+  const [scheduleFeedback,setScheduleFeedback]=useState<{error?:string;notice?:string}>({});
   const [cutoffDirty,setCutoffDirty]=useState(false);
   const [signedIn,setSignedIn]=useState(false);
-  const [filter,setFilter]=useState<'all'|'open'|'answered'|'closed'>('all');
+  const [filter,setFilter]=useState<'all'|'open'|'scheduled'|'answered'|'closed'>('all');
   const [doc,setDoc]=useState<PublishedTournament>();
   const [publicationUnavailable,setPublicationUnavailable]=useState(false);
   const [legacy,setLegacy]=useState(false);
@@ -105,7 +142,7 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
   async function refresh(){
     if(!id)return;
     const result=await api<{questions:Question[];legacyDoc?:PublishedTournament;plan?:Plan}>();
-    setQuestions(result.questions);setPlan(result.plan);setConfirmed(false);setCutoffDirty(false);setScope('champion');setCutoffDate('');setCutoffTime('');
+    setQuestions(result.questions);setPlan(result.plan);setConfirmed(false);setCutoffDirty(false);
     if(result.legacyDoc){setLegacy(true);setType('winner');setDoc(result.legacyDoc);}
     return Boolean(result.legacyDoc);
   }
@@ -116,7 +153,7 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
   useEffect(()=>{
     if(owner&&selectedPlayer)void run(async()=>setProfile(await api<Profile>(undefined,selectedPlayer)));
     if(!id)return;
-    setLoading(true);setFilter('all');setQuestions([]);setPlan(undefined);setLegacy(false);setDoc(undefined);setPublicationUnavailable(false);
+    setLoading(true);setFilter('all');setScope('all');setScheduleFeedback({});setQuestions([]);setPlan(undefined);setLegacy(false);setDoc(undefined);setPublicationUnavailable(false);
     void refresh().then(async isLegacy=>{
       if(!isLegacy){
         const response=await fetchTournamentApi('/api/published-tournaments?id='+encodeURIComponent(id));
@@ -125,14 +162,24 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
       }
     }).catch(e=>setError(e.message)).finally(()=>setLoading(false));
   },[id,owner,selectedPlayer]);
+  // Public availability is enforced in the database; refresh on time transitions
+  // without resetting the answer entry while a user is typing.
+  useEffect(()=>{
+    if(owner||!id||loading)return;
+    const next=questions.flatMap(q=>[q.opens_at,q.closes_at]).map(d=>Date.parse(d??'')).filter(t=>t>Date.now()).sort((a,b)=>a-b)[0];
+    if(!next)return;
+    const timer=setTimeout(()=>void refresh().catch(e=>setError(e.message)),Math.min(next-Date.now()+500,2147483647));
+    return ()=>clearTimeout(timer);
+  },[questions,id,owner,loading]);
   function create(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     const data=new FormData(event.currentTarget);
     const [phase,matchId]=String(data.get('match')).split('|');
     const close=iranJalaliDateTimeToIso(String(data.get('closeDate')),String(data.get('closeTime')));
-    if(!close){setError('تاریخ و ساعت معتبر وارد کنید.');return;}
+    const open=data.get('startDate')||data.get('startTime')?iranJalaliDateTimeToIso(String(data.get('startDate')),String(data.get('startTime'))):null;
+    if(!close||((data.get('startDate')||data.get('startTime'))&&!open)||open&&Date.parse(open)>=Date.parse(close)){setError('تاریخ و ساعت معتبر وارد کنید.');return;}
     void run(async()=>{
-      await api({kind:'create',type,title:data.get('title'),close,matchId,phase,
+      await api({kind:'create',type,title:data.get('title'),open,close,matchId,phase,
         choices:String(data.get('choices')??'').split('\n').map(option=>option.trim()).filter(Boolean)});
       await refresh();setNotice('پیش‌نویس ذخیره شد.');
     });
@@ -148,27 +195,31 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
   }
   const Container=embedded?'section':'main';
   const displayAnswer=(q:Question,value:PredictionValue)=>Array.isArray(value)?value.join(' – '):q.spec.options.find(o=>o.id===value)?.label??'—';
-  const visibleQuestions=questions.filter(q=>owner||filter==='all'||(filter==='open'&&q.is_open&&q.own_answer===null)||(filter==='answered'&&q.own_answer!==null)||(filter==='closed'&&!q.is_open));
+  const visibleQuestions=questions.filter(q=>owner||filter==='all'||(filter==='open'&&q.is_open&&q.own_answer===null)||(filter==='scheduled'&&q.is_scheduled)||(filter==='answered'&&q.own_answer!==null)||(filter==='closed'&&!q.is_open&&!q.is_scheduled));
   const groups=predictionSections(visibleQuestions.map(questionEntry),doc);
-  const suggestions=predictionSections(plan?.items.map(planEntry)??[],doc);
-  const scopeOptions=[...(suggestions.some(s=>s.key==='champion')?[{key:'champion',label:'قهرمان مسابقه',items:plan!.items.filter(i=>i.type==='champion')}]:[]),
-    ...(plan?.items.some(i=>i.type!=='champion')?[{key:'all-matches',label:'همهٔ بازی‌های پیشنهادی',items:plan.items.filter(i=>i.type!=='champion')}]:[]),
+  const editable=plan?.editable??plan?.items??[];
+  const suggestions=predictionSections(editable.map(planEntry),doc);
+  const scopeOptions=[...(editable.length?[{key:'all',label:'همهٔ پیش‌بینی‌ها',items:editable}]:[]),
+    ...(editable.some(i=>i.type==='champion')?[{key:'champion',label:'قهرمان مسابقه',items:editable.filter(i=>i.type==='champion')}]:[]),
+    ...(editable.some(i=>i.type!=='champion')?[{key:'all-matches',label:'همهٔ بازی‌ها',items:editable.filter(i=>i.type!=='champion')}]:[]),
     ...suggestions.filter(s=>s.key!=='champion').map(s=>({key:s.key,label:s.label,items:s.fixtures.flatMap(f=>f.entries.map(e=>e.value))})),
     ...suggestions.filter(s=>s.key!=='champion').flatMap(s=>s.fixtures.map(f=>({key:'fixture:'+f.key,label:s.label+' — '+(f.players?.map(p=>p.label).join(' / ')??f.title),items:f.entries.map(e=>e.value)})))];
   const activeScope=scopeOptions.find(o=>o.key===scope)??scopeOptions[0];
   const defaultClose=activeScope?.items.map(i=>i.close).sort()[0];
+  const defaultOpen=activeScope?.items[0]?.open??null;
   const maxClose=activeScope?.items.map(i=>i.latestClose??i.close).sort()[0];
-  const dateValue=cutoffDirty?cutoffDate:defaultClose?formatIranJalaliDateInput(defaultClose):'';
-  const timeValue=cutoffDirty?cutoffTime:defaultClose?formatIranClockInput(defaultClose):'';
-  const onCutoffChange=(date:string,time:string)=>{setCutoffDate(date);setCutoffTime(time);setCutoffDirty(true);setConfirmed(false)};
-  const applyCutoff=()=>void run(async()=>{
-    if(!plan||!activeScope)return;
-    const close=iranJalaliDateTimeToIso(dateValue,timeValue);
-    if(!close||Date.parse(close)<=Date.now()||!maxClose||Date.parse(close)>Date.parse(maxClose))throw Error('تاریخ و ساعت باید در آینده و حداکثر تا شروع رسمی بازی یا مسابقه باشد.');
-    const overrides=new Map((plan.overrides??[]).map(o=>[o.key,o.close]));
-    for(const item of activeScope.items)overrides.set(cutoffKey(item),close);
-    const result=await api<{plan:Plan}>({kind:'preview-plan',overrides:[...overrides].map(([key,close])=>({key,close}))});
-    setPlan(result.plan);setConfirmed(false);setCutoffDirty(false);setNotice('مهلت انتخاب‌شده در پیش‌نمایش اعمال شد.');
+  const mixed=Boolean(activeScope?.items.some(i=>i.close!==defaultClose||(i.open??null)!==defaultOpen));
+  const saveWindow=(open:string|null,close:string)=>void run(async()=>{
+    if(!activeScope)return;
+    setScheduleFeedback({});
+    try{
+      const keys=[...new Set(activeScope.items.map(cutoffKey))];
+      const overrides=keys.map(key=>({key,open,close}));
+      const result=await api<{plan:Plan}>({kind:'preview-plan',overrides});
+      const saved=await api<{created:number;updated:number}>({kind:'save-window',key:result.plan.key,overrides});
+      await refresh();
+      setScheduleFeedback({notice:faNumber(saved.created+saved.updated)+' پیش‌نویس؛ زمان‌بندی ذخیره شد.'});
+    }catch(e){setScheduleFeedback({error:(e as Error).message});}
   });
   const applyPlan=(kind:'save-plan'|'publish-plan')=>void run(async()=>{
     if(!plan||cutoffDirty)return;
@@ -182,7 +233,7 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
     {doc&&!embedded&&<p className="p07-subtitle">{doc.title}</p>}
     {loading&&id&&<p role="status">در حال دریافت پیش‌بینی‌ها…</p>}
     {!loading&&!owner&&!questions.length&&!error&&<article><h2>پیش‌بینی‌های مسابقه</h2><p>{doc?.status==='completed'?'این مسابقه پایان یافته و پیش‌بینی منتشرشده‌ای ندارد.':'هنوز پیش‌بینی‌ای منتشر نشده است.'}</p><a href={parent.href}>مشاهدهٔ برنامه و نتایج مسابقه</a></article>}
-    {!owner&&!loading&&questions.length>0&&<div className="p07-summary" role="group" aria-label="فیلتر پیش‌بینی‌ها">{(['all','open','answered','closed'] as const).map(key=><button type="button" className={key===filter?'gold-button':'outline-button'} aria-pressed={key===filter} key={key} onClick={()=>setFilter(key)}>{key==='all'?'همه':key==='open'?faNumber(questions.filter(q=>q.is_open&&q.own_answer===null).length)+' باز':key==='answered'?faNumber(questions.filter(q=>q.own_answer!==null).length)+' پاسخ ثبت‌شده':faNumber(questions.filter(q=>!q.is_open).length)+' بسته'}</button>)}</div>}
+    {!owner&&!loading&&questions.length>0&&<div className="p07-summary" role="group" aria-label="فیلتر پیش‌بینی‌ها">{(['all','open','scheduled','answered','closed'] as const).map(key=><button type="button" className={key===filter?'gold-button':'outline-button'} aria-pressed={key===filter} key={key} onClick={()=>setFilter(key)}>{key==='all'?'همه':key==='open'?faNumber(questions.filter(q=>q.is_open&&q.own_answer===null).length)+' باز':key==='scheduled'?faNumber(questions.filter(q=>q.is_scheduled).length)+' به‌زودی':key==='answered'?faNumber(questions.filter(q=>q.own_answer!==null).length)+' پاسخ ثبت‌شده':faNumber(questions.filter(q=>!q.is_open&&!q.is_scheduled).length)+' بسته'}</button>)}</div>}
     {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
     {embedded&&publicationUnavailable&&<p role="status">نسخهٔ عمومی فعال مسابقه در دسترس نیست. برای ساخت پیش‌بینی، ابتدا انتشار آن را در <a href={adaptiveAnnouncementLink(id)}>مرکز اطلاع‌رسانی مسابقات</a> بررسی کنید.</p>}
     {owner&&!embedded&&<section>
@@ -206,7 +257,7 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
       {id&&!legacy&&<button disabled={busy} onClick={()=>void run(async()=>{await api({kind:'registry'});setNotice('سوابق و رتبه‌ها ثبت شدند.');})}>ثبت سوابق فهرست قفل‌شده</button>}
     </section>}
     {owner&&plan&&<article className="p07-plan">
-      <h2>پیش‌نویس خودکار مسابقه</h2>
+      <h2>مدیریت و زمان‌بندی پیش‌بینی</h2>
       <div className="p07-stats">
         <div><strong>{faNumber(plan.items.length)}</strong><span>سؤال پیشنهادی</span></div>
         <div><strong>{faNumber(plan.drafts.length)}</strong><span>آمادهٔ انتشار</span></div>
@@ -216,28 +267,22 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
         {plan.unscheduled>0&&<span>{faNumber(plan.unscheduled)} بازی بدون زمان معتبر</span>}
         {plan.expired>0&&<span>{faNumber(plan.expired)} بازی با مهلت گذشته</span>}
       </div>}
-      {activeScope&&<section className="p07-cutoff-editor" aria-label="تنظیم مهلت ثبت پیش‌بینی">
-        <h3>تنظیم مهلت ثبت پیش‌بینی</h3>
-        <label>اعمال برای<select aria-label="اعمال مهلت برای" value={activeScope.key} disabled={busy} onChange={e=>{setScope(e.target.value);setCutoffDirty(false);setConfirmed(false)}}>{scopeOptions.map(o=><option key={o.key} value={o.key}>{o.label}</option>)}</select></label>
-        <div className="p07-cutoff-fields">
-          <label>تاریخ شمسی<input aria-label="تاریخ شمسی مهلت" placeholder="۱۴۰۵/۱۰/۰۵" dir="ltr" value={dateValue} onChange={e=>onCutoffChange(e.target.value,timeValue)} disabled={busy}/></label>
-          <label>ساعت ایران<input aria-label="ساعت مهلت" type="time" dir="ltr" value={timeValue} onChange={e=>onCutoffChange(dateValue,e.target.value)} disabled={busy}/></label>
-        </div>
-        {maxClose&&<small>آخرین مهلت مجاز: {formatDeadline(maxClose)}</small>}
-        <button type="button" className="outline-button" disabled={busy||!cutoffDirty} onClick={applyCutoff}>اعمال مهلت در پیش‌نمایش</button>
-        {cutoffDirty&&<small>ابتدا مهلت جدید را اعمال کنید.</small>}
-        {activeScope.items.some(i=>i.close!==defaultClose)&&<small>این بخش چند مهلت متفاوت دارد؛ اعمال، مهلت همهٔ موارد این بخش را یکسان می‌کند.</small>}
+      {activeScope&&defaultClose&&<section className="p07-cutoff-editor" aria-label="زمان‌بندی پیش‌بینی">
+        <h3>زمان‌بندی ثبت پاسخ</h3>
+        <label>انتخاب محدوده<select aria-label="اعمال مهلت برای" value={activeScope.key} disabled={busy} onChange={e=>{setScope(e.target.value);setCutoffDirty(false);setConfirmed(false);setScheduleFeedback({})}}>{scopeOptions.map(o=><option key={o.key} value={o.key}>{o.label} · {faNumber(o.items.length)} سؤال</option>)}</select></label>
+        <WindowEditor key={activeScope.key+'|'+defaultClose+'|'+defaultOpen} initialOpen={defaultOpen} initialClose={defaultClose} maxClose={maxClose} mixed={mixed} busy={busy} onSave={saveWindow} onDirty={dirty=>{setCutoffDirty(dirty);setConfirmed(false);setScheduleFeedback({})}} {...scheduleFeedback}/>
       </section>}
-      {plan.drafts.length>0&&<p className="p07-cutoff-note">مهلت پیش‌نویس‌های ذخیره‌شده در بخش مربوط به همان سؤال نمایش داده می‌شود. تنظیم بالا فقط برای پیشنهادهای جدید است.</p>}
-      {plan.items.length>0&&<SectionPicker sections={suggestions} title="مرحله یا گروه پیشنهادها" render={fixture=><article key={fixture.key} className="p07-fixture p07-suggestion">
+      {editable.length>0&&<SectionPicker sections={suggestions} title="مرحله یا گروه پیشنهادها" render={fixture=><article key={fixture.key} className="p07-fixture p07-suggestion">
         <FixtureHeader fixture={fixture}/>
+        <div className="p07-window-preview">{fixture.entries.map(entry=><div key={entry.key}><strong>{kindLabel(entry.kind)}</strong><span>{entry.value.draftId?'ذخیره‌شده':'پیشنهادی'}</span><small>شروع: {entry.value.open?formatDeadline(entry.value.open):'پس از انتشار'}</small><small>پایان: {formatDeadline(entry.close)}</small></div>)}</div>
         {fixture.entries[0]?.kind==='champion'&&<ChampionCandidates options={fixture.entries[0].value.spec?.options??[]}/>}
-        {fixture.entries[0]?.kind!=='champion'&&<div className="p07-suggestion-kinds">{fixture.entries.map(entry=><div key={entry.key}><span>{kindLabel(entry.kind)}</span>{new Set(fixture.entries.map(e=>e.close)).size>1&&<time dateTime={entry.close}>{formatDeadline(entry.close)}</time>}</div>)}</div>}
+
       </article>}/>}
+      {cutoffDirty&&<p className="p07-window-note">تغییرات زمان‌بندی هنوز ذخیره نشده است.</p>}
       <div className="p07-actions"><button className="outline-button" type="button" disabled={busy} onClick={()=>void run(async()=>{await refresh()})}>تازه‌سازی پیشنهادها</button>
       {plan.items.length>0&&<button type="button" className="outline-button" disabled={busy||cutoffDirty} onClick={()=>applyPlan('save-plan')}>ذخیرهٔ همهٔ پیش‌نویس‌ها</button>}</div>
       {(plan.items.length+plan.drafts.length)>0&&<div className="p07-publish">
-        <label className="p07-confirm"><input type="checkbox" checked={confirmed} disabled={busy||cutoffDirty} onChange={event=>setConfirmed(event.target.checked)}/><span>پیش‌نمایش و مهلت‌ها را تأیید می‌کنم</span></label>
+        <label className="p07-confirm"><input type="checkbox" checked={confirmed} disabled={busy||cutoffDirty} onChange={event=>setConfirmed(event.target.checked)}/><span>فهرست و زمان شروع و پایان را برای انتشار تأیید می‌کنم</span></label>
         <button className="gold-button" type="button" disabled={busy||!confirmed||cutoffDirty} onClick={()=>applyPlan('publish-plan')}>انتشار {faNumber(plan.items.length+plan.drafts.length)} پیش‌بینی</button>
       </div>}
     </article>}
@@ -254,6 +299,8 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
       </select></label>}
       {type==='custom'&&<label>گزینه‌ها، هر گزینه در یک سطر <textarea name="choices" required/></label>}
       {legacy&&<p>فقط بازی بدون نتیجه با زمان رسمی ثبت‌شده برای پیش‌بینی قابل انتخاب است.</p>}
+      <label>تاریخ شمسی شروع (اختیاری؛ خالی = بعد از انتشار) <input name="startDate" placeholder="۱۴۰۵/۱۰/۰۵" dir="ltr"/></label>
+      <label>ساعت شروع <input type="time" name="startTime" dir="ltr"/></label>
       <label>تاریخ شمسی مهلت ثبت پیش‌بینی <input name="closeDate" placeholder="۱۴۰۵/۱۰/۰۵" dir="ltr" required/></label>
       <label>ساعت ایران <input type="time" name="closeTime" dir="ltr" required/></label>
       <button className="gold-button" disabled={busy}>ذخیرهٔ پیش‌نویس</button>
@@ -265,8 +312,9 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
       <FixtureHeader fixture={fixture}/>
       {fixture.entries.map(entry=>{const q=entry.value;return <div key={q.id} className="p07-question">
       <div className="p07-question-heading"><h3>{fixture.players?kindLabel(q.spec.kind):q.title===fixture.title?kindLabel(q.spec.kind):q.title}</h3>
-      <span className={'p07-state '+(q.is_open?'p07-state-open':'')}>{q.status==='draft'?'پیش‌نویس':q.is_open?'باز برای ثبت':q.official_answer!==undefined?'نتیجه مشخص شد':'بسته'}</span></div>
+      <span className={'p07-state '+(q.is_open?'p07-state-open':'')}>{q.status==='draft'?'پیش‌نویس':q.is_open?'باز برای ثبت':q.is_scheduled?'در انتظار شروع':q.official_answer!==undefined?'نتیجه مشخص شد':'بسته'}</span></div>
       {new Set(fixture.entries.map(e=>e.close)).size>1&&<p className="p07-deadline">مهلت ثبت <time dateTime={q.closes_at}>{formatDeadline(q.closes_at)}</time></p>}
+      <p className="p07-deadline"><span>شروع ثبت</span><span>{q.opens_at?formatDeadline(q.opens_at):'پس از انتشار'}</span></p>
       {!owner&&q.own_answer!==null&&<p>پاسخ ثبت‌شده: {displayAnswer(q,q.own_answer)}</p>}
       {!owner&&q.official_answer!==undefined&&<p>نتیجهٔ رسمی: {displayAnswer(q,q.official_answer)}</p>}
       {q.spec.kind==='champion'&&(owner||!signedIn||!q.is_open||q.own_answer!==null)&&<ChampionCandidates options={q.spec.options}/>}
@@ -283,9 +331,12 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
         </>:q.spec.kind==='champion'?<ChampionCandidates options={q.spec.options} selectable/>:<div className="p07-options">{q.spec.options.map(option=><label className="p07-choice" key={option.id}><input type="radio" name="option" value={option.id} required/><span><bdi>{option.label}</bdi>{option.platoId&&<small dir="ltr">{option.platoId}</small>}</span></label>)}</div>}
         <button className="gold-button" disabled={busy}>ثبت پاسخ</button>
       </form>}
+      {owner&&q.status==='draft'&&<details className="p07-draft-edit"><summary>ویرایش زمان‌بندی این سؤال</summary>
+      <WindowEditor key={q.id+'|'+q.closes_at+'|'+q.opens_at} initialOpen={q.opens_at} initialClose={q.closes_at} busy={busy} onSave={(open,close)=>void run(async()=>{await api({kind:'update-window',question:q.id,open,close});await refresh();setNotice('زمان‌بندی سؤال ذخیره شد.')})} error={error}/>
+      </details>}
       {owner&&q.status==='draft'&&<button disabled={busy} onClick={()=>apply(q,'publish')}>انتشار سؤال</button>}
       {owner&&q.status==='published'&&<button disabled={busy} onClick={()=>apply(q,'close')}>بستن ثبت پاسخ</button>}
-      {owner&&q.status!=='draft'&&!q.is_open&&<>
+      {owner&&q.status!=='draft'&&!q.is_open&&!q.is_scheduled&&<>
         {q.spec.kind==='custom'&&<form onSubmit={event=>{
           event.preventDefault();const data=new FormData(event.currentTarget);
           void run(async()=>{await api({kind:'custom-key',question:q.id,answer:data.get('answer'),reason:data.get('reason')});setPreview(undefined);setNotice('کلید سفارشی ثبت شد.');});

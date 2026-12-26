@@ -1,0 +1,30 @@
+name: CM149 persistent prediction scheduling
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/20261226070000_cm149_prediction_window.sql'
+      - 'tests/cm149-prediction-window-postgres.sql'
+      - '.github/workflows/cm149-prediction-window.yml'
+      - 'ops/universal-tournament/p07/predictionServer.ts'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test_only
+          POSTGRES_DB: cm149_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --experimental-transform-types --test tests/cm146-prediction-server.test.mjs
+      - run: psql "postgresql://postgres:test_only@localhost:5432/cm149_test" -f tests/cm149-prediction-window-postgres.sql

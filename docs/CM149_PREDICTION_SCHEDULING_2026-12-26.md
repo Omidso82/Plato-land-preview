@@ -1,0 +1,7 @@
+# CM149 — Prediction scheduling and persistence
+Owner request 2026-12-26; IR only. Prior live CM148 had no persisted opening timestamp and its cutoff preview was not a save operation. Production query initially returned zero p07_question rows. No real answers or predictions may be created by release.
+- Scope: automatic proposals for champion, valid fixtures, saved editable draft windows; start/end with Jalali date and Iran time. NULL start retains immediate-on-publication behavior for existing drafts.
+- Real save scoped to selected questions; server applies preview-key validation, atomic insert/update and official cutoff bounds; owner explicitly confirms separate batch publication. Duplicate proposal coverage unchanged. Existing published/closed windows immutable; public opening and closing checked at UI, service, and database.
+- Additive migration private.p07_question.opens_at: narrow existing p08_ir_service column grants; existing RLS preserved plus draft-only policy; trigger protects published windows and prevents reverting to draft. p08_prediction_open rejects early answers before and after the existing locking step.
+- Existing match data, tournament rules, club, Telegram and identities unchanged. No new environment or cost.
+- Test target: handler scope save, re-read/edit, invalid window, scheduled public/early response refusal, stale preview and existing score validation; Chromium/WebKit responsive workspace. Owner live login not available in cloud browser.
