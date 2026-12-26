@@ -19,7 +19,10 @@ const links: readonly { key: PublicPage; label: string; href: string }[] = [
 ];
 
 export default function PublicSiteHeader({ current, showSlogan = false, profileAvatar, onManage }: { current: PublicPage; showSlogan?: boolean; profileAvatar?: string; onManage?:()=>void }) {
-  const {profile,sessionResolved,userId,setProfile}=useAuthProfile();
+  const {profile,sessionResolved,sessionStatus,userId,setProfile,authenticated,role,roleLoading}=useAuthProfile();
+  // The shared provider resolves the database role on every route; a login or
+  // the default role value alone must never expose administrative navigation.
+  const canOpenManagement=sessionResolved&&sessionStatus==='signed-in'&&!!userId&&authenticated&&!roleLoading&&(role==='مالک کل'||role==='مدیر مسابقات');
   const ready=sessionResolved;
   const account=userId?{id:userId,avatar:profile.loggedIn?profile.avatar:''}:null;
   const [open, setOpen] = useState(false);
@@ -64,7 +67,7 @@ export default function PublicSiteHeader({ current, showSlogan = false, profileA
     <nav id="public-site-navigation" aria-label="منوی اصلی" hidden={!open}>
       {links.map(({ key, label, href }) => <a key={key} href={href}
         aria-current={key === current ? 'page' : undefined} onClick={() => setOpen(false)}>{label}</a>)}
-    {onManage&&<a href="/account/?page=admin" onClick={e=>{e.preventDefault();setOpen(false);onManage()}}>پنل مدیریت</a>}
+    {canOpenManagement&&<a href="/account/?page=admin" onClick={e=>{setOpen(false);if(onManage&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.button===0){e.preventDefault();onManage()}}}>پنل مدیریت</a>}
     </nav>
   </header>
   {(['news','guide','about'].includes(current)||(current==='account'&&!showSlogan))&&<div dir="rtl" className="public-back-row"><a href="/" className="public-back-link"><ArrowRight size={15} aria-hidden="true"/>بازگشت به صفحه اصلی</a></div>}
