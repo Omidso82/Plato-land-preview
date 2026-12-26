@@ -35,7 +35,7 @@ Deno.test('Carrom: real PostgreSQL writer + production public read; 16 players a
       }catch(e){await c.query('rollback');throw e;}finally{c.release();}
       const get=()=>publicServer(new Request('http://fixture/api/published-tournaments?id='+event));
       const publicDoc=async():Promise<PublishedTournament>=>{const r=await get();assertEquals(r.status,200,await r.clone().text());return r.json();};
-      const project=(visible:boolean)=>projectPublication((sql,values)=>pool.query(sql,values),{id:event,title:'Synthetic Carrom',status:'published',archived:false,public_bracket:visible,rules},1);
+      const project=(visible:boolean)=>projectPublication((sql,values)=>pool.query(sql,values),{id:event,title:'Synthetic Carrom',status:'published',archived:false,public_bracket:visible,rules},sections,1);
       const store=async(visible:boolean)=>{
         const doc=await project(visible);
         await pool.query('insert into private.p06_publication(tournament_id,revision,document) values($1,1,$2) on conflict(tournament_id) do update set document=excluded.document',[event,JSON.stringify(doc)]);
