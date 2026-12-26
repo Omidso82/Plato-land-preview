@@ -1,11 +1,13 @@
 import {adaptiveAnnouncementLink,predictionBack} from './engineNavigation';
 import { fetchTournamentApi } from './tournamentApi';
-import {useEffect,useState,type FormEvent} from 'react';
+import {useEffect,useState,type FormEvent,type ReactNode} from 'react';
 import {supabase} from './supabase';
-import {matchLabels,stageLabel,footballGroupLabel,type PublishedTournament} from './publishedTournament';
+import {matchLabels,type PublishedTournament} from './publishedTournament';
 import {acceptsPrediction,type PredictionSpec,type PredictionValue} from './universalPrediction';
-import type {PredictionCoverage} from './predictionCoverage';
+import type {PredictionCoverage,PredictionPlanItem} from './predictionCoverage';
+import {predictionSections,countQuestions,faNumber,formatDeadline,kindLabel,type LayoutEntry,type Fixture,type PredictionSection} from './predictionLayout';
 import './tournamentPublication.css';
+import './predictionPage.css';
 
 type Question={id:string;title:string;status:string;closes_at:string;spec:PredictionSpec;own_answer:PredictionValue|null;is_open:boolean;official_answer?:PredictionValue};
 type Plan=PredictionCoverage & {key:string;drafts:string[]};
@@ -14,6 +16,29 @@ type Profile={entries:{tournament_id:string;title:string;team_name:string|null;c
   membershipHistory:{tournament_id:string;title:string;team_name:string|null;reason:string;created_at:string;joined:boolean}[];
   legacyEntries:{event_key:string;registration_status:string|null;registered_at:string|null}[];
   suspensions:{id:string;reason:string;status:string}[]};
+
+function SectionPicker<T>({sections,render,title}:{sections:PredictionSection<T>[];render:(fixture:Fixture<T>)=>ReactNode;title:string}){
+  const [selected,setSelected]=useState('');
+  const active=sections.find(section=>section.key===selected)??sections.find(section=>section.key!=='champion')??sections[0];
+  if(!active)return null;
+  return <div className="p07-section-picker">
+    <div className="p07-tabs" role="group" aria-label={title}>{sections.map(section=><button type="button" className="p07-tab" key={section.key} aria-pressed={section.key===active.key} onClick={()=>setSelected(section.key)}>
+      <bdi>{section.label}</bdi><small>{faNumber(section.key==='champion'||section.key==='custom'?countQuestions(section):section.fixtures.length)}</small>
+    </button>)}</div>
+    <div className="p07-section-heading"><h3><bdi>{active.label}</bdi></h3><span>{faNumber(countQuestions(active))} سؤال</span></div>
+    <div className="p07-fixture-list">{active.fixtures.map(fixture=>render(fixture))}</div>
+  </div>;
+}
+
+function FixtureHeader<T>({fixture}:{fixture:Fixture<T>}){
+  const dates=[...new Set(fixture.entries.map(entry=>entry.close))];
+  return <header className="p07-fixture-header">
+    {fixture.players?<div className="p07-opponents">{fixture.players.map((player,index)=><div className="p07-player" key={index}><bdi>{player.label}</bdi>{player.platoId&&<small dir="ltr">{player.platoId}</small>}</div>)}<span className="p07-versus" aria-hidden="true">–</span></div>:<h3><bdi>{fixture.title}</bdi></h3>}
+    {dates.length===1&&<div className="p07-deadline"><span>مهلت ثبت</span><time dateTime={dates[0]}>{formatDeadline(dates[0])}</time></div>}
+  </header>;
+}
+const planEntry=(item:PredictionPlanItem,index:number):LayoutEntry<PredictionPlanItem>=>({key:item.type+'|'+(item.matchId??index),kind:item.type,title:item.title,close:item.close,phase:item.phase,matchId:item.matchId,value:item});
+const questionEntry=(q:Question):LayoutEntry<Question>=>({key:q.id,kind:q.spec.kind,title:q.title,close:q.closes_at,options:q.spec.options,...('matchId' in q.spec?{matchId:q.spec.matchId,phase:q.spec.phase}:{}),value:q});
 
 export default function UniversalPredictionPage({managedEventId,getToken}:{managedEventId?:string;getToken?:()=>Promise<string>}={}){
   const embedded=managedEventId!==undefined;
@@ -92,25 +117,22 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
   }
   const Container=embedded?'section':'main';
   const displayAnswer=(q:Question,value:PredictionValue)=>Array.isArray(value)?value.join(' – '):q.spec.options.find(o=>o.id===value)?.label??'—';
-  const groups=new Map<string,Question[]>();
-  questions.filter(q=>owner||filter==='all'||(filter==='open'&&q.is_open&&q.own_answer===null)||(filter==='answered'&&q.own_answer!==null)||(filter==='closed'&&!q.is_open)).forEach(q=>{
-    let label=q.spec.kind==='champion'?'قهرمان مسابقه':q.spec.kind==='custom'?'پیش‌بینی‌های ویژه':'پیش‌بینی بازی‌ها';
-    if('matchId' in q.spec){const spec=q.spec;const match=(spec.phase==='group'?doc?.groupMatches:doc?.knockoutMatches)?.find(m=>m.matchId===spec.matchId);if(match)label=stageLabel(match.stage)+(match.groupId?' · گروه '+footballGroupLabel(doc?.gameCode??'',match.groupId):'')+(match.scheduledAt?' · '+new Date(match.scheduledAt).toLocaleDateString('fa-IR',{timeZone:'Asia/Tehran'}):'');}
-    groups.set(label,[...groups.get(label)??[],q]);
-  });
+  const visibleQuestions=questions.filter(q=>owner||filter==='all'||(filter==='open'&&q.is_open&&q.own_answer===null)||(filter==='answered'&&q.own_answer!==null)||(filter==='closed'&&!q.is_open));
+  const groups=predictionSections(visibleQuestions.map(questionEntry),doc);
+  const suggestions=predictionSections(plan?.items.map(planEntry)??[],doc);
   const applyPlan=(kind:'save-plan'|'publish-plan')=>void run(async()=>{
     if(!plan)return;
     const result=await api<{created:number;published:number}>({kind,key:plan.key});
     await refresh();setNotice(kind==='publish-plan'?result.published+' پیش‌بینی منتشر شد.':result.created+' پیش‌نویس ذخیره شد.');
   });
   const parent=predictionBack(owner,id,selectedPlayer,params.get('from'));
-  return <Container className="p06-page p07-page" dir="rtl" style={embedded?{padding:0,maxWidth:'100%'}:undefined}>
+  return <Container className="p06-page p07-page p07-predictions" dir="rtl" style={embedded?{padding:0,maxWidth:'100%'}:undefined}>
     {!embedded&&<a className="outline-button" href={parent.href}>{parent.label}</a>}
     {embedded?<h3>مدیریت پیش‌بینی‌های این مسابقه</h3>:<h1>{owner?'مدیریت پیش‌بینی و سوابق بازیکن':'پیش‌بینی مسابقه'}</h1>}
     {doc&&!embedded&&<p className="p07-subtitle">{doc.title}</p>}
     {loading&&id&&<p role="status">در حال دریافت پیش‌بینی‌ها…</p>}
     {!loading&&!owner&&!questions.length&&!error&&<article><h2>پیش‌بینی‌های مسابقه</h2><p>{doc?.status==='completed'?'این مسابقه پایان یافته و پیش‌بینی منتشرشده‌ای ندارد.':'هنوز پیش‌بینی‌ای منتشر نشده است.'}</p><a href={parent.href}>مشاهدهٔ برنامه و نتایج مسابقه</a></article>}
-    {!owner&&!loading&&questions.length>0&&<div className="p07-summary" role="group" aria-label="فیلتر پیش‌بینی‌ها">{(['all','open','answered','closed'] as const).map(key=><button type="button" className={key===filter?'gold-button':'outline-button'} aria-pressed={key===filter} key={key} onClick={()=>setFilter(key)}>{key==='all'?'همه':key==='open'?questions.filter(q=>q.is_open&&q.own_answer===null).length+' باز':key==='answered'?questions.filter(q=>q.own_answer!==null).length+' پاسخ ثبت‌شده':questions.filter(q=>!q.is_open).length+' بسته'}</button>)}</div>}
+    {!owner&&!loading&&questions.length>0&&<div className="p07-summary" role="group" aria-label="فیلتر پیش‌بینی‌ها">{(['all','open','answered','closed'] as const).map(key=><button type="button" className={key===filter?'gold-button':'outline-button'} aria-pressed={key===filter} key={key} onClick={()=>setFilter(key)}>{key==='all'?'همه':key==='open'?faNumber(questions.filter(q=>q.is_open&&q.own_answer===null).length)+' باز':key==='answered'?faNumber(questions.filter(q=>q.own_answer!==null).length)+' پاسخ ثبت‌شده':faNumber(questions.filter(q=>!q.is_open).length)+' بسته'}</button>)}</div>}
     {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
     {embedded&&publicationUnavailable&&<p role="status">نسخهٔ عمومی فعال مسابقه در دسترس نیست. برای ساخت پیش‌بینی، ابتدا انتشار آن را در <a href={adaptiveAnnouncementLink(id)}>مرکز اطلاع‌رسانی مسابقات</a> بررسی کنید.</p>}
     {owner&&!embedded&&<section>
@@ -133,14 +155,29 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
       <h3>محرومیت‌ها</h3><ul>{profile.suspensions?.map(item=><li key={item.id}>{item.reason} — {item.status}</li>)}</ul></>}
       {id&&!legacy&&<button disabled={busy} onClick={()=>void run(async()=>{await api({kind:'registry'});setNotice('سوابق و رتبه‌ها ثبت شدند.');})}>ثبت سوابق فهرست قفل‌شده</button>}
     </section>}
-    {owner&&plan&&<article className="p07-plan"><h2>پیش‌نویس خودکار مسابقه</h2><p>{plan.items.length} سؤال پیشنهادی جدید · {plan.drafts.length} پیش‌نویس آمادهٔ انتشار</p>
-      {(plan.waiting>0||plan.unscheduled>0||plan.expired>0)&&<p>{plan.waiting} بازی در انتظار تعیین حریف · {plan.unscheduled} بدون زمان معتبر · {plan.expired} با مهلت گذشته</p>}
-      {plan.items.length>0&&<details><summary>مشاهدهٔ همهٔ پیشنهادها و مهلت‌ها</summary><ul>{plan.items.map((item,index)=><li key={index}>{item.title} · {new Date(item.close).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})}</li>)}</ul></details>}
-      <div className="p06-toolbar"><button className="outline-button" type="button" disabled={busy} onClick={()=>void run(async()=>{await refresh()})}>تازه‌سازی پیشنهادها</button>
+    {owner&&plan&&<article className="p07-plan">
+      <h2>پیش‌نویس خودکار مسابقه</h2>
+      <div className="p07-stats">
+        <div><strong>{faNumber(plan.items.length)}</strong><span>سؤال پیشنهادی</span></div>
+        <div><strong>{faNumber(plan.drafts.length)}</strong><span>آمادهٔ انتشار</span></div>
+      </div>
+      {(plan.waiting>0||plan.unscheduled>0||plan.expired>0)&&<div className="p07-awaiting" role="status">
+        {plan.waiting>0&&<span>{faNumber(plan.waiting)} بازی در انتظار تعیین حریف</span>}
+        {plan.unscheduled>0&&<span>{faNumber(plan.unscheduled)} بازی بدون زمان معتبر</span>}
+        {plan.expired>0&&<span>{faNumber(plan.expired)} بازی با مهلت گذشته</span>}
+      </div>}
+      {plan.items.length>0&&<SectionPicker sections={suggestions} title="مرحله یا گروه پیشنهادها" render={fixture=><article key={fixture.key} className="p07-fixture p07-suggestion">
+        <FixtureHeader fixture={fixture}/>
+        <div className="p07-suggestion-kinds">{fixture.entries.map(entry=><div key={entry.key}><span>{kindLabel(entry.kind)}</span>{new Set(fixture.entries.map(e=>e.close)).size>1&&<time dateTime={entry.close}>{formatDeadline(entry.close)}</time>}</div>)}</div>
+      </article>}/>}
+      <div className="p07-actions"><button className="outline-button" type="button" disabled={busy} onClick={()=>void run(async()=>{await refresh()})}>تازه‌سازی پیشنهادها</button>
       {plan.items.length>0&&<button type="button" className="outline-button" disabled={busy} onClick={()=>applyPlan('save-plan')}>ذخیرهٔ همهٔ پیش‌نویس‌ها</button>}</div>
-      {(plan.items.length+plan.drafts.length)>0&&<><label className="p07-choice"><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/>پیش‌نمایش و مهلت‌ها را تأیید می‌کنم</label><button className="gold-button" type="button" disabled={busy||!confirmed} onClick={()=>applyPlan('publish-plan')}>انتشار یکجای پیش‌بینی‌ها</button></>}
+      {(plan.items.length+plan.drafts.length)>0&&<div className="p07-publish">
+        <label className="p07-confirm"><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/><span>پیش‌نمایش و مهلت‌ها را تأیید می‌کنم</span></label>
+        <button className="gold-button" type="button" disabled={busy||!confirmed} onClick={()=>applyPlan('publish-plan')}>انتشار {faNumber(plan.items.length+plan.drafts.length)} پیش‌بینی</button>
+      </div>}
     </article>}
-    {owner&&doc&&<section><h2>پیش‌نویس جدید</h2><form onSubmit={create}>
+    {owner&&doc&&<details className="p07-manual"><summary>ساخت پیش‌بینی دستی</summary><form className="p07-manual-form" onSubmit={create}>
       <label>عنوان <input name="title" maxLength={160} required/></label>
       <label>نوع <select value={type} onChange={event=>setType(event.target.value as PredictionSpec['kind'])}>
         {!legacy&&<option value="champion">قهرمان</option>}<option value="winner">نتیجهٔ بازی</option>
@@ -154,12 +191,17 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
       {type==='custom'&&<label>گزینه‌ها، هر گزینه در یک سطر <textarea name="choices" required/></label>}
       {legacy&&<p>فقط بازی بدون نتیجه با زمان رسمی ثبت‌شده برای پیش‌بینی قابل انتخاب است.</p>}
       <label>مهلت ثبت به وقت دستگاه <input type="datetime-local" name="close" required/></label>
-      <button disabled={busy}>ذخیرهٔ پیش‌نویس</button>
-    </form></section>}
-    {!owner&&!loading&&questions.length>0&&groups.size===0&&<p>پیش‌بینی‌ای در این بخش وجود ندارد.</p>}
-    {[...groups].map(([heading,items])=><section key={heading} className="p07-round"><h2>{heading}</h2>{items.map(q=><article key={q.id} className="p07-question">
-      <h3>{q.title}</h3><p className="p07-deadline">مهلت ثبت {new Date(q.closes_at).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})}</p>
-      <p>{q.status==='draft'?'پیش‌نویس':q.is_open?'باز برای ثبت':q.official_answer!==undefined?'نتیجه مشخص شد':'بسته'}</p>
+      <button className="gold-button" disabled={busy}>ذخیرهٔ پیش‌نویس</button>
+    </form></details>}
+    {!owner&&!loading&&questions.length>0&&groups.length===0&&<p>پیش‌بینی‌ای در این بخش وجود ندارد.</p>}
+    {groups.length>0&&<section className="p07-round">
+      {owner&&<h2>پیش‌بینی‌های ذخیره‌شده</h2>}
+      <SectionPicker sections={groups} title="مرحله یا گروه پیش‌بینی‌ها" render={fixture=><article key={fixture.key} className="p07-fixture">
+      <FixtureHeader fixture={fixture}/>
+      {fixture.entries.map(entry=>{const q=entry.value;return <div key={q.id} className="p07-question">
+      <div className="p07-question-heading"><h3>{fixture.players?kindLabel(q.spec.kind):q.title===fixture.title?kindLabel(q.spec.kind):q.title}</h3>
+      <span className={'p07-state '+(q.is_open?'p07-state-open':'')}>{q.status==='draft'?'پیش‌نویس':q.is_open?'باز برای ثبت':q.official_answer!==undefined?'نتیجه مشخص شد':'بسته'}</span></div>
+      {new Set(fixture.entries.map(e=>e.close)).size>1&&<p className="p07-deadline">مهلت ثبت <time dateTime={q.closes_at}>{formatDeadline(q.closes_at)}</time></p>}
       {!owner&&q.own_answer!==null&&<p>پاسخ ثبت‌شده: {displayAnswer(q,q.own_answer)}</p>}
       {!owner&&q.official_answer!==undefined&&<p>نتیجهٔ رسمی: {displayAnswer(q,q.official_answer)}</p>}
       {!owner&&q.is_open&&!signedIn&&<p>برای ثبت پیش‌بینی، <a href="/account/">وارد حساب کاربری شوید.</a></p>}
@@ -172,7 +214,7 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
         {q.spec.kind==='score'?<>
           <label><bdi>{q.spec.options[0]?.label}</bdi>{q.spec.options[0]?.platoId&&<small className="p06-plato-id" dir="ltr">{q.spec.options[0]?.platoId}</small>} <input name="first" type="number" min={q.spec.kind==='score'?q.spec.scoreRule?.min??0:0} max={q.spec.kind==='score'?q.spec.scoreRule?.max:undefined} step="1" required/></label>
           <label><bdi>{q.spec.options[1]?.label}</bdi>{q.spec.options[1]?.platoId&&<small className="p06-plato-id" dir="ltr">{q.spec.options[1]?.platoId}</small>} <input name="second" type="number" min={q.spec.kind==='score'?q.spec.scoreRule?.min??0:0} max={q.spec.kind==='score'?q.spec.scoreRule?.max:undefined} step="1" required/></label>
-        </>:<div className="p07-options">{q.spec.options.map(option=><label className="p07-choice" key={option.id}><input type="radio" name="option" value={option.id} required/><span><bdi>{option.label}</bdi>{option.platoId&&<small dir="ltr">{option.platoId}</small>}</span></label>)}</div>}
+        </>:q.spec.kind==='champion'&&q.spec.options.length>8?<label className="p07-champion-select">انتخاب قهرمان<select name="option" defaultValue="" required><option value="" disabled>بازیکن را انتخاب کنید</option>{q.spec.options.map(option=><option key={option.id} value={option.id}>{option.label}{option.platoId?' — '+option.platoId:''}</option>)}</select></label>:<div className="p07-options">{q.spec.options.map(option=><label className="p07-choice" key={option.id}><input type="radio" name="option" value={option.id} required/><span><bdi>{option.label}</bdi>{option.platoId&&<small dir="ltr">{option.platoId}</small>}</span></label>)}</div>}
         <button className="gold-button" disabled={busy}>ثبت پاسخ</button>
       </form>}
       {owner&&q.status==='draft'&&<button disabled={busy} onClick={()=>apply(q,'publish')}>انتشار سؤال</button>}
@@ -189,6 +231,6 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
         {preview?.question===q.id&&<><p>پاسخ صحیح {preview.data.correct} از {preview.data.total}</p>
           <button disabled={busy} onClick={()=>apply(q,'record')}>ثبت نسخهٔ ارزیابی ایزوله</button></>}
       </>}
-    </article>)}</section>)}
+    </div>})}</article>}/></section>}
   </Container>;
 }

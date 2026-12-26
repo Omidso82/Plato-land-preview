@@ -1,0 +1,7 @@
+# CM147 — Universal prediction workspace, v1.0 — 2026-12-26
+
+Owner request: fix the disorganized automatic prediction workspace and broken confirm checkbox on mobile, including public prediction layout for future events. CM146 remains the functional baseline (97 suggestions for 48 group matches and champion; 16 unresolved matches in observed football UI).
+
+Scope: client presentation only. Group by tournament phase and group, one card per match containing both independent questions; champion/custom separated; one date for shared deadlines; name + Plato ID; accessible responsive confirmation, visible draft counts and controls, optional manual draft disclosure, independent public answer forms. Preserve automatic coverage, server rules, owner-only publication, match identities, answer ordering, evaluation and historical data. Existing question snapshots are not relabeled if entrant identity changes. No DB, API, Telegram, scoring, auth or new infrastructure changes. No production prediction publication by this change.
+
+Acceptance: TypeScript and existing regression checks; real embedded owner and public React components with production stylesheet, synthetic 97-question fixture in Chromium/WebKit at 320/375/390/430/1280px; assert compact checkbox, containment, group navigation, independent score and winner answers, owner confirmation reset and batch commands. Evidence and release status recorded in PR after actual verification. IR only, exact R114 approval and rollback required.
