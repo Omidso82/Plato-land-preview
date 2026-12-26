@@ -1,0 +1,90 @@
+import React,{useCallback,useEffect,useRef,useState} from 'react';
+import {ArrowRight,ChevronLeft,ChevronRight,Gift,Search,Trophy,UserRound,Users} from 'lucide-react';
+import {supabase} from './supabase';
+import {formatIranDate} from './iranDate';
+import './rewardsClubCommunity.css';
+
+type Row=Record<string,unknown>;
+const fa=new Intl.NumberFormat('fa-IR');
+const n=(value:unknown)=>Number.isFinite(Number(value))?fa.format(Number(value)):'—';
+const str=(v:unknown)=>typeof v==='string'?v:'';
+const rows=(v:unknown):Row[]=>Array.isArray(v)?v.filter((x):x is Row=>x!==null&&typeof x==='object'):[];
+const states:Record<string,string>={pending:'در انتظار تأیید مالک',approved:'در حال تکمیل فعالیت',credited:'۸۰ امتیاز ثبت شد',rejected:'رد شده'};
+const category:Record<string,string>={daily_activity:'فعالیت روزانه',profile:'تکمیل پروفایل',tournament_registration:'شرکت در مسابقات',honors:'افتخارات مسابقات',challenge:'چالش‌ها',referral:'معرفی عضو',adjustment:'اصلاحات و کسری‌ها',other_credit:'سایر امتیازها'};
+const date=(v:unknown)=>typeof v==='string'&&Number.isFinite(Date.parse(v))?formatIranDate(v):'—';
+async function rpc(name:string,args:Record<string,unknown>={}):Promise<unknown>{
+ if(!supabase)throw new Error('Connection unavailable');
+ const {data,error}=await supabase.rpc(name,args as never);
+ if(error)throw new Error(error.message||'Request failed');
+ return data;
+}
+const friendly=(e:unknown)=>{let m=e instanceof Error?e.message:'';if(/already active before request/i.test(m))return 'این عضو پیش از ثبت معرفی، فعالیت داشته است.';if(/already attributed|unique constraint|duplicate key/i.test(m))return 'این آیدی قبلاً به یک معرف اختصاص داده شده است.';if(/invalid referred/i.test(m))return 'آیدی نامعتبر است یا متعلق به خودتان است.';if(/paused/i.test(m))return 'باشگاه موقتاً متوقف است.';if(/no rows|query returned no rows/i.test(m))return 'عضو دارای حساب فعال و شناسه معتبر پیدا نشد.';return 'درخواست انجام نشد. دوباره تلاش کنید.'};
+function Pager({page,more,busy,onPage}:{page:number;more:boolean;busy:boolean;onPage:(p:number)=>void}){
+ return (page>0||more)?<nav className="cc-pager" aria-label="صفحه‌بندی"><button className="cc-secondary" type="button" disabled={busy||page===0} onClick={()=>onPage(page-1)}><ChevronRight size={16}/> قبلی</button><span>صفحه {n(page+1)}</span><button className="cc-secondary" type="button" disabled={busy||!more} onClick={()=>onPage(page+1)}>بعدی <ChevronLeft size={16}/></button></nav>:null;
+}
+function Portrait({id,hasPhoto}:{id:string;hasPhoto:boolean}){
+ const [src,setSrc]=useState('');
+ useEffect(()=>{let mounted=true;let url='';setSrc('');const c=new AbortController();
+  if(hasPhoto&&window.location.origin==='https://platoland.ir')void(async()=>{try{
+   const session=await supabase?.auth.getSession();const token=session?.data.session?.access_token;if(!token||!mounted)return;
+   const res=await fetch('/api/ir-profile-avatar?member='+encodeURIComponent(id),{headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error',signal:c.signal});
+   if(!res.ok||res.headers.get('Content-Type')!=='image/jpeg')return;
+   const image=await res.blob();if(!mounted||image.size<1||image.size>500*1024)return;
+   url=URL.createObjectURL(image);setSrc(url);
+  }catch{/* valid fallback for unavailable image */}})();
+  return()=>{mounted=false;c.abort();if(url)URL.revokeObjectURL(url);};
+ },[id,hasPhoto]);
+ return <span className="cc-portrait">{src?<img src={src} alt="عکس پروفایل" onError={()=>setSrc('')}/>:<UserRound size={29} aria-hidden="true"/>}</span>;
+}
+function MemberDirectory(){
+ const [search,setSearch]=useState(''),[committed,setCommitted]=useState(''),[page,setPage]=useState(0),[list,setList]=useState<Row[]>([]),[selected,setSelected]=useState(''),[profile,setProfile]=useState<Row|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const seq=useRef(0);
+ useEffect(()=>{if(selected)return;const t=++seq.current;setBusy(true);setError('');setList([]);
+  void rpc('rewards_club_directory',{p_search:committed,p_offset:page*20}).then(v=>{if(t===seq.current)setList(rows(v));}).catch(e=>{if(t===seq.current)setError(friendly(e));}).finally(()=>{if(t===seq.current)setBusy(false);});
+  return()=>{seq.current++;};
+ },[committed,page,selected]);
+ useEffect(()=>{if(!selected)return;const t=++seq.current;setBusy(true);setError('');setProfile(null);
+  void rpc('rewards_club_member_profile',{p_plato_id:selected}).then(v=>{if(t===seq.current&&v&&typeof v==='object')setProfile(v as Row);}).catch(e=>{if(t===seq.current)setError(friendly(e));}).finally(()=>{if(t===seq.current)setBusy(false);});
+  return()=>{seq.current++;};
+ },[selected]);
+ return <section className="cc-panel" aria-label="بازیکنان باشگاه">
+  {selected?<><button type="button" className="cc-secondary" onClick={()=>{setSelected('');setProfile(null);}}><ArrowRight size={16}/> بازگشت به بازیکنان</button>
+  {profile&&<><div className="cc-profile-head"><Portrait id={str(profile.plato_id)} hasPhoto={profile.has_photo===true}/><div><h2>{str(profile.display_name)}</h2><bdi dir="ltr">{str(profile.plato_id)}</bdi></div><div className="cc-points"><strong>{n(profile.points)}</strong><small>امتیاز خالص باشگاه</small></div></div>
+    <h3>امتیازها از کجا آمده‌اند؟</h3><div className="cc-categories">{rows(profile.categories).length?rows(profile.categories).map(r=><div key={str(r.kind)}><span>{category[str(r.kind)]||'سایر امتیازها'}</span><bdi>{n(r.points)}</bdi></div>):<p>هنوز امتیازی ثبت نشده است.</p>}</div>
+    <h3><Trophy size={18}/> افتخارات مسابقات</h3>{rows(profile.honors).length?<div className="cc-honors">{rows(profile.honors).map((r,i)=><article key={i}><Trophy size={22}/><div><strong>{str(r.title)}</strong><small>{date(r.date)}</small></div><span>{({1:'قهرمان',2:'مقام دوم',3:'مقام سوم'} as Record<number,string>)[Number(r.placement)]}</span></article>)}</div>:<p className="cc-muted">افتخار رسمی ثبت‌شده‌ای وجود ندارد.</p>}</>}
+  </>:<><form className="cc-search" onSubmit={e=>{e.preventDefault();setPage(0);setCommitted(search.trim());}}><label htmlFor="cc-search">جستجوی نام یا Plato ID</label><div><input id="cc-search" value={search} maxLength={80} onChange={e=>setSearch(e.target.value)} placeholder="نام یا Plato ID"/><button type="submit" className="cc-primary"><Search size={17}/> جستجو</button></div></form>
+    <div className="cc-member-list">{list.slice(0,20).map(r=><button type="button" className="cc-member" key={str(r.plato_id)} onClick={()=>setSelected(str(r.plato_id))}><span className="cc-initial" aria-hidden="true"><UserRound size={22}/></span><span className="cc-member-name"><strong>{str(r.display_name)}</strong><bdi dir="ltr">{str(r.plato_id)}</bdi></span><span className="cc-member-score"><strong>{n(r.points)}</strong><small>امتیاز</small></span><ChevronLeft size={19}/></button>)}</div>
+    {!busy&&!error&&!list.length&&<p className="cc-muted">بازیکنی پیدا نشد.</p>}<Pager page={page} more={list.length>20} busy={busy} onPage={setPage}/></>}
+  {busy&&<p role="status">در حال دریافت…</p>}{error&&<p role="alert" className="cc-error">{error}</p>}
+ </section>;
+}
+function MyReferrals({canSubmit}:{canSubmit:boolean}){
+ const [page,setPage]=useState(0),[items,setItems]=useState<Row[]>([]),[id,setId]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(''),[version,setVersion]=useState(0);
+ const reload=useCallback(()=>setVersion(x=>x+1),[]);
+ useEffect(()=>{let valid=true;setBusy(true);setError('');void rpc('rewards_my_referrals',{p_offset:page*20}).then(v=>{if(valid)setItems(rows(v));}).catch(e=>{if(valid)setError(friendly(e));}).finally(()=>{if(valid)setBusy(false);});return()=>{valid=false}},[page,version]);
+ const submit=async(e:React.FormEvent)=>{e.preventDefault();if(busy||!canSubmit)return;setBusy(true);setError('');setMessage('');try{await rpc('rewards_submit_referral',{p_plato_id:id.trim()});setId('');setMessage('معرفی ثبت شد و در انتظار تأیید مالک است.');setPage(0);reload();}catch(e){setError(friendly(e));}finally{setBusy(false);}};
+ return <section className="cc-panel" aria-label="معرفی دوستان"><div className="cc-referral-intro"><Gift size={27}/><div><strong>۸۰ امتیاز برای معرفی یک عضو فعال</strong><p>پس از تأیید مالک، دوستت باید ۷ روز پشت سر هم فعال باشد و مجموعاً ۷۰ امتیاز فعالیت روزانه دریافت کند.</p></div></div>
+ <form className="cc-search" onSubmit={submit}><label htmlFor="cc-invite">Plato ID دوست شما</label><div><input id="cc-invite" dir="ltr" value={id} onChange={e=>setId(e.target.value)} maxLength={80} pattern="[A-Za-z0-9_-]+" placeholder="Plato ID" required/><button type="submit" className="cc-primary" disabled={busy||!canSubmit}>ثبت معرفی</button></div></form>
+ {!canSubmit&&<p className="cc-muted">برای ثبت معرفی، باشگاه و عضویت شما باید فعال باشد.</p>}
+ {message&&<p role="status" className="cc-success">{message}</p>}{error&&<p role="alert" className="cc-error">{error}</p>}
+ <div className="cc-list-title"><h3>معرفی‌های من</h3><button type="button" className="cc-secondary" onClick={reload} disabled={busy}>تازه‌سازی</button></div>
+ {items.slice(0,20).map((r,i)=><article className="cc-referral" key={str(r.invited_plato_id)+i}><div className="cc-referral-row"><bdi dir="ltr">{str(r.invited_plato_id)}</bdi><span className={'cc-state cc-'+str(r.state)}>{states[str(r.state)]}</span></div>
+ {r.state==='approved'&&<><div className="cc-progress" aria-label={n(r.streak_days)+' روز از ۷ روز'}>{Array.from({length:7},(_,j)=><span key={j} className={j<Number(r.streak_days)?'filled':''}/>)}</div><small>{n(r.streak_days)} از ۷ روز پیوسته</small></>}
+ {r.state==='credited'&&<strong className="cc-success">+{n(r.award_points)} امتیاز</strong>}<small>ثبت: {date(r.requested_at)}</small></article>)}
+ {!items.length&&!busy&&!error&&<p className="cc-muted">هنوز دوستی معرفی نکرده‌اید.</p>}<Pager page={page} more={items.length>20} busy={busy} onPage={setPage}/>
+ </section>;
+}
+export function RewardsClubCommunity({member,active}:{member:boolean;active:boolean}){
+ const [mode,setMode]=useState<'members'|'referral'|null>(null);
+ return <section className="cc-community" dir="rtl"><nav className="cc-tabs" aria-label="امکانات باشگاه"><button className={mode==='members'?'cc-primary':'cc-secondary'} type="button" onClick={()=>setMode(mode==='members'?null:'members')} aria-expanded={mode==='members'}><Users size={20}/> بازیکنان باشگاه</button><button className={mode==='referral'?'cc-primary':'cc-secondary'} type="button" onClick={()=>setMode(mode==='referral'?null:'referral')} aria-expanded={mode==='referral'}><Gift size={20}/> معرفی دوستان</button></nav>{mode==='members'&&<MemberDirectory/>}{mode==='referral'&&<MyReferrals canSubmit={active&&member}/>}</section>;
+}
+export function RewardsOwnerReferrals(){
+ const [list,setList]=useState<Row[]>([]),[page,setPage]=useState(0),[version,setVersion]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[decision,setDecision]=useState<{id:string;approve:boolean}|null>(null),[reason,setReason]=useState('');
+ useEffect(()=>{let live=true;setBusy(true);setError('');void rpc('rewards_owner_referrals',{p_offset:page*20}).then(v=>{if(live)setList(rows(v));}).catch(e=>{if(live)setError(friendly(e));}).finally(()=>{if(live)setBusy(false);});return()=>{live=false}},[page,version]);
+ const submit=async(e:React.FormEvent)=>{e.preventDefault();if(!decision||busy||!reason.trim())return;setBusy(true);setNotice('');setError('');try{await rpc('rewards_owner_decide_referral',{p_referral:decision.id,p_approve:decision.approve,p_reason:reason.trim()});setDecision(null);setReason('');setNotice('تصمیم مالک ثبت شد.');setVersion(v=>v+1);}catch(e){setError(friendly(e));}finally{setBusy(false);}};
+ return <section className="cc-panel" dir="rtl"><div className="cc-list-title"><h3>مدیریت معرفی اعضا</h3><button className="cc-secondary" type="button" onClick={()=>setVersion(v=>v+1)} disabled={busy}>تازه‌سازی</button></div>{notice&&<p className="cc-success" role="status">{notice}</p>}{error&&<p className="cc-error" role="alert">{error}</p>}
+ {list.slice(0,20).map(r=><article className="cc-referral" key={str(r.referral_id)}><div className="cc-referral-row"><strong>{states[str(r.state)]}</strong><small>{date(r.requested_at)}</small></div><div className="cc-people"><div><small>معرف</small><strong>{str(r.referrer_name)||'—'}</strong><bdi dir="ltr">{str(r.referrer_plato_id)||'—'}</bdi></div><div><small>معرفی‌شده</small><strong>{str(r.invited_name)||'هنوز متصل نشده'}</strong><bdi dir="ltr">{str(r.invited_plato_id)}</bdi></div></div>
+ {r.state==='pending'&&<><div className="cc-tabs"><button type="button" className="cc-primary" disabled={busy||!r.ready_to_approve} onClick={()=>{setDecision({id:str(r.referral_id),approve:true});setReason('');}}>تأیید معرفی</button><button type="button" className="cc-secondary" disabled={busy} onClick={()=>{setDecision({id:str(r.referral_id),approve:false});setReason('');}}>رد معرفی</button></div>{!r.ready_to_approve&&<p className="cc-muted">حساب و Plato ID معتبر عضو جدید لازم است.</p>}</>}
+ {decision?.id===r.referral_id&&<form onSubmit={submit} className="cc-decision"><label htmlFor="cc-reason">{decision.approve?'دلیل و تأیید دعوت واقعی به گروه':'دلیل رد معرفی'}</label><textarea id="cc-reason" value={reason} onChange={e=>setReason(e.target.value)} required maxLength={300} rows={2}/><button type="submit" className="cc-primary" disabled={busy||!reason.trim()}>ثبت تصمیم</button><button type="button" className="cc-secondary" onClick={()=>setDecision(null)}>انصراف</button></form>}
+ </article>)}{!list.length&&!busy&&!error&&<p className="cc-muted">درخواستی وجود ندارد.</p>}<Pager page={page} more={list.length>20} busy={busy} onPage={setPage}/></section>;
+}
