@@ -1,0 +1,30 @@
+name: Carrom knockout regression (isolated)
+on:
+  pull_request:
+    paths:
+      - 'tests/carrom/**'
+      - '.github/workflows/carrom-knockout-regression.yml'
+permissions:
+  contents: read
+jobs:
+  carrom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Install PostgreSQL 17 and isolated runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql-17 python3-psycopg
+          sudo install -d -o postgres -g postgres /tmp/carrom-pg /tmp/carrom-socket
+          sudo -u postgres /usr/lib/postgresql/17/bin/initdb -D /tmp/carrom-pg -A trust >/dev/null
+          sudo -u postgres /usr/lib/postgresql/17/bin/pg_ctl -D /tmp/carrom-pg -o "-k /tmp/carrom-socket -p 55432 -c listen_addresses=''" -w start
+      - name: PostgreSQL and actual engine regression
+        env:
+          P04_PG_SOCKET: /tmp/carrom-socket
+        run: /usr/bin/python3 tests/carrom/run.py
+      - name: Stop isolated PostgreSQL
+        if: always()
+        run: sudo -u postgres /usr/lib/postgresql/17/bin/pg_ctl -D /tmp/carrom-pg -m immediate stop || true
