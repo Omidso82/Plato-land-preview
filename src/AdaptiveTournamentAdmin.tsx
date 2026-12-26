@@ -41,10 +41,8 @@ function ResultForm({ submit, busy, action, matchId, revision, stageRevision, sc
   noShow:string;group?:boolean; matrix?:boolean; footballNoDraw?:boolean;
 }) {
   const [first,second]=participants;
-  const [scoreError,setScoreError]=useState('');
   function send(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setScoreError('');
     const data=new FormData(event.currentTarget);
     const reason=String(data.get('reason')??'');
     const base={matchId,expectedRevision:action==='knockout-result'?stageRevision:revision,reason};
@@ -62,7 +60,11 @@ function ResultForm({ submit, busy, action, matchId, revision, stageRevision, sc
     }
     if (data.get('one')===''||data.get('two')==='') return;
     const pair:[number,number]=[Number(data.get('one')),Number(data.get('two'))];
-    if(footballNoDraw&&pair[0]===pair[1]){setScoreError('نتیجهٔ مساوی در فوتبال مجاز نیست؛ یک بازیکن باید برنده باشد.');return;}
+    if(footballNoDraw&&pair[0]===pair[1]){
+      const field=event.currentTarget.elements.namedItem('two') as HTMLInputElement|null;
+      field?.setCustomValidity('نتیجهٔ مساوی در فوتبال مجاز نیست؛ یک بازیکن باید برنده باشد.');
+      field?.reportValidity();return;
+    }
     if (action==='group-result') {
       const side=data.get('group-tie');
       void submit({kind:action,...base,expectedStageRevision:stageRevision,
@@ -73,7 +75,8 @@ function ResultForm({ submit, busy, action, matchId, revision, stageRevision, sc
         ...(scoreTiebreak && a!==''&&b!==''?{tiebreak:[Number(a),Number(b)] as const}:{})}});
     }
   }
-  return <form className="p05-result" onSubmit={send} key={revision}>
+  return <form className="p05-result" onSubmit={send} key={revision} onInput={event=>{if(footballNoDraw)(event.currentTarget.elements.namedItem('two') as HTMLInputElement|null)?.setCustomValidity('');}}>
+
     <fieldset disabled={busy||disabled}><legend>{revision?'اصلاح نتیجه':'ثبت نتیجه'}</legend>
       <label>نوع نتیجه<select name="mode" defaultValue={matrix?(noShow==='double_no_show'?'double_no_show':noShow==='manual_review'?'review_pending':'forfeit-one'):'score'}><option value="score" disabled={matrix}>امتیاز</option>
         {(noShow==='forfeit'||noShow==='manual_review')&&<><option value="forfeit-one">عدم حضور {second}</option><option value="forfeit-two">عدم حضور {first}</option></>}
@@ -84,7 +87,6 @@ function ResultForm({ submit, busy, action, matchId, revision, stageRevision, sc
       {!matrix&&scoreTiebreak&&(group?<label>برندهٔ تساوی‌شکن<select name="group-tie"><option value="">تعیین نشده</option><option value="0">{first}</option><option value="1">{second}</option></select></label>
         :<div className="p05-fields"><label><span>تساوی‌شکن <bdi>{first}</bdi></span><input type="number" min="0" name="tie-one"/></label><label><span>تساوی‌شکن <bdi>{second}</bdi></span><input type="number" min="0" name="tie-two"/></label></div>)}
       <label>دلیل اصلاح یا ارجاع<input name="reason" maxLength={300} required={revision>0}/></label>
-      {scoreError&&<p role="alert">{scoreError}</p>}
       <button className="gold-button" type="submit">{revision?'ذخیره اصلاح':'ذخیره نتیجه'}</button>
     </fieldset>
     {disabled&&<small>هر دو جایگاه بازی باید تعیین شده باشند و مسابقه باز باشد.</small>}
