@@ -1,6 +1,8 @@
 import pg from 'npm:pg@8.16.3';
 import { createAdaptiveAdmin } from '../../../ops/universal-tournament/p05/adaptiveAdmin.ts';
 import { createPublicationServer } from '../../../ops/universal-tournament/p06/publicationServer.ts';
+import { createCentralTelegramServer } from '../../../ops/universal-tournament/telegram/centerServer.ts';
+import type {PredictionReport} from '../../../src/telegramCenterReports.ts';
 import { createPredictionServer } from '../../../ops/universal-tournament/p07/predictionServer.ts';
 import { tournamentRuntimeRouteAllowed } from './featureGate.ts';
 import type { GroupPgConnection } from '../../../src/postgresTournamentGroupStore.ts';
@@ -48,9 +50,19 @@ function configure() {
   };
   const route=createTournamentRouter(verify,identity=>{
     const authenticate=()=>({auth:{getUser:()=>Promise.resolve({data:{user:identity},error:null})}});
+    const unavailable=async()=>Response.json({error:'این مسیر فعال نیست.'},{status:403});
+    const publication=publicationEnabled?createPublicationServer(connect,authenticate,delivery,true):unavailable;
+    const prediction=predictionsEnabled?createPredictionServer(connect,authenticate,true):unavailable;
+    const central=createCentralTelegramServer(connect,authenticate,predictionsEnabled?async id=>{
+      // Reuse the existing public projection with no viewer identity or personal answers.
+      const read=createPredictionServer(connect,()=>({auth:{getUser:()=>Promise.resolve({data:{user:null},error:null})}}),true);
+      const response=await read(new Request('https://platoland.ir/api/universal-prediction?id='+id));
+      if(!response.ok)throw new Error('Prediction report unavailable');
+      return await response.json() as PredictionReport;
+    }:undefined,delivery);
     return {admin:createAdaptiveAdmin(connect,authenticate),
-      publication:publicationEnabled?createPublicationServer(connect,authenticate,delivery,true):async()=>Response.json({error:'این مسیر فعال نیست.'},{status:403}),
-      prediction:predictionsEnabled?createPredictionServer(connect,authenticate,true):async()=>Response.json({error:'این مسیر فعال نیست.'},{status:403})};
+      publication:(request:Request)=>publicationEnabled&&new URL(request.url).pathname==='/api/tournament-announcements'&&new URL(request.url).searchParams.has('center')?central(request):publication(request),
+      prediction};
   });
   return async(request:Request)=>{
     if(!acceptanceReadOnly){
@@ -86,4 +98,5 @@ let handler: ReturnType<typeof configure> | undefined;
 try { handler=configure(); } catch { /* The endpoint stays closed until explicitly configured. */ }
 Deno.serve(request=>handler?.(request)??Response.json({error:'سرویس در دسترس نیست.'},
   {status:503,headers:{'Cache-Control':'no-store'}}));
+
 

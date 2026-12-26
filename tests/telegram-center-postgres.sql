@@ -1,0 +1,49 @@
+-- Disposable CI database only; synthetic records, no production data.
+create role anon; create role authenticated; create role service_role;
+create role p08_ir_service nologin nobypassrls;
+create schema auth; create schema private; create schema rewards;
+grant usage on schema auth,private to p08_ir_service,authenticated;
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+create function private.has_role(text[]) returns boolean language sql stable as $$select auth.uid()='11111111-1111-1111-1111-111111111111'::uuid$$;
+create table public.tournaments(id uuid primary key,title text,game_type text,description text,rules text,prize_details jsonb,capacity integer,registration_open boolean,status text,registration_starts_at timestamptz,registration_ends_at timestamptz,starts_at timestamptz);
+create function private.is_tournament_public(uuid) returns boolean language sql stable as $$select exists(select from public.tournaments where id=$1 and status<>'draft')$$;
+create table private.p07_question(tournament_id uuid,status text);
+create table private.p06_delivery(tournament_id uuid,revision int,template text,part int,destination text,state text,created_at timestamptz);
+create table public.site_news(id uuid,title text,summary text,body text,image_url text,status text,publish_at timestamptz,expires_at timestamptz,published_at timestamptz);
+create table public.plato_land_active_ids_reports(archive_date text,plato_ids text[]);
+create table public.plato_land_series3_telegram_delivery_history(destination text,status text,created_at timestamptz);
+create table public.plato_land_series4_telegram_delivery_history(destination text,status text,created_at timestamptz);
+create table public.plato_id_scanner_telegram_deliveries(destination_key text,delivery_status text,created_at timestamptz);
+create table rewards.players(id uuid,status text);
+create table rewards.activity_events(player_id uuid,status text,event_type text,activity_date date);
+create table rewards.point_transactions(delta_earned bigint,created_at timestamptz);
+create table rewards.reward_catalog(id uuid,name text,description text,points_required bigint,enabled boolean,starts_at timestamptz,ends_at timestamptz,unit_cost numeric);
+insert into public.tournaments(id,title,status) values('22222222-2222-2222-2222-222222222222','Public Cup','published'),('33333333-3333-3333-3333-333333333333','PRIVATE DRAFT','draft');
+insert into public.site_news values('44444444-4444-4444-4444-444444444444','Public news','Summary','Body',null,'published',null,null,now()),('55555555-5555-5555-5555-555555555555','PRIVATE DRAFT','Summary','Body',null,'draft',null,null,now());
+insert into rewards.reward_catalog values('66666666-6666-6666-6666-666666666666','Prize','Description',50,true,null,null,123456);
+\ir ../supabase/migrations/20261226125000_telegram_center_reporting.sql
+do $$begin
+ if has_function_privilege('authenticated','private.telegram_center_source(text,text)','EXECUTE') or has_table_privilege('authenticated','private.telegram_center_delivery','SELECT') then raise exception 'browser role access';end if;
+end$$;
+set role p08_ir_service;
+select set_config('request.jwt.claim.sub','77777777-7777-7777-7777-777777777777',false);
+do $$begin
+ begin perform private.telegram_center_source('catalog','');raise exception 'non-owner read accepted';exception when insufficient_privilege then null;end;
+ begin insert into private.telegram_center_delivery(template,selector,digest,part,destination,actor_id,state) values('club_activity','',repeat('a',64),0,'main_channel',auth.uid(),'reserved');raise exception 'non-owner insert accepted';exception when insufficient_privilege then null;end;
+end$$;
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+do $$begin
+ if private.telegram_center_source('catalog','')::text like '%PRIVATE DRAFT%' then raise exception 'draft in catalog';end if;
+ if private.telegram_center_source('club_rewards','')::text like '%123456%' then raise exception 'cost leaked';end if;
+ if private.telegram_center_source('registration','33333333-3333-3333-3333-333333333333') is not null then raise exception 'draft event exposed';end if;
+ if private.telegram_center_source('news','55555555-5555-5555-5555-555555555555') is not null then raise exception 'draft news exposed';end if;
+ perform private.telegram_center_source('history','');
+end$$;
+insert into private.telegram_center_delivery(template,selector,digest,part,destination,actor_id,state) values('club_activity','',repeat('a',64),0,'main_channel',auth.uid(),'reserved');
+insert into private.telegram_center_delivery(template,selector,digest,part,destination,actor_id,state) values('club_activity','',repeat('a',64),0,'main_channel',auth.uid(),'reserved') on conflict do nothing;
+update private.telegram_center_delivery set state='sent' where template='club_activity' and selector='' and digest=repeat('a',64) and part=0 and destination='main_channel';
+do $$declare n int;begin
+ select count(*) into n from private.telegram_center_delivery where state='sent';if n<>1 then raise exception 'reservation/update failed';end if;
+ update private.telegram_center_delivery set state='unconfirmed' where state='sent';get diagnostics n=row_count;if n<>0 then raise exception 'finished send changed';end if;
+end$$;
+reset role;

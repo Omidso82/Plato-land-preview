@@ -17,7 +17,7 @@ const destinationLabels:Record<Destination,string>={test_group:'گروه آزم�
 const deliveryLabels:Record<string,string>={reserved:'نیازمند بررسی',sent:'ارسال شد',unconfirmed:'تأیید نشده؛ دوباره ارسال نکنید'};
 type Preview={pages:string[];key:string;revision:number;deliveryEnabled:boolean;destinations:Destination[];history?:{destination:Destination|null;state:string;part:number;revision:number;template:string;created_at:string}[]};
 
-export default function TournamentAnnouncements(){
+export default function TournamentAnnouncements({telegramOnly=false}:{telegramOnly?:boolean}={}){
   const [events,setEvents]=useState<Event[]>([]),[id,setId]=useState('');
   const routeParams=new URLSearchParams(location.search),requestedId=routeParams.get('id')??'',origin=routeParams.get('from');
   const parent=announcementBack(id||requestedId,origin);
@@ -51,13 +51,14 @@ export default function TournamentAnnouncements(){
   function clearPreview(){setPreview(undefined);setConfirm(false);setPart(0);setTargets([]);setAllParts(false)}
   const alreadyReserved=(destination:Destination,index=part)=>Boolean(preview?.history?.some(item=>item.revision===preview?.revision&&item.template===template&&item.part===index&&(item.destination===null||item.destination===destination)));
   const pendingParts=(destination:Destination)=>allParts&&preview?preview.pages.map((_,index)=>index).filter(index=>!alreadyReserved(destination,index)):alreadyReserved(destination)?[]:[part];
-  return <main className="p06-page" dir="rtl"><a className="outline-button" href={parent.href}>{parent.label}</a><h1>مرکز اطلاع‌رسانی مسابقات</h1>
+  const Wrapper=telegramOnly?'section':'main';
+  return <Wrapper className="p06-page" dir="rtl">{!telegramOnly&&<><a className="outline-button" href={parent.href}>{parent.label}</a><h1>مرکز اطلاع‌رسانی مسابقات</h1></>}
     {error&&<p role="alert">{error}</p>}{status&&<p role="status">{status}</p>}
-    {id&&import.meta.env.VITE_P07_PREDICTIONS==="true"&&<a href={ownerPredictionLink(id,origin)}>مدیریت پیش‌بینی و سوابق</a>}
+    {!telegramOnly&&id&&import.meta.env.VITE_P07_PREDICTIONS==="true"&&<a href={ownerPredictionLink(id,origin)}>مدیریت پیش‌بینی و سوابق</a>}
     {ready&&(!events.length?<p>مسابقه‌ای برای انتشار وجود ندارد.</p>:<>
       <label>مسابقه<select aria-label="انتخاب مسابقه" value={id} disabled={busy} onChange={event=>{setId(event.target.value);clearPreview();}}>
         {events.map(event=><option key={event.id} value={event.id}>{event.title}</option>)}</select></label>
-      <fieldset><legend>بخش‌های نسخهٔ عمومی</legend><p>برای انتشار نتیجهٔ حذفیِ مسابقهٔ گروهی، نتایج و صعود گروهی را هم انتخاب کنید.</p>
+      {!telegramOnly&&<><fieldset><legend>بخش‌های نسخهٔ عمومی</legend><p>برای انتشار نتیجهٔ حذفیِ مسابقهٔ گروهی، نتایج و صعود گروهی را هم انتخاب کنید.</p>
         {Object.entries(options).map(([field,label])=>{
           const key=field as keyof PublicationSections;
           const disabled=busy||(key==='memberNames'&&!sections.roster)||(key==='groupResults'&&!sections.groups)||(key==='knockoutResults'&&!sections.knockout);
@@ -75,7 +76,7 @@ export default function TournamentAnnouncements(){
           setEvents(old=>old.map(event=>event.id===id?{...event,active:false}:event));
         })}>برداشتن نسخهٔ عمومی</button>
         {events.find(event=>event.id===id)?.active&&<a href={enginePublicationLink(id,origin==='adaptive-predictions'?'telegram-adaptive':'telegram')}>مشاهدهٔ نسخهٔ عمومی</a>}
-      </div>
+      </div></>}
       <section><h2>گزارش تلگرام</h2><p>قالب گزارش را از اطلاعات رسمی مسابقه انتخاب کنید؛ ارسال فقط با تأیید شما.</p>
         <label>قالب<select value={template} disabled={busy} onChange={event=>{setTemplate(event.target.value as TelegramTemplate);clearPreview()}}>
         {telegramTemplates.map(key=><option value={key} key={key}>{names[key]}</option>)}</select></label>
@@ -114,6 +115,6 @@ export default function TournamentAnnouncements(){
         </>)}
       </section>
     </>)}
-  </main>;
+  </Wrapper>;
 }
 
