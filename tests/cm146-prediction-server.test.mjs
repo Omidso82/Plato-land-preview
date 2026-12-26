@@ -81,14 +81,14 @@ test('owner cutoff preview is read-only, strict, bound to key; exact and winner 
  const close=new Date(Date.now()+1800_000).toISOString();
  const overrides=[{key:'champion',close},{key:'group|'+g.id,close}];
  assert.equal((await server(req(true,player,{kind:'preview-plan',overrides}))).status,403);
- for(const invalid of [[{key:'champion',close:new Date(Date.now()-1000).toISOString()}],[{key:'champion',close:new Date(Date.parse(future)+1000).toISOString()}],[{key:'bad',close}],[{key:'champion',close},{key:'champion',close}]]){
+ for(const invalid of [[{key:'champion',close:new Date(Date.now()-1000).toISOString()}],[{key:'group|'+g.id,close:new Date(Date.parse(future)+1000).toISOString()}],[{key:'bad',close}],[{key:'champion',close},{key:'champion',close}]]){
    assert.ok([400,409].includes((await server(req(true,owner,{kind:'preview-plan',overrides:invalid}))).status));
  }
  const result=await server(req(true,owner,{kind:'preview-plan',overrides}));
  assert.equal(result.status,200,await result.clone().text());
  const {plan}=await result.json();
  assert.equal(qs.length,0);assert.notEqual(plan.key,original.key);
- assert.ok(plan.items.every(i=>i.close===close&&i.latestClose===future));
+ assert.ok(plan.items.every(i=>i.close===close&&i.latestClose===(i.type==='champion'?null:future)));
  assert.equal((await server(req(true,owner,{kind:'publish-plan',key:plan.key}))).status,409);
  assert.equal(qs.length,0);
  const save=await server(req(true,owner,{kind:'save-plan',key:plan.key,overrides:plan.overrides}));
@@ -146,4 +146,55 @@ test('CM150 owner saves independent prize rules, revision protected, unpublished
  const shown=(await(await server(req(false,null))).json()).reward;
  assert.deepEqual(shown.settings,next);assert.equal(shown.locked,true);
  assert.equal((await server(req(true,owner,{...body,revision:2}))).status,409);
+});
+
+test('CM151: champion scope permits later than kickoff, persists after kickoff, and cannot bypass final or match deadline',async()=>{
+ qs=[];answers=[];reward=null;
+ const later=new Date(Date.parse(future)+48*3600_000).toISOString();
+ const finalAt=new Date(Date.parse(later)+3600_000).toISOString();
+ const before=new Date(Date.now()-1000).toISOString();
+ const finalMatch={matchId:'F',stage:'final',slots:[{kind:'entrant',entrant:a},{kind:'entrant',entrant:b}],status:'scheduled',scheduledAt:finalAt};
+ try{
+  const open=new Date(Date.now()+60_000).toISOString();
+  const overrides=[{key:'champion',open,close:later}];
+  const p=await server(req(true,owner,{kind:'preview-plan',overrides}));
+  assert.equal(p.status,200,await p.clone().text());
+  const {plan}=await p.json();
+  assert.equal((await server(req(true,owner,{kind:'save-window',key:plan.key,overrides}))).status,200);
+  assert.equal(qs[0].closes_at,later);assert.equal(qs[0].opens_at,open);
+  event.starts_at=before;
+  const refreshed=(await(await server(req(true,owner))).json()).plan;
+  assert.equal(refreshed.editable.find(i=>i.type==='champion').close,later);
+  assert.equal(refreshed.editable.find(i=>i.type==='champion').latestClose,null);
+  assert.equal((await server(req(true,owner,{kind:'preview-plan',overrides:[{key:'group|'+g.id,open:null,close:later}]}))).status,400);
+  doc.knockoutMatches=[finalMatch];
+  const bounded=(await(await server(req(true,owner))).json()).plan;
+  assert.equal(bounded.editable.find(i=>i.type==='champion').latestClose,finalAt);
+  const tooLate=[{key:'champion',open:null,close:new Date(Date.parse(finalAt)+1000).toISOString()}];
+  assert.equal((await server(req(true,owner,{kind:'preview-plan',overrides:tooLate}))).status,400);
+  assert.equal((await server(req(true,owner,{kind:'update-window',question:qs[0].id,...tooLate[0]}))).status,400);
+  assert.equal((await server(req(true,owner,{kind:'create',type:'champion',title:'late',open:null,close:tooLate[0].close}))).status,400);
+  assert.equal((await server(req(true,owner,{kind:'update-window',question:qs[0].id,open:null,close:later}))).status,200);
+  assert.equal((await server(req(true,owner,{kind:'publish',question:qs[0].id}))).status,200);
+  assert.equal((await server(req(false,player,{kind:'answer',question:qs[0].id,answer:'E1'}))).status,200);
+  finalMatch.scheduledAt=before;
+  assert.equal((await(await server(req(false,player))).json()).questions[0].is_open,false);
+  assert.equal((await server(req(false,player,{kind:'answer',question:qs[0].id,answer:'E2'}))).status,409);
+ }finally{event.starts_at=future;delete doc.knockoutMatches;qs=[];answers=[];}
+});
+test('CM151: no final schedule and kickoff passed requires explicit deadline, not silent publication',async()=>{
+ qs=[];answers=[];reward=null;event.starts_at=new Date(Date.now()-1000).toISOString();
+ try{
+  const plan=(await(await server(req(true,owner))).json()).plan;
+  const champ=plan.editable.find(i=>i.type==='champion');
+  assert.equal(champ.close,'');assert.equal(champ.latestClose,null);
+  assert.ok(!plan.items.some(i=>i.type==='champion'));
+  assert.equal((await server(req(true,owner,{kind:'publish-plan',key:plan.key}))).status,200);
+  assert.ok(!qs.some(q=>q.spec.kind==='champion'));
+  const close=new Date(Date.now()+86400_000).toISOString();
+  const overrides=[{key:'champion',open:null,close}];
+  const p=(await(await server(req(true,owner,{kind:'preview-plan',overrides}))).json()).plan;
+  assert.equal((await server(req(true,owner,{kind:'save-window',key:p.key,overrides}))).status,200);
+  assert.equal(qs.find(q=>q.spec.kind==='champion').closes_at,close);
+ }finally{event.starts_at=future;qs=[];answers=[];}
 });

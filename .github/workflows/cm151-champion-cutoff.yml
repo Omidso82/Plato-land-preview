@@ -1,0 +1,30 @@
+name: CM151 champion final cutoff
+on:
+  pull_request:
+    paths:
+      - 'src/predictionCoverage.ts'
+      - 'ops/universal-tournament/p07/predictionServer.ts'
+      - 'supabase/migrations/20261226100000_cm151_champion_prediction_final_cutoff.sql'
+      - '.github/workflows/cm151-champion-cutoff.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test_only
+          POSTGRES_DB: cm151_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --experimental-transform-types --test tests/cm146-prediction-server.test.mjs
+      - run: psql "postgresql://postgres:test_only@localhost:5432/cm151_test" -f tests/cm151-champion-cutoff-postgres.sql
