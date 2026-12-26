@@ -1,0 +1,8 @@
+# Owner catalog / tournament engine integration candidate
+Owner request: games added to the owner game catalog must appear in the competition definition selector, not require per-game developer changes.
+
+Root cause: site_games and private.p02_league_game are separate catalogs; the official admin list reads the latter. Existing Carrom is only in site_games. Existing score presets only support five legacy games. The candidate adds an owner-authorized transactional bridge, stable game identity, current independent games backfill, history-preserving name aliases, temporary player-bank catalog registration, and explicit generic winning target / maximum score inputs. Existing rules and games remain unchanged. Mixed entries remain separate; no automatic mixed format is invented. Public visibility is separate from owner eligibility. CM27 (2026-12-18) already defines next-two-series suspension from series 1 for official future games; backgammon min 3 remains unchanged.
+
+Only three local generic-rule tests have been run successfully. Database fixture, full build and CI must pass before any production migration or IR release. Candidate SQL intentionally outside auto-migration paths. Never remove an official link or history on rollback after use; stop before a new tournament is created if recovery needed. No production DB changes performed.
+
+Release: IR ONLY; use R114 and authorized preparation/deploy, no ORG/XYZ publish or additional environment. Confirm existing live data, backfill count and owner selector for Carrom; verify generic rules form and existing football workflow. No real tournament created for test unless separately authorized.

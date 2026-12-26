@@ -61,3 +61,22 @@ export function withThirdPlacePrize(rules:TournamentRulesV1,choice:string):Tourn
   if(choice!=='none'&&choice!=='awarded')return undefined;
   return {...rules,knockout:{...rules.knockout,third_place:choice==='awarded'}};
 }
+
+/** New catalog games require the owner to enter an explicit winning target and score ceiling. */
+export function genericTournamentRulePreset(game:string,target:number,max:number):TournamentRulesV1|undefined {
+  if(tournamentRulePreset(game)||!(/^[a-z][a-z0-9_]{0,31}$/).test(game)||
+    ![target,max].every(n=>Number.isSafeInteger(n)&&n>=1&&n<=999)||max<target)return undefined;
+  const score:ScoreRule={...decisive(target),max};
+  return {schema_version:1,rules_revision:1,game_code:game,format:'groups_knockout',
+    capacity_unit:'players',seeding:'random',
+    knockout:{third_place:false,allow_bye:true,score,stage_scores:{}},
+    group:{score,unresolved_tie:'owner_review',size:4,legs:1,qualifiers:2,
+      points:{win:3,draw:0,loss:0},tie_breakers:['score_difference','score_for','head_to_head']}};
+}
+export function withGenericScoreTargets(rules:TournamentRulesV1,target:number,max:number):TournamentRulesV1|undefined {
+  const preset=genericTournamentRulePreset(rules.game_code,target,max);
+  if(!preset)return undefined;
+  const score=preset.knockout.score;
+  return {...rules,knockout:{...rules.knockout,score,stage_scores:{}},
+    ...(rules.group?{group:{...rules.group,score:{...score,allow_draw:rules.group.score.allow_draw}}}:{})};
+}
