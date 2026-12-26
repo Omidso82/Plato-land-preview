@@ -22,7 +22,8 @@ Deno.test('Carrom: real PostgreSQL writer + production public read; 16 players a
   const publicServer=createPublicationServer(connect,auth,undefined,true);
   try{
     await pool.query("insert into private.p02_league_game(league_code,game_code,game_label) values('official_carrom','carrom','Carrom')");
-    for(const [size,offset] of [[16,1000],[14,2000]] as const){
+    for(const [size,offset,candidate] of [[16,1000,false],[14,2000,false],[16,3000,true],[14,4000,true]] as const){
+      if(offset===3000)await pool.query(await Deno.readTextFile('ops/universal-tournament/p08/CM-CARROM-PUBLIC-RECOVERY-CANDIDATE.sql'));
       const event=id(offset),series=id(offset+1);
       const c=await pool.connect();
       try{
@@ -63,9 +64,14 @@ Deno.test('Carrom: real PostgreSQL writer + production public read; 16 players a
       await assertRejects(()=>save(first.id,state.revision,{kind:'forfeit',winner:0}));
       state=await save(first.id,state.revision,{kind:'score',scores:[1,0]});
       const missing=(await publicDoc()).knockoutMatches!.find(m=>m.matchId===first.id);
-      assertEquals(missing?.result,undefined,'REPRODUCED: reconstructed bracket lacks podium and stays stale');
-      console.log('REPRODUCED: roster-only snapshot -> draw shown, result stale; size='+size);
-      await store(true); // explicit full publication control; no further publishing for remaining results
+      if(candidate){
+        assertEquals(missing?.result?.scores,[1,0],'Candidate: reconstructed bracket instantly displays persisted result');
+        console.log('FIXED: roster-only snapshot -> draw and result visible without re-publication; size='+size);
+      }else{
+        assertEquals(missing?.result,undefined,'REPRODUCED: reconstructed bracket lacks podium and stays stale');
+        console.log('REPRODUCED: roster-only snapshot -> draw shown, result stale; size='+size);
+        await store(true); // explicit full publication control; no further publishing for remaining results
+      }
       let doc=await publicDoc();
       assertEquals(doc.knockoutMatches!.find(m=>m.matchId===first.id)?.result?.scores,[1,0]);
       await assertRejects(()=>save(first.id,state.revision-1,{kind:'score',scores:[1,0]}));
@@ -100,10 +106,14 @@ Deno.test('Carrom: real PostgreSQL writer + production public read; 16 players a
       }
       assertEquals(doc.status,'completed');
       assertEquals(doc.podium?.[0].placement,1);
+      if(candidate){
+        const persisted=(await pool.query('select document from private.p06_publication where tournament_id=$1',[event])).rows[0].document;
+        assert(!persisted.bracket&&!persisted.podium,'Candidate did not rewrite owner publication snapshot');
+      }
       assertEquals(doc.knockoutMatches!.filter(m=>m.status==='completed').length,size-1);
       const count=(await pool.query('select count(*)::int n from public.tournament_knockout_result_history where tournament_id=$1',[event])).rows[0].n;
       assertEquals(count,size); // n-1 decisions + pending review
-      console.log('PASS: '+size+' players, '+(size-1)+' saved matches, public advancement, podium, completed status, '+count+' history records');
+      console.log((candidate?'CANDIDATE PASS: ':'BASELINE PASS: ')+size+' players, '+(size-1)+' saved matches, public advancement, podium, completed status, '+count+' history records');
     }
   }finally{await pool.end();}
 });

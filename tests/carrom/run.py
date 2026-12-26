@@ -42,7 +42,7 @@ try:
         db.execute(sql('tests/carrom/live-read-fixture.sql'))
         print(db.execute('show server_version').fetchone()[0],flush=True)
     subprocess.run(["deno", "test", "--no-lock", "--node-modules-dir=none", "--allow-env",
-                    "--allow-net", f"--allow-read={socket}", f"--allow-write={socket}",
+                    "--allow-net", f"--allow-read={socket},{root/'ops/universal-tournament/p08/CM-CARROM-PUBLIC-RECOVERY-CANDIDATE.sql'}", f"--allow-write={socket}",
                     "tests/carrom/knockout-postgres.test.ts"], cwd=root, check=True)
 finally:
     with psycopg.connect(dsn+'postgres',autocommit=True) as db:
