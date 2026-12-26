@@ -166,6 +166,7 @@ jobs:
       - run: deno test tests/cm99-series4-exact-score.test.ts
       - run: deno test tests/exact-score.test.ts
       - run: deno test tests/series4-telegram-knockout-report.test.ts
+      - run: deno test tests/football-group-forfeit.test.mjs
       - run: deno test tests/tournament-knockout.test.ts
       - run: deno test tests/series4-group-scoring.test.ts
       - run: deno test tests/series4-live-qualification.test.ts

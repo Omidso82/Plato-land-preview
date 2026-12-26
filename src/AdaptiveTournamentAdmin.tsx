@@ -35,10 +35,10 @@ function resultParticipant(displayName?:string|null,platoId?:string|null):string
   return name&&id&&name!==id ? name+' · '+id : name||id||'جایگاه تعیین‌نشده';
 }
 
-function ResultForm({ submit, busy, action, matchId, revision, stageRevision, scores, participants, winner, disabled, scoreTiebreak, noShow, group, matrix, footballNoDraw }: {
+function ResultForm({ submit, busy, action, matchId, revision, stageRevision, scores, participants, winner, disabled, scoreTiebreak, noShow, group, matrix, footballNoDraw, directForfeit, savedMode }: {
   submit:Submit;busy:boolean;action:'group-result'|'knockout-result';matchId:string;revision:number;
   stageRevision?:number;scores:[number|null,number|null];participants:[string,string];winner?:string|null;disabled?:boolean;scoreTiebreak?:boolean;
-  noShow:string;group?:boolean; matrix?:boolean; footballNoDraw?:boolean;
+  noShow:string;group?:boolean; matrix?:boolean; footballNoDraw?:boolean; directForfeit?:boolean; savedMode?:'forfeit-one'|'forfeit-two';
 }) {
   const [first,second]=participants;
   function send(event:FormEvent<HTMLFormElement>) {
@@ -48,6 +48,11 @@ function ResultForm({ submit, busy, action, matchId, revision, stageRevision, sc
     const base={matchId,expectedRevision:action==='knockout-result'?stageRevision:revision,reason};
     const kind=String(data.get('mode'));
     if (kind==='forfeit-one'||kind==='forfeit-two') {
+      if(directForfeit&&!reason.trim()){
+        const field=event.currentTarget.elements.namedItem('reason') as HTMLInputElement|null;
+        field?.setCustomValidity('دلیل عدم حضور را وارد کنید.');
+        field?.reportValidity();return;
+      }
       const decision={kind:'forfeit' as const,winner:(kind==='forfeit-one'?0:1) as 0|1};
       void submit(action==='group-result'?{kind:action,...base,result:decision,expectedStageRevision:stageRevision}:{kind:action,...base,decision});
       return;
@@ -75,10 +80,10 @@ function ResultForm({ submit, busy, action, matchId, revision, stageRevision, sc
         ...(scoreTiebreak && a!==''&&b!==''?{tiebreak:[Number(a),Number(b)] as const}:{})}});
     }
   }
-  return <form className="p05-result" onSubmit={send} key={revision} onInput={event=>{if(footballNoDraw)(event.currentTarget.elements.namedItem('two') as HTMLInputElement|null)?.setCustomValidity('');}}>
+  return <form className="p05-result" onSubmit={send} key={revision} onInput={event=>{if(footballNoDraw)(event.currentTarget.elements.namedItem('two') as HTMLInputElement|null)?.setCustomValidity('');if(directForfeit)(event.currentTarget.elements.namedItem('reason') as HTMLInputElement|null)?.setCustomValidity('');}}>
 
     <fieldset disabled={busy||disabled}><legend>{revision?'اصلاح نتیجه':'ثبت نتیجه'}</legend>
-      <label>نوع نتیجه<select name="mode" defaultValue={matrix?(noShow==='double_no_show'?'double_no_show':noShow==='manual_review'?'review_pending':'forfeit-one'):'score'}><option value="score" disabled={matrix}>امتیاز</option>
+      <label>نوع نتیجه<select name="mode" defaultValue={savedMode??(matrix?(noShow==='double_no_show'?'double_no_show':noShow==='manual_review'?'review_pending':'forfeit-one'):'score')}><option value="score" disabled={matrix}>امتیاز</option>
         {(noShow==='forfeit'||noShow==='manual_review')&&<><option value="forfeit-one">عدم حضور {second}</option><option value="forfeit-two">عدم حضور {first}</option></>}
         {(noShow==='double_no_show'||(group&&noShow==='manual_review'))&&<option value="double_no_show">عدم حضور دوطرفه</option>}
         {noShow==='manual_review'&&<option value="review_pending">ارجاع عدم حضور به بررسی</option>}</select></label>
@@ -508,7 +513,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
               <button className="gold-button" disabled={busy}>ثبت تصمیم مالک</button></form>}
           </div>)}
           <div className="p05-list">{data.group.matches.filter(match=>match.groupId===group.groupId).map(match=><details key={match.id}>
-            <summary>{match.playoff?'بازی اضافه':'دور '+match.round} · {name(match.player_one_id)} و {name(match.player_two_id)} · {match.player_one_score??'–'} : {match.player_two_score??'–'}</summary>
+            <summary>{match.playoff?'بازی اضافه':'دور '+match.round} · {name(match.player_one_id)} و {name(match.player_two_id)} · {match.player_one_score??'–'} : {match.player_two_score??'–'}{data.rules.group?.direct_forfeit&&match.outcome==='forfeit'&&match.winner_id?' · عدم حضور '+name(match.winner_id===match.player_one_id?match.player_two_id:match.player_one_id):''}</summary>
             {match.scheduled_at&&<p>{new Date(match.scheduled_at).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})}</p>}
             {allowed('schedule')&&match.status==='scheduled'&&!closed&&<form className="p05-form" onSubmit={event=>{
               event.preventDefault();const time=new FormData(event.currentTarget).get('time');void submit({kind:'schedule',matchId:match.id,scheduledAt:String(time)+':00+03:30'});
@@ -519,7 +524,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
             {resultAccess&&!closed&&officialResultAllowed&&<ResultForm matrix={data.rules.team?.mode==='member_matrix'} submit={submit} busy={busy} action="group-result" matchId={match.id} group
               revision={match.revision} stageRevision={data.group.revision} scores={[match.player_one_score,match.player_two_score]}
                participants={[groupResultParticipant(match.player_one_id),groupResultParticipant(match.player_two_id)]}
-              footballNoDraw={data.rules.game_code==='football'&&!data.rules.group.score.allow_draw} scoreTiebreak={data.rules.group.score.winner_method==='tiebreak'} noShow={data.rules.group.score.no_show}/>}
+              footballNoDraw={data.rules.game_code==='football'&&!data.rules.group.score.allow_draw} directForfeit={data.rules.group.direct_forfeit} savedMode={data.rules.group.direct_forfeit&&match.outcome==='forfeit'?(match.winner_id===match.player_one_id?'forfeit-one':match.winner_id===match.player_two_id?'forfeit-two':undefined):undefined} scoreTiebreak={data.rules.group.score.winner_method==='tiebreak'} noShow={data.rules.group.score.no_show}/>}
           </details>)}</div>
         </article>)}
         {data.group&&!data.group.finalized&&resultAccess&&officialResultAllowed&&act('تأیید نتایج گروهی',{kind:'confirm-groups',expectedRevision:data.group.revision},
