@@ -108,6 +108,24 @@ export function createPublicationServer(connect:()=>Promise<GroupPgConnection>,a
           if(!visible||visible.id!==snapshot.id||visible.revision!==snapshot.revision)throw missing();
           doc=visible;
         }
+        // Telegram is an owner-only preview, independent from public section toggles.
+        // Preserve the actual public revision and send lock while gathering complete
+        // official data. Never make these additional sections public here.
+        const event=(await query<PublicationEvent & {starts_at?:string}>(`select t.id,t.title,t.status,t.starts_at,c.rules,
+           coalesce(t.platform_settings->>'p05_archived'='true',false) and t.status='completed' archived,
+           coalesce(t.platform_settings->>'publicBracket'='true',false) public_bracket
+           from public.tournaments t join private.p02_registration_config c on c.tournament_id=t.id
+           where t.id=$1 and private.is_tournament_public(t.id)`,[id])).rows[0];
+        if(!event)throw missing();
+        const full=await projectPublication(query,event,{roster:true,memberNames:true,groups:true,groupResults:true,knockout:true,knockoutResults:true},snapshot.revision);
+        // Use the canonical current public projection when it contains a newer
+        // officially published read model (including pre-drawn rank slots).
+        doc={...full,...doc, roster:full.roster, gameCode:doc.gameCode??full.gameCode,
+          groupDrawAllowed:doc.groupDrawAllowed??full.groupDrawAllowed,
+          ...(event.starts_at?{startsAt:new Date(event.starts_at).toISOString()}:{}),
+          groups:full.groups??doc.groups,groupMatches:full.groupMatches??doc.groupMatches,
+          knockoutMatches:doc.knockoutMatches?.length?doc.knockoutMatches:full.knockoutMatches,
+          podium:doc.podium?.length?doc.podium:full.podium};
         // Owner-only lookup; no public projection or database records are modified.
         const registrations=(await query<TelegramRegistration>(`
           select r.id::text id,r.display_name,r.plato_id,to_jsonb(r)->>'team_name' team_name

@@ -29,8 +29,9 @@ with sync_playwright() as playwright:
         assert page.locator("main").evaluate("(el) => getComputedStyle(el).direction") == "rtl"
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         if token == "fixture-user":
+            page.get_by_role("radio", name="الف").check()
             page.get_by_role("button", name="ثبت پاسخ").click()
-            expect(page.get_by_text("پاسخ ثبت‌شده الف")).to_be_visible()
+            expect(page.get_by_text("پاسخ ثبت‌شده: الف")).to_be_visible()
             page.goto(origin+"/universal-prediction-admin?id="+event)
             expect(page.get_by_role("alert")).to_contain_text("دسترسی مالک")
         else:

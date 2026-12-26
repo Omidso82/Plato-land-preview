@@ -50,7 +50,7 @@ export async function projectPublication(query:GroupPgConnection['query'],event:
       ...(leg.scores?{scores:[leg.scores[0],leg.scores[1]] as const}:{forfeitWinner:leg.forfeitWinner})}));
   };
   const doc:PublishedTournament={
-    id,title:safeName(event.title),format:rules.format,team:Boolean(rules.team),status:event.status,archived:event.archived,revision,
+    id,title:safeName(event.title),format:rules.format,team:Boolean(rules.team),status:event.status,archived:event.archived,revision,gameCode:rules.game_code,groupDrawAllowed:rules.group?.score.allow_draw,
     ...(sections.roster?{roster:roster.map(row=>byRegistration.get(row.id)!)}:{}),
   };
   const group=sections.groups&&rules.group?await readPostgresGroupStage(query,id,rules):undefined;
@@ -65,7 +65,7 @@ export async function projectPublication(query:GroupPgConnection['query'],event:
         ...(sections.groupResults?{
           standings:row.standings.flatMap(position=>{
             const entrant=short(byPlayer.get(position.entrant.playerId));
-            return entrant?[{entrant,groupId:item.id,rank:position.rank,played:position.played,points:position.points}]:[];
+            return entrant?[{entrant,groupId:item.id,rank:position.rank,played:position.played,points:position.points,wins:position.wins,losses:position.losses,draws:position.draws,scoreFor:position.scoreFor,scoreAgainst:position.scoreAgainst,scoreDifference:position.scoreFor-position.scoreAgainst}]:[];
           }),
           qualifiers:row.officialQualifiers.flatMap(player=>short(byPlayer.get(player.playerId))??[]),
         }:{}),

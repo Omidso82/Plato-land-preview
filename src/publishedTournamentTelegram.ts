@@ -1,4 +1,4 @@
-import { entrantLabel, EVENT_STATUS, matchLabels, matchWhen, stageLabel, type PublishedEntrant, type PublishedTournament, type TelegramTemplate } from './publishedTournament.ts';
+import { entrantLabel, EVENT_STATUS, matchLabels, matchWhen, stageLabel, footballGroupLabel, type PublishedEntrant, type PublishedTournament, type TelegramTemplate } from './publishedTournament.ts';
 import { formatSeries4TelegramScore } from './series4TelegramMatchScore.mjs';
 
 
@@ -57,7 +57,7 @@ export function renderTournamentTelegram(doc:PublishedTournament,template:Telegr
     const candidate=entrant?.publicId?identities.get(entrant.publicId):undefined;
     return candidate?.name===entrant?.displayName?candidate:undefined;
   };
-  const labelEntrant=(entrant?:PublishedEntrant)=>withId(entrantLabel(entrant),doc.team?undefined:verifiedId(entrant?.platoId)??identity(entrant)?.platoId,!doc.team&&Boolean(entrant?.displayName));
+  const labelEntrant=(entrant?:PublishedEntrant)=>withId(entrantLabel(entrant),doc.team?undefined:verifiedId(entrant?.platoId)??identity(entrant)?.platoId,!doc.team&&Boolean(entrant?.publicId&&entrant?.displayName));
   const labelMember=(name:string,entrant?:PublishedEntrant)=>withId(name,identity(entrant)?.members.get(name),true);
 
   const title=doc.title+' · '+(doc.team?'تیمی':'انفرادی');
@@ -72,30 +72,54 @@ export function renderTournamentTelegram(doc:PublishedTournament,template:Telegr
     }
     lines.push(line);
   };
+  const groupName=(id:string)=>footballGroupLabel(doc.gameCode??'',id);
+  const number=(n:number|undefined)=>n===undefined?'—':n.toLocaleString('fa-IR');
+  const games:Record<string,string>={football:'فوتبال',backgammon:'تخته‌نرد',mench:'منچ',monster:'مانستر',domino:'دومینو',carrom:'کاروم',basketball:'بسکتبال',gin:'جین'};
+  lines.push(doc.archived?'بایگانی مسابقه':EVENT_STATUS[doc.status]??doc.status);
+  if(doc.gameCode)lines.push('بازی: '+(games[doc.gameCode]??doc.gameCode));
+  lines.push('فرمت: '+(doc.format==='groups_knockout'?'گروهی و حذفی':'حذفی'));
+  if(doc.startsAt)lines.push('شروع مسابقه: '+new Date(doc.startsAt).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'}));
+  const roster=doc.roster??[];
   if(template==='overview'){
-    lines.push(doc.archived?'بایگانی مسابقه':EVENT_STATUS[doc.status]??doc.status);
-    for(const team of doc.roster??[]){
-      const memberNames=team.members?.map(member=>labelMember(member.name,team)+(member.captain?' (کاپیتان)':''))??[];
-      appendList(labelEntrant(team),memberNames);
+    if(roster.length)lines.push('شرکت‌کنندگان ('+number(roster.length)+')');
+    for(const entry of roster){
+      const memberNames=entry.members?.map(member=>labelMember(member.name,entry)+(member.captain?' (کاپیتان)':''))??[];
+      appendList(labelEntrant(entry),memberNames);
     }
+    if(!roster.length&&!doc.groups?.length)lines.push('فهرست شرکت‌کنندگان هنوز آماده نیست.');
+    if(doc.seeding?.entries.length){
+      lines.push('سیدبندی');
+      for(const seed of doc.seeding.entries)lines.push('سید '+number(seed.rank)+' · سبد '+number(seed.pot)+' · '+labelEntrant(seed.entrant)+(seed.winRate!=null?' · درصد برد '+seed.winRate.toLocaleString('fa-IR')+'٪':''));
+    }
+  }
+  if(template==='overview'||template==='results'){
     for(const group of doc.groups??[]){
-      appendList('گروه '+group.id,group.entrants.map(labelEntrant));
+      appendList('گروه '+groupName(group.id),group.entrants.map(labelEntrant));
+      if(group.standings?.length){
+        lines.push('جدول گروه '+groupName(group.id));
+        for(const row of group.standings)lines.push(number(row.rank)+'. '+labelEntrant(row.entrant)+' · بازی '+number(row.played)+' · برد '+number(row.wins)+' · باخت '+number(row.losses)+(doc.groupDrawAllowed?' · مساوی '+number(row.draws):'')+' · امتیاز '+number(row.points)+(row.scoreDifference!==undefined?' · تفاضل '+number(row.scoreDifference):''));
+      }
       if(group.qualifiers?.length)appendList('صعود رسمی',group.qualifiers.map(labelEntrant));
     }
-  }else{
+  }
+  if(template!=='overview'){
     const matches=template==='knockout'?doc.knockoutMatches??[]:[...doc.groupMatches??[],...doc.knockoutMatches??[]];
+    let shownCount=0;
     for(const match of matches){
       if(template==='results'&&!match.result)continue;
+      shownCount++;
       const shown=matchLabels(match);
-      const [a,b]=match.slots.map((slot,i)=>slot.entrant?labelEntrant(slot.entrant):shown[i]);
-      const prefix=stageLabel(match.stage)+(match.groupId?' '+match.groupId:'');
+      const [a,b]=match.slots.map((slot,i)=>slot.entrant?.publicId?labelEntrant(slot.entrant):shown[i]);
+      const prefix=stageLabel(match.stage)+(match.groupId?' '+groupName(match.groupId):'')+(match.round&&match.stage==='group'?' · دور '+number(match.round):'');
       if(template==='schedule'||!match.result)lines.push(prefix+' · '+matchWhen(match)+' · '+a+' — '+b);
       else{
         const {result}=match;
-        const winner=match.slots.find(slot=>slot.entrant?.publicId===result.winnerPublicId)?.entrant;
+        const winner=match.slots.find(slot=>slot.entrant?.publicId&&slot.entrant.publicId===result.winnerPublicId)?.entrant;
         const tiebreak=result.decision?.method==='tiebreak'&&result.decision.scores
           ? ' · تساوی‌شکن '+formatSeries4TelegramScore(a,b,...result.decision.scores):'';
-        lines.push(prefix+' · '+formatSeries4TelegramScore(a,b,...result.scores)+(winner?' · برنده '+labelEntrant(winner):'')+tiebreak);
+        const decision=result.decision?.method==='forfeit'?' · عدم حضور/انصراف':result.decision?.method==='bye'?' · صعود مستقیم':'';
+        const score=result.scores?.[0]!=null&&result.scores?.[1]!=null?formatSeries4TelegramScore(a,b,result.scores[0],result.scores[1]):a+' — '+b;
+        lines.push(prefix+' · '+score+(winner?' · برنده '+labelEntrant(winner):'')+decision+tiebreak);
         for(const leg of result.legs??[]){
           const first=labelMember(leg.first,match.slots[0].entrant),second=labelMember(leg.second,match.slots[1].entrant);
           lines.push(leg.scores?formatSeries4TelegramScore(first,second,...leg.scores):
@@ -103,11 +127,12 @@ export function renderTournamentTelegram(doc:PublishedTournament,template:Telegr
         }
       }
     }
+    if(!shownCount)lines.push(template==='results'?'هنوز نتیجهٔ رسمی ثبت نشده است.':template==='knockout'?'جدول حذفی هنوز آماده نیست.':'برنامهٔ بازی‌ها هنوز آماده نیست.');
   }
   if(template==='knockout'||template==='results')for(const row of doc.podium??[])
     appendList('رتبهٔ '+row.placement.toLocaleString('fa-IR'),row.entrants.map(labelEntrant));
   if(!lines.length)return [];
-  const heading=title+' — '+label;
+  const heading=title.slice(0,200)+' — '+label;
   const pages:string[]=[];
   let page=heading;
   for(const line of lines){

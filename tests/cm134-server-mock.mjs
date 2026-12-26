@@ -12,6 +12,8 @@ const connect=async()=>({release(){},async query(sql,vals){queries.push(sql);let
  else if(sql.includes('private.has_role'))rows=[{owner:actor===owner}];
  else if(sql.includes('select p.document,t.status'))rows=[{document:doc,status:'ongoing',archived:false,public_bracket:true}];
  else if(sql.includes('private.p08_read_publication'))rows=[{document:projected}];
+ else if(sql.includes('select t.id,t.title,t.status,t.starts_at'))rows=[{id,title:'Fixture',status:'ongoing',archived:false,public_bracket:true,starts_at:'2026-12-27T18:00:00Z',rules:{schema_version:1,rules_revision:1,game_code:'domino',format:'knockout_only',capacity_unit:'players',seeding:'random',knockout:{third_place:false,allow_bye:true,score:{min:0,max:100,winner_min:100,loser_max:99,allow_draw:false,winner_method:'score',no_show:'manual_review'},stage_scores:{}}}}];
+ else if(sql.includes('from public.tournament_knockout_draws'))rows=[];
  else if(sql.includes('from public.registrations r'))rows=registrations;
  else if(sql.includes('insert into private.p06_delivery')){rowCount=reserve?0:1;reserve=true;}
  else if(sql.includes('update private.p06_delivery'))rowCount=1;

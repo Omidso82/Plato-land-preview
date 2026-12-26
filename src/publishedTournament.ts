@@ -24,6 +24,7 @@ export type PublishedTournament = {
   seeding?: {metric:string; entries:PublishedSeedEntry[]};
   groupFinalized?: boolean;
   gameCode?: string;
+  startsAt?:string;
   groupDrawAllowed?: boolean;
   groups?: { id: string; entrants: PublicEntrant[]; standings?: TournamentStanding[]; qualifiers?: PublicEntrant[] }[];
   groupMatches?: PublishedMatch[];
@@ -59,6 +60,8 @@ export const stageLabel = (stage: string) => ({
 export const entrantLabel = (entrant?:PublicEntrant) => entrant?.displayName || 'در انتظار تعیین';
 export function matchLabels(match:PublishedMatch):[string,string] {
   const name = (slot:PublishedMatch['slots'][number]) => slot.entrant ? entrantLabel(slot.entrant)
+    : slot.kind==='group_rank'?'رتبهٔ '+slot.rank+' گروه '+slot.groupId
+    : slot.kind==='bye'?'صعود مستقیم'
     : slot.kind==='winner'||slot.kind==='loser' ? (slot.kind==='winner'?'برندهٔ ':'بازندهٔ ')+slot.matchId : 'در انتظار تعیین';
   return [name(match.slots[0]),name(match.slots[1])];
 }

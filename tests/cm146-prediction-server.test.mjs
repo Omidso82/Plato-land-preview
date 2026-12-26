@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createPredictionServer} from '../ops/universal-tournament/p07/predictionServer.ts';
+const id='00000000-0000-0000-0000-000000000001',owner='00000000-0000-0000-0000-000000000002',player='00000000-0000-0000-0000-000000000003';
+const future=new Date(Date.now()+3600_000).toISOString();
+const a={publicId:'E1',displayName:'Alpha'},b={publicId:'E2',displayName:'Beta'};
+const rules={schema_version:1,rules_revision:1,game_code:'football',format:'groups_knockout',capacity_unit:'players',seeding:'random',
+ group:{score:{min:0,max:3,winner_min:3,loser_max:2,allow_draw:false,winner_method:'score',no_show:'manual_review'},size:2,legs:1,qualifiers:1,points:{win:3,draw:0,loss:0},tie_breakers:['score_difference'],unresolved_tie:'hold'},
+ knockout:{third_place:false,allow_bye:true,score:{min:0,max:3,winner_min:3,loser_max:2,allow_draw:false,winner_method:'score',no_show:'manual_review'},stage_scores:{}}};
+const event={id,title:'Football',status:'ongoing',archived:false,public_bracket:true,locked:true,starts_at:future,rules};
+const g={id:'g1',tournament_id:id,groupId:'G1',round:1,player_one_id:'p1',player_two_id:'p2',scheduled_at:future,player_one_score:null,player_two_score:null,winner_id:null,status:'scheduled',revision:0};
+const doc={id,title:'Football',format:'groups_knockout',team:false,status:'ongoing',archived:false,revision:1,gameCode:'football',
+ groups:[{id:'G1',entrants:[a,b]}],groupMatches:[{matchId:g.id,stage:'group',groupId:'G1',status:'scheduled',scheduledAt:future,slots:[{kind:'entrant',entrant:a},{kind:'entrant',entrant:b}]}]};
+let actor,qs=[],answers=[],before;
+const connect=async()=>({release(){},async query(sql,v=[]){let rows=[];
+ if(sql==='begin')before=structuredClone(qs);
+ else if(sql==='rollback')qs=before;
+ else if(sql==='commit'){}
+ else if(sql.includes('set_config'))actor=v[0];
+ else if(sql.includes('private.has_role'))rows=[{owner:actor===owner}];
+ else if(sql.includes('from private.p08_prediction_event'))rows=[{id,status:event.status}];
+ else if(sql.includes('from private.p08_read_publication'))rows=[{document:doc}];
+ else if(sql.includes('from public.tournaments t join private.p02_registration_config'))rows=[event];
+ else if(sql.includes('from public.registrations r'))rows=[{id:'r1',player_id:'p1',display_name:'Alpha'},{id:'r2',player_id:'p2',display_name:'Beta'}];
+ else if(sql.includes('from private.p03_group_stage'))rows=[{groups:[{id:'G1',entrants:[{...a,playerId:'p1'},{...b,playerId:'p2'}]}],revision:1,finalized:false}];
+ else if(sql.includes('from public.matches m'))rows=[g];
+ else if(sql.includes('from private.p03_group_audit')||sql.includes('from public.tournament_knockout_draws'))rows=[];
+ else if(sql.includes('left join private.p07_answer'))rows=qs.filter(q=>v[1]||q.status!=='draft').map(q=>({...q,is_open:q.status==='published',own_answer:null}));
+ else if(sql.includes('select * from private.p07_question where tournament_id'))rows=qs;
+ else if(sql.includes('select * from private.p07_question where id='))rows=qs.filter(q=>q.id===v[0]);
+ else if(sql.includes('insert into private.p07_question')){assert.equal(v.length,4,'production INSERT has no status grant');const q={id:'00000000-0000-0000-0000-'+String(100+qs.length).padStart(12,'0'),title:v[1],closes_at:v[2],spec:JSON.parse(v[3]),status:v[4]??'draft'};qs.push(q);rows=[q]}
+ else if(sql.includes("update private.p07_question set status='published'")){const q=qs.find(q=>q.id===v[0]);q.status='published';rows=[q]}
+ else if(sql.includes('private.p08_prediction_open'))rows=[{allowed:true}];
+ else if(sql.includes('insert into private.p07_answer')){answers.push(JSON.parse(v[2]));rows=[{question_id:v[0]}]}
+ else throw Error('Unexpected '+sql);
+ return {rows,rowCount:rows.length};
+}});
+const server=createPredictionServer(connect,req=>({auth:{getUser:async()=>({data:{user:req.headers.get('x-actor')?{id:req.headers.get('x-actor')}:null},error:null})}}),true);
+function req(admin,actor,body){return new Request('https://fixture.invalid/api/universal-prediction'+(admin?'-admin':'')+'?id='+id,{method:body?'POST':'GET',headers:actor?{'x-actor':actor}:{},...(body?{body:JSON.stringify(body)}:{})})}
+test('real prediction handler: owner suggested plan only, atomic save/publish, stale key, no duplicate, player score validation',async()=>{
+ assert.equal((await server(req(true,player))).status,403);
+ const p=await(await server(req(true,owner))).json();
+ assert.equal(p.plan.items.length,3,JSON.stringify(p));assert.equal(qs.length,0);
+ assert.equal((await server(req(true,owner,{kind:'publish-plan',key:'stale'}))).status,409);
+ assert.equal(qs.length,0);
+ const save=await server(req(true,owner,{kind:'save-plan',key:p.plan.key}));
+ assert.equal(save.status,200,await save.clone().text());assert.equal(qs.length,3);
+ assert.equal((await(await server(req(false,null))).json()).questions.length,0);
+ const fresh=await(await server(req(true,owner))).json();
+ assert.equal(fresh.plan.items.length,0);assert.equal(fresh.plan.drafts.length,3);
+ const publish=await server(req(true,owner,{kind:'publish-plan',key:fresh.plan.key}));
+ assert.equal(publish.status,200,await publish.clone().text());
+ assert.equal((await publish.json()).published,3);
+ assert.equal((await server(req(true,owner,{kind:'publish-plan',key:fresh.plan.key}))).status,409);
+ assert.equal(qs.length,3);
+ const score=qs.find(q=>q.spec.kind==='score');
+ assert.equal((await server(req(false,player,{kind:'answer',question:score.id,answer:[3,3]}))).status,409);
+ assert.equal((await server(req(false,player,{kind:'answer',question:score.id,answer:[3,1]}))).status,200);
+ assert.equal(answers.length,1);
+});
+
+test('direct batch publication respects draft-only INSERT and existing publish UPDATE',async()=>{
+ qs=[];answers=[];
+ const plan=(await(await server(req(true,owner))).json()).plan;
+ const result=await server(req(true,owner,{kind:'publish-plan',key:plan.key}));
+ assert.equal(result.status,200,await result.clone().text());
+ assert.equal((await result.json()).published,3);
+ assert.equal(qs.filter(q=>q.status==='published').length,3);
+});
