@@ -176,7 +176,9 @@ export function recordGroupResult(stage: GroupStage, command: {
     if (rule.no_show !== 'manual_review' || !reason) throw new Error('Review reason required by absence policy');
   } else {
     const reviewed = rule.no_show === 'manual_review' && match.outcome === 'review_pending' && Boolean(reason);
-    if ((!reviewed && result.kind !== rule.no_show) || (result.kind === 'forfeit' && ![0, 1].includes(result.winner))) {
+    const directForfeit = stage.rules.direct_forfeit === true && rule.no_show === 'manual_review' &&
+      result.kind === 'forfeit' && Boolean(reason) && Boolean(rule.forfeit_score);
+    if ((!reviewed && !directForfeit && result.kind !== rule.no_show) || (result.kind === 'forfeit' && ![0, 1].includes(result.winner))) {
       throw new Error('Absence requires the configured decision or manual review');
     }
     if (result.kind === 'forfeit') {

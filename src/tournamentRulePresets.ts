@@ -39,7 +39,7 @@ export function withFootballGoalTargets(rules:TournamentRulesV1, regular:number,
   if(rules.game_code!=='football'||![regular,final].every(n=>Number.isSafeInteger(n)&&n>=1&&n<=999))return undefined;
   const score=decisive(regular), last=decisive(final);
   return {...rules,knockout:{...rules.knockout,score,stage_scores:{...rules.knockout.stage_scores,preliminary:score,round:score,final:last,third_place:last}},
-    ...(rules.group?{group:{...rules.group,score:{...score,allow_draw:rules.group.score.allow_draw}}}:{})};
+    ...(rules.group?{group:{...rules.group,direct_forfeit:true,score:{...score,allow_draw:rules.group.score.allow_draw,forfeit_score:[regular,0] as const}}}:{})};
 }
 
 export function footballTournamentRulePreset(regular=3,final=5):TournamentRulesV1|undefined {

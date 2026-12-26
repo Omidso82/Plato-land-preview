@@ -36,6 +36,8 @@ export type TournamentRulesV1 = {
   };
   group?: {
     score: ScoreRule;
+    /** Owner-approved, evidence-backed single-side football absence; other review paths remain unchanged. */
+    direct_forfeit?: boolean;
     early_qualification?: 'points_bound' | 'series4_exact';
     unresolved_tie: 'hold' | 'playoff' | 'owner_review';
     size: number;
@@ -99,6 +101,10 @@ export function readTournamentRules(value: unknown): TournamentRulesV1 | undefin
       || !Array.isArray(group.tie_breakers)
       || group.tie_breakers.some(key => !['score_difference', 'score_for', 'head_to_head'].includes(key))
       || new Set(group.tie_breakers).size !== group.tie_breakers.length) return undefined;
+  if (group.direct_forfeit !== undefined && (typeof group.direct_forfeit !== 'boolean' ||
+      (group.direct_forfeit && (rules.game_code !== 'football' || group.score.no_show !== 'manual_review' ||
+        group.score.winner_method !== 'score' || group.score.forfeit_score?.[0] !== group.score.winner_min ||
+        group.score.forfeit_score?.[1] !== 0)))) return undefined;
   if (group.early_qualification === 'series4_exact' && (
     group.size !== 4 || group.legs !== 1 || group.qualifiers !== 2 ||
     group.points.win !== 3 || group.points.draw !== 0 || group.points.loss !== 0 ||
