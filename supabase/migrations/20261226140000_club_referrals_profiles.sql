@@ -117,6 +117,36 @@ BEGIN
   WHERE t.status='completed' AND t.completed_at IS NOT NULL AND private.is_tournament_public(t.id)
    AND r.player_id=m.account_id AND r.placement BETWEEN 1 AND 3
    AND NOT EXISTS(SELECT 1 FROM public.tournament_knockout_draws d WHERE d.tournament_id=t.id)
+ ), series2_matches AS (
+   -- The historical Series 2 status is still groups_drawn; use the complete
+   -- recorded knockout and exact latest history instead of that stale label.
+   SELECT b.stage,sm.match,p.updated_at,
+      CASE WHEN sm.match->>'score1' ~ '^[0-9]{1,3}$' AND sm.match->>'score2' ~ '^[0-9]{1,3}$'
+           THEN CASE WHEN (sm.match->>'score1')::int>(sm.match->>'score2')::int THEN sm.match->>'player1'
+                     WHEN (sm.match->>'score2')::int>(sm.match->>'score1')::int THEN sm.match->>'player2' END END AS computed_winner
+   FROM public.plato_land_series2_tournament_progression p
+   CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(p.progression->'brackets')='object' THEN p.progression->'brackets' ELSE '{}'::jsonb END) b(stage,matches)
+   CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(b.matches)='array' THEN b.matches ELSE '[]'::jsonb END) sm(match)
+   WHERE p.tournament_key='series2'
+ ), series2_verified AS (
+   SELECT * FROM series2_matches
+   WHERE computed_winner IS NOT NULL AND computed_winner=match->>'winner'
+     AND nullif(match->>'player1','') IS NOT NULL AND nullif(match->>'player2','') IS NOT NULL
+     AND lower(match->>'player1')<>lower(match->>'player2')
+     AND match->'result_history'->-1->>'winner'=match->>'winner'
+     AND match->'result_history'->-1->>'score1'=match->>'score1'
+     AND match->'result_history'->-1->>'score2'=match->>'score2'
+     AND nullif(match->'result_history'->-1->>'recorded_at','') IS NOT NULL
+ ), series2_results AS (
+   SELECT stage,match,updated_at FROM series2_verified
+   WHERE (SELECT count(*)=16 FROM series2_matches)
+     AND (SELECT count(*)=16 AND count(DISTINCT match->>'id')=16
+          AND count(*) FILTER(WHERE stage='round16')=8
+          AND count(*) FILTER(WHERE stage='quarter')=4
+          AND count(*) FILTER(WHERE stage='semi')=2
+          AND count(*) FILTER(WHERE stage='final')=1
+          AND count(*) FILTER(WHERE stage='third_place')=1 FROM series2_verified)
+     AND stage IN ('final','third_place')
  ), series3_results AS (
    SELECT stage_key,player_a_plato_id AS a,player_b_plato_id AS b,score_a,score_b,updated_at
    FROM public.plato_land_series3_public_knockout_results
@@ -128,6 +158,13 @@ BEGIN
    JOIN public.plato_land_series4_knockout_score_history h ON h.match_id=s.match_id AND h.version=s.version AND h.score_a=s.score_a AND h.score_b=s.score_b
    WHERE public.series4_public_features_status() AND r.stage IN ('final','third_place') AND r.points_a<>r.points_b
  ), old_podium AS (
+   SELECT 'backgammon-series2' AS id,'سری دوم تخته‌نرد' AS title,'تخته‌نرد' AS game_type,
+     (SELECT max(updated_at) FROM series2_results) AS completed_at,p.placement,p.plato_id
+   FROM series2_results r CROSS JOIN LATERAL (VALUES
+     (CASE WHEN r.stage='final' THEN 1 ELSE 3 END,r.match->>'winner'),
+     (CASE WHEN r.stage='final' THEN 2 ELSE NULL END,CASE WHEN r.match->>'winner'=r.match->>'player1' THEN r.match->>'player2' ELSE r.match->>'player1' END)) p(placement,plato_id)
+   WHERE p.placement IS NOT NULL
+   UNION ALL
    SELECT 'backgammon-series3' AS id,'سری سوم تخته‌نرد' AS title,'تخته‌نرد' AS game_type,
      (SELECT max(updated_at) FROM series3_results) AS completed_at,p.placement,p.plato_id
    FROM series3_results r CROSS JOIN LATERAL (VALUES

@@ -24,6 +24,11 @@ CREATE TABLE private.p02_registration_config(tournament_id uuid,roster_locked_at
 CREATE TABLE private.p03_group_stage(tournament_id uuid,finalized boolean);
 CREATE TABLE public.registrations(id uuid,tournament_id uuid,player_id uuid,status text,is_reserve boolean);
 CREATE TABLE public.tournament_results(tournament_id uuid,player_id uuid,placement integer);
+CREATE TABLE public.plato_land_series2_tournament_progression(tournament_key text PRIMARY KEY,progression jsonb,updated_at timestamptz);
+INSERT INTO public.plato_land_series2_tournament_progression
+SELECT 'series2',jsonb_build_object('status','groups_drawn','brackets',jsonb_object_agg(stage,matches)),now()-interval '20 days'
+FROM (SELECT stage,jsonb_agg(jsonb_build_object('id',stage||i,'player1','fixture_1','player2','fixture_2','winner','fixture_1','score1',5,'score2',3,'result_history',jsonb_build_array(jsonb_build_object('winner','fixture_1','score1',5,'score2',3,'recorded_at','2026-11-15T20:12:22Z')))) matches
+      FROM (VALUES ('round16',8),('quarter',4),('semi',2),('final',1),('third_place',1)) stages(stage,n) CROSS JOIN LATERAL generate_series(1,n) i GROUP BY stage) b;
 CREATE TABLE public.plato_land_series3_public_knockout_results(stage_key text,player_a_plato_id text,player_b_plato_id text,score_a smallint,score_b smallint,result_status text,updated_at timestamptz);
 CREATE TABLE public.plato_land_series4_knockout_scores(match_id text,version integer,score_a int,score_b int);
 CREATE TABLE public.plato_land_series4_knockout_score_history(match_id text,version integer,score_a int,score_b int,saved_at timestamptz);
@@ -61,7 +66,8 @@ SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
 SELECT public.fixture_assert((SELECT count(*)=4 FROM public.rewards_club_directory()),'directory');
 SELECT public.fixture_assert(NOT (public.rewards_club_member_profile('fixture_2') ? 'email'),'no email');
-SELECT public.fixture_assert(jsonb_array_length(public.rewards_club_member_profile('fixture_1')->'honors')=1,'verified legacy champion');
+SELECT public.fixture_assert(EXISTS(SELECT 1 FROM jsonb_array_elements(public.rewards_club_member_profile('fixture_1')->'honors') h WHERE h->>'title'='سری سوم تخته‌نرد' AND h->>'placement'='1'),'verified Series 3 champion');
+SELECT public.fixture_assert(EXISTS(SELECT 1 FROM jsonb_array_elements(public.rewards_club_member_profile('fixture_1')->'honors') h WHERE h->>'title'='سری دوم تخته‌نرد' AND h->>'placement'='1'),'verified Series 2 champion');
 SELECT public.fixture_assert((SELECT count(*)=6 FROM jsonb_object_keys(public.rewards_club_member_profile('fixture_2'))),'allowlisted profile keys');
 DO $$BEGIN
  BEGIN PERFORM public.rewards_submit_referral('fixture_1'); RAISE EXCEPTION 'self unexpectedly allowed'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'Invalid referred Plato ID' THEN RAISE; END IF; END;
@@ -71,6 +77,11 @@ END$$;
 SELECT public.rewards_submit_referral('Fixture_2') AS referral \gset
 SELECT public.fixture_assert(public.rewards_submit_referral('fixture_2')=:'referral'::uuid,'same referral idempotent');
 RESET ROLE;
+UPDATE public.plato_land_series2_tournament_progression SET progression=jsonb_set(progression,'{brackets,round16,0,result_history,0,score1}','4'::jsonb);
+SET ROLE authenticated;
+SELECT public.fixture_assert(NOT EXISTS(SELECT 1 FROM jsonb_array_elements(public.rewards_club_member_profile('fixture_1')->'honors') h WHERE h->>'title'='سری دوم تخته‌نرد'),'incomplete or inconsistent S2 evidence withheld');
+RESET ROLE;
+UPDATE public.plato_land_series2_tournament_progression SET progression=jsonb_set(progression,'{brackets,round16,0,result_history,0,score1}','5'::jsonb);
 UPDATE rewards.referrals_cm154 SET requested_at=now()-interval '12 days' WHERE id=:'referral';
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004',false);
