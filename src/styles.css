@@ -538,3 +538,8 @@ img,video{max-width:100%}
 .admin-panel .form-panel input[type="date"],.admin-panel .form-panel input[type="datetime-local"]{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
 .admin-panel .rewards-admin-content{min-width:0;max-width:100%}
 .admin-panel .rewards-table-scroll{display:block;overscroll-behavior-x:contain}
+
+/* CM156: account navigation actions must not touch the profile form. */
+.profile-action-links{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-block-end:16px;min-width:0}
+.profile-action-links:empty{display:none}
+.profile-action-links>.gold-button{max-width:100%;white-space:normal;text-align:center}
