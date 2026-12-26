@@ -1,7 +1,7 @@
 import type { GroupPgConnection } from '../../../src/postgresTournamentGroupStore.ts';
 import { acceptsPrediction, equalPrediction, officialPredictionValue, predictionMatch, parsePredictionRewards, type PredictionRewards, type PredictionRewardState, type PredictionSpec, type PredictionValue } from '../../../src/universalPrediction.ts';
 import type { PublishedTournament } from '../../../src/publishedTournament.ts';
-import { predictionCoverage, publicPredictionEntrants, readyPredictionMatch } from '../../../src/predictionCoverage.ts';
+import { predictionCoverage, championWindow, publicPredictionEntrants, readyPredictionMatch } from '../../../src/predictionCoverage.ts';
 import { matchLabels } from '../../../src/publishedTournament.ts';
 import { readTournamentRules } from '../../../src/tournamentRules.ts';
 import { readActivePublication } from '../p06/publicationServer.ts';
@@ -60,13 +60,13 @@ function parseWindow(rawOpen:unknown,rawClose:unknown,maxClose:number){
   const close=typeof rawClose==='string'?Date.parse(rawClose):NaN;
   const open=rawOpen==null?null:typeof rawOpen==='string'?Date.parse(rawOpen):NaN;
   if(!Number.isFinite(close)||close<=Date.now()||close>maxClose||open!==null&&(!Number.isFinite(open)||open>=close))
-    return reject(400,'زمان شروع باید پیش از پایان باشد؛ پایان در آینده و حداکثر تا زمان رسمی بازی باشد.');
+    return reject(400,'زمان شروع باید پیش از پایان باشد؛ پایان در آینده و حداکثر تا زمان مجاز پیش‌بینی باشد.');
   return {open:open===null?null:new Date(open).toISOString(),close:new Date(close).toISOString()};
 }
 
-function ensureOpen(doc:PublishedTournament,spec:PredictionSpec,close:number,legacy=false) {
+function ensureOpen(doc:PublishedTournament,spec:PredictionSpec,close:number,legacy=false,validateWindow=true) {
   if (doc.status==='completed'||doc.status==='cancelled') return conflict();
-  if (spec.kind==='champion'&&(doc.podium?.some(rank=>rank.placement===1)||!spec.options.every(o=>publicPredictionEntrants(doc).some(e=>e.publicId===o.id&&e.displayName===o.label)))) return conflict();
+  if(spec.kind==='champion'){const final=championWindow(Date.now(),doc);if(final.blocked||validateWindow&&final.latestClose&&close>Date.parse(final.latestClose)||!spec.options.every(o=>publicPredictionEntrants(doc).some(e=>e.publicId===o.id&&e.displayName===o.label)))return conflict();}
   if (legacy && (spec.kind!=='winner'||spec.phase!=='knockout')) return conflict();
   if ('matchId' in spec) {
     const match=predictionMatch(doc,spec);
@@ -109,13 +109,13 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
         async function plan(questions:Question[],published:PublishedTournament,rawOverrides?:unknown){
           const current=await liveDoc(published);
           const rules=readTournamentRules(event?.rules);
-          const coverage=predictionCoverage(published,questions.map(q=>q.spec),Date.now(),event?.starts_at?new Date(event.starts_at).toISOString():undefined,legacy,Boolean(rules)&&rules?.team?.mode!=='member_matrix');
+          const coverage=predictionCoverage(published,questions.map(q=>q.spec),Date.now(),event?.starts_at?new Date(event.starts_at).toISOString():undefined,legacy,Boolean(rules)&&rules?.team?.mode!=='member_matrix',current);
           const baseItems=coverage.items.flatMap(item=>{
             try {if(item.type==='champion'&&restrictedPublicRead&&!event?.public_bracket)return [];const spec=makeSpec(published,item,event?.rules);ensureOpen(current,spec,Date.parse(item.close),legacy);return [{...item,spec}];}catch{return [];}
           });
           // Scope both proposed and persisted drafts by stable question identity.
           const cutoffKey=(spec:PredictionSpec)=>spec.kind==='champion'?'champion':spec.kind==='custom'?'custom':spec.phase+'|'+spec.matchId;
-          const all=predictionCoverage(published,[],Date.now(),event?.starts_at?new Date(event.starts_at).toISOString():undefined,legacy,Boolean(rules)&&rules?.team?.mode!=='member_matrix');
+          const all=predictionCoverage(published,[],Date.now(),event?.starts_at?new Date(event.starts_at).toISOString():undefined,legacy,Boolean(rules)&&rules?.team?.mode!=='member_matrix',current);
           const saved=questions.flatMap(q=>{
             if(q.status!=='draft'||q.spec.kind==='custom')return [];
             const official=all.items.find(i=>i.type===q.spec.kind&&cutoffKey(q.spec)===(i.type==='champion'?'champion':i.phase+'|'+i.matchId));
@@ -125,10 +125,10 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
               if(canonical.options.length!==q.spec.options.length||canonical.options.some((o,i)=>o.id!==q.spec.options[i]?.id||o.label!==q.spec.options[i]?.label||o.platoId!==q.spec.options[i]?.platoId))return [];
               if(q.spec.kind==='champion'&&restrictedPublicRead&&!event?.public_bracket)return [];
               ensureOpen(published,q.spec,Date.parse(official.close),legacy);ensureOpen(current,q.spec,Date.parse(official.close),legacy);
-              return [{...official,title:q.title,spec:q.spec,close:new Date(q.closes_at).toISOString(),open:q.opens_at?new Date(q.opens_at).toISOString():null,latestClose:official.close,draftId:q.id}];
+              return [{...official,title:q.title,spec:q.spec,close:new Date(q.closes_at).toISOString(),open:q.opens_at?new Date(q.opens_at).toISOString():null,latestClose:official.latestClose===undefined?official.close:official.latestClose,draftId:q.id}];
             }catch{return [];}
           });
-          const editable=[...baseItems.map(i=>({...i,open:null as string|null,latestClose:i.close,draftId:undefined as string|undefined})),...saved];
+          const editable=[...baseItems.map(i=>({...i,open:null as string|null,latestClose:i.latestClose===undefined?i.close:i.latestClose,draftId:undefined as string|undefined})),...saved];
           const overrides=new Map<string,{open:string|null;close:string}>();
           if(rawOverrides!==undefined){
             if(!Array.isArray(rawOverrides)||rawOverrides.length>editable.length)return reject(400,'زمان‌بندی انتخاب‌شده معتبر نیست.');
@@ -136,12 +136,12 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
               if(!override||typeof override.key!=='string'||overrides.has(override.key))return reject(400,'زمان‌بندی انتخاب‌شده معتبر نیست.');
               const matches=editable.filter(item=>cutoffKey(item.spec)===override.key);
               if(!matches.length)return reject(409,'فهرست تغییر کرده است؛ تازه‌سازی کنید.');
-              overrides.set(override.key,parseWindow(override.open,override.close,Math.min(...matches.map(i=>Date.parse(i.latestClose)))));
+              overrides.set(override.key,parseWindow(override.open,override.close,Math.min(...matches.map(i=>i.latestClose?Date.parse(i.latestClose):Infinity))));
             }
           }
           const configured=editable.map(i=>({...i,...overrides.get(cutoffKey(i.spec))}));
-          const items=configured.filter(i=>!i.draftId);
-          const validDraft=(i:typeof configured[number])=>Date.parse(i.close)>Date.now()&&Date.parse(i.close)<=Date.parse(i.latestClose)&&(!i.open||Date.parse(i.open)<Date.parse(i.close));
+          const validDraft=(i:typeof configured[number])=>Date.parse(i.close)>Date.now()&&(!i.latestClose||Date.parse(i.close)<=Date.parse(i.latestClose))&&(!i.open||Date.parse(i.open)<Date.parse(i.close));
+          const items=configured.filter(i=>!i.draftId&&validDraft(i));
           const drafts=configured.filter(i=>i.draftId&&validDraft(i)).map(i=>i.draftId!);
           const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([eventId,published.revision,rewardRow?.revision??0,configured,questions.map(q=>[q.id,q.status,q.opens_at??null,q.closes_at,q.spec])])));
           const key=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
@@ -160,7 +160,7 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
           if(!doc)return {questions:questions.map(q=>({...q,is_open:false}))};
           const currentDoc=doc;
           const visible=questions.map(q=>{
-            try { if(q.is_open||q.is_scheduled)ensureOpen(currentDoc,q.spec,Date.parse(q.closes_at),legacy); return q; }
+            try { if(q.is_open||q.is_scheduled)ensureOpen(currentDoc,q.spec,Date.parse(q.closes_at),legacy,false); return q; }
             catch { return {...q,is_open:false,is_scheduled:false}; }
           }).map(q=>({...q,...(!ownerRoute&&!q.is_open&&!q.is_scheduled&&q.spec.kind!=='custom'?{official_answer:officialPredictionValue(currentDoc,q.spec)}:{})}));
           const reward:PredictionRewardState={settings:rewardRow?.settings??null,revision:rewardRow?.revision??0,locked:questions.some(q=>q.status!=='draft')};
@@ -204,7 +204,7 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
           const publish=body.kind==='publish-plan';
           const targets=body.kind==='save-window'?new Set(candidate.overrides.map(o=>o.key)):undefined;
           if(targets&&!targets.size)return reject(400,'زمان‌بندی معتبر انتخاب کنید.');
-          const selected=candidate.editable.filter(i=>!targets||targets.has(i.spec.kind==='champion'?'champion':i.spec.kind==='custom'?'custom':i.spec.phase+'|'+i.spec.matchId));
+          const selected=candidate.editable.filter(i=>(targets||candidate.items.some(x=>x===i)||candidate.drafts.includes(i.draftId??''))&&(!targets||targets.has(i.spec.kind==='champion'?'champion':i.spec.kind==='custom'?'custom':i.spec.phase+'|'+i.spec.matchId)));
           let created=0,updated=0,publishedCount=0;
           for(const item of selected){
             const key=item.spec.kind==='champion'?'champion':item.spec.kind==='custom'?'custom':item.spec.phase+'|'+item.spec.matchId;
@@ -239,9 +239,11 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
             return reject(400,'عنوان و مهلت معتبر لازم است.');
           const spec=makeSpec(published,body,event?.rules);
           if(restrictedPublicRead&&spec.kind==='champion'&&!event?.public_bracket)return conflict();
-          const deadline=spec.kind==='champion'&&event?.starts_at?Date.parse(event.starts_at):Infinity;
+          const current=await live();
+          const final=championWindow(Date.now(),published,current);
+          const deadline=spec.kind==='champion'&&final.latestClose?Date.parse(final.latestClose):Infinity;
           const window=parseWindow(body.open,body.close,deadline);
-          ensureOpen(await live(),spec,close,legacy);
+          ensureOpen(published,spec,close,legacy);ensureOpen(current,spec,close,legacy);
           const created=(await query(`insert into private.p07_question(tournament_id,title,closes_at,spec,opens_at)
             select $1,$2,$3::timestamptz,$4::jsonb,$5::timestamptz where $3::timestamptz>clock_timestamp() returning id`,
             [id,body.title.trim(),window.close,JSON.stringify(spec),window.open])).rows[0];
@@ -253,10 +255,10 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
         const close=new Date(q.closes_at).getTime();
         if(!ownerRoute&&body.kind==='answer') {
           if(q.status!=='published'||q.opens_at&&Date.parse(q.opens_at)>Date.now()||!acceptsPrediction(q.spec,body.answer)) return conflict();
-          ensureOpen(published,q.spec,close,legacy);
+          ensureOpen(published,q.spec,close,legacy,false);
           if(restricted) {
             if(!(await query<{allowed:boolean}>('select private.p08_prediction_open($1::uuid) allowed',[q.id])).rows[0]?.allowed) return conflict();
-          } else ensureOpen(await live(),q.spec,close,legacy);
+          } else ensureOpen(await live(),q.spec,close,legacy,false);
           const rows=await query(`insert into private.p07_answer(question_id,user_id,answer)
             select $1,$2,$3 where $4::timestamptz>clock_timestamp() and ($5::timestamptz is null or $5::timestamptz<=clock_timestamp())
             on conflict do nothing returning question_id`,[q.id,actor,JSON.stringify(body.answer),q.closes_at,q.opens_at??null]);
@@ -266,7 +268,8 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
         if(!ownerRoute) return reject(403,'دسترسی مالک لازم است.');
         if(body.kind==='update-window'){
           if(q.status!=='draft')return conflict();
-          const max=q.spec.kind==='champion'&&event?.starts_at?Date.parse(event.starts_at):Infinity;
+          const final=championWindow(Date.now(),published,await live());
+          const max=q.spec.kind==='champion'&&final.latestClose?Date.parse(final.latestClose):Infinity;
           const window=parseWindow(body.open,body.close,max);
           ensureOpen(published,q.spec,Date.parse(window.close),legacy);
           ensureOpen(await live(),q.spec,Date.parse(window.close),legacy);
