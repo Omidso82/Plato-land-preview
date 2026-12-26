@@ -6,3 +6,6 @@ Root cause: site_games and private.p02_league_game are separate catalogs; the of
 Only three local generic-rule tests have been run successfully. Database fixture, full build and CI must pass before any production migration or IR release. Candidate SQL intentionally outside auto-migration paths. Never remove an official link or history on rollback after use; stop before a new tournament is created if recovery needed. No production DB changes performed.
 
 Release: IR ONLY; use R114 and authorized preparation/deploy, no ORG/XYZ publish or additional environment. Confirm existing live data, backfill count and owner selector for Carrom; verify generic rules form and existing football workflow. No real tournament created for test unless separately authorized.
+
+## Production correction (2026-12-26)
+The frontend was deployed successfully via IR operation #650. The first transactional database attempt failed with PostgreSQL 428C9 and rolled back fully. The production suspension columns are GENERATED ALWAYS from game_code (backgammon min 3, all others min 1; next 2). Remove explicit inserts into the generated columns and mirror the production definitions in the isolated fixture. No policy changes, no tournament or vote changes. Corrected SQL requires successful dedicated CI before application. No frontend rebuild is needed for the SQL-only correction.

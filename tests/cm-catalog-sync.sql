@@ -8,9 +8,9 @@ create schema private;
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('fixture.uid',true),'')::uuid $$;
 create function private.has_role(text[]) returns boolean language sql stable as $$ select current_setting('fixture.role',true)=any($1) $$;
 create table public.site_games(id uuid primary key default gen_random_uuid(),slug text unique not null,name text not null,is_mixed boolean not null default false,sort_order integer not null default 0,enabled boolean not null default true);
-create table private.p02_league_game(league_code text primary key, game_code text unique not null check(game_code ~ '^[a-z][a-z0-9_]{0,31}$'),game_label text not null, game_aliases text[] not null default '{}',suspension_source_min integer not null,suspension_next_series integer not null,check(league_code='official_'||game_code));
+create table private.p02_league_game(league_code text primary key, game_code text unique not null check(game_code ~ '^[a-z][a-z0-9_]{0,31}$'),game_label text not null, game_aliases text[] not null default '{}',suspension_source_min integer generated always as (case when game_code='backgammon' then 3 else 1 end) stored,suspension_next_series integer generated always as (2) stored,check(league_code='official_'||game_code));
 create table public.plato_land_temp_game_types(game_key text primary key,label text not null,icon text,sort_order integer,is_active boolean,updated_at timestamptz default now());
-insert into private.p02_league_game values('official_backgammon','backgammon','تخته‌نرد','{}',3,2);
+insert into private.p02_league_game(league_code,game_code,game_label,game_aliases) values('official_backgammon','backgammon','تخته‌نرد','{}');
 insert into public.site_games(slug,name) values ('carrom','کاروم');
 insert into public.site_games(slug,name,is_mixed) values ('mixed-games','ترکیبی',true);
 \ir ../ops/universal-tournament/p08/CM-CATALOG-SYNC-CANDIDATE.sql

@@ -50,8 +50,8 @@ begin
   if exists(select from private.p02_site_game_link where game_code=code) then
     raise exception 'Catalog game identity already linked' using errcode='23505';
   end if;
-  insert into private.p02_league_game(league_code,game_code,game_label,game_aliases,suspension_source_min,suspension_next_series)
-    values('official_'||code,code,g.name,array[lower(g.slug)],1,2)
+  insert into private.p02_league_game(league_code,game_code,game_label,game_aliases)
+    values('official_'||code,code,g.name,array[lower(g.slug)])
     on conflict (game_code) do nothing;
   get diagnostics inserted_rows = row_count;
   insert into private.p02_site_game_link(site_game_id,game_code,catalog_created) values(g.id,code,inserted_rows=1);
