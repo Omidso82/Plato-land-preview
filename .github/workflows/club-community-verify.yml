@@ -42,3 +42,17 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+      - name: Install browser test runtime
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Test player and owner responsive workflow
+        env:
+          VITE_SUPABASE_URL: https://cm154-synthetic.invalid
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_cm154_fixture_only
+        run: |
+          npm exec vite -- --host 127.0.0.1 --port 4179 --strictPort >/tmp/cm154-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do curl -s http://127.0.0.1:4179/ >/dev/null && break; sleep 1; done
+          python tests/club-community-browser.py
