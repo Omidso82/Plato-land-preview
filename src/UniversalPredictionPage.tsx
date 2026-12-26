@@ -25,6 +25,7 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
   const [plan,setPlan]=useState<Plan>();
   const [confirmed,setConfirmed]=useState(false);
   const [signedIn,setSignedIn]=useState(false);
+  const [filter,setFilter]=useState<'all'|'open'|'answered'|'closed'>('all');
   const [doc,setDoc]=useState<PublishedTournament>();
   const [publicationUnavailable,setPublicationUnavailable]=useState(false);
   const [legacy,setLegacy]=useState(false);
@@ -60,7 +61,7 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
   useEffect(()=>{
     if(owner&&selectedPlayer)void run(async()=>setProfile(await api<Profile>(undefined,selectedPlayer)));
     if(!id)return;
-    setLoading(true);setQuestions([]);setPlan(undefined);setLegacy(false);setDoc(undefined);setPublicationUnavailable(false);
+    setLoading(true);setFilter('all');setQuestions([]);setPlan(undefined);setLegacy(false);setDoc(undefined);setPublicationUnavailable(false);
     void refresh().then(async isLegacy=>{
       if(!isLegacy){
         const response=await fetchTournamentApi('/api/published-tournaments?id='+encodeURIComponent(id));
@@ -92,9 +93,9 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
   const Container=embedded?'section':'main';
   const displayAnswer=(q:Question,value:PredictionValue)=>Array.isArray(value)?value.join(' – '):q.spec.options.find(o=>o.id===value)?.label??'—';
   const groups=new Map<string,Question[]>();
-  questions.forEach(q=>{
+  questions.filter(q=>owner||filter==='all'||(filter==='open'&&q.is_open&&q.own_answer===null)||(filter==='answered'&&q.own_answer!==null)||(filter==='closed'&&!q.is_open)).forEach(q=>{
     let label=q.spec.kind==='champion'?'قهرمان مسابقه':q.spec.kind==='custom'?'پیش‌بینی‌های ویژه':'پیش‌بینی بازی‌ها';
-    if('matchId' in q.spec){const spec=q.spec;const match=(spec.phase==='group'?doc?.groupMatches:doc?.knockoutMatches)?.find(m=>m.matchId===spec.matchId);if(match)label=stageLabel(match.stage)+(match.groupId?' · گروه '+footballGroupLabel(doc?.gameCode??'',match.groupId):'');}
+    if('matchId' in q.spec){const spec=q.spec;const match=(spec.phase==='group'?doc?.groupMatches:doc?.knockoutMatches)?.find(m=>m.matchId===spec.matchId);if(match)label=stageLabel(match.stage)+(match.groupId?' · گروه '+footballGroupLabel(doc?.gameCode??'',match.groupId):'')+(match.scheduledAt?' · '+new Date(match.scheduledAt).toLocaleDateString('fa-IR',{timeZone:'Asia/Tehran'}):'');}
     groups.set(label,[...groups.get(label)??[],q]);
   });
   const applyPlan=(kind:'save-plan'|'publish-plan')=>void run(async()=>{
@@ -109,7 +110,7 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
     {doc&&!embedded&&<p className="p07-subtitle">{doc.title}</p>}
     {loading&&id&&<p role="status">در حال دریافت پیش‌بینی‌ها…</p>}
     {!loading&&!owner&&!questions.length&&!error&&<article><h2>پیش‌بینی‌های مسابقه</h2><p>{doc?.status==='completed'?'این مسابقه پایان یافته و پیش‌بینی منتشرشده‌ای ندارد.':'هنوز پیش‌بینی‌ای منتشر نشده است.'}</p><a href={parent.href}>مشاهدهٔ برنامه و نتایج مسابقه</a></article>}
-    {!owner&&!loading&&questions.length>0&&<div className="p07-summary"><span>{questions.filter(q=>q.is_open).length} باز</span><span>{questions.filter(q=>q.own_answer!==null).length} پاسخ ثبت‌شده</span><span>{questions.filter(q=>!q.is_open).length} بسته</span></div>}
+    {!owner&&!loading&&questions.length>0&&<div className="p07-summary" role="group" aria-label="فیلتر پیش‌بینی‌ها">{(['all','open','answered','closed'] as const).map(key=><button type="button" className={key===filter?'gold-button':'outline-button'} aria-pressed={key===filter} key={key} onClick={()=>setFilter(key)}>{key==='all'?'همه':key==='open'?questions.filter(q=>q.is_open&&q.own_answer===null).length+' باز':key==='answered'?questions.filter(q=>q.own_answer!==null).length+' پاسخ ثبت‌شده':questions.filter(q=>!q.is_open).length+' بسته'}</button>)}</div>}
     {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
     {embedded&&publicationUnavailable&&<p role="status">نسخهٔ عمومی فعال مسابقه در دسترس نیست. برای ساخت پیش‌بینی، ابتدا انتشار آن را در <a href={adaptiveAnnouncementLink(id)}>مرکز اطلاع‌رسانی مسابقات</a> بررسی کنید.</p>}
     {owner&&!embedded&&<section>
@@ -155,6 +156,7 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
       <label>مهلت ثبت به وقت دستگاه <input type="datetime-local" name="close" required/></label>
       <button disabled={busy}>ذخیرهٔ پیش‌نویس</button>
     </form></section>}
+    {!owner&&!loading&&questions.length>0&&groups.size===0&&<p>پیش‌بینی‌ای در این بخش وجود ندارد.</p>}
     {[...groups].map(([heading,items])=><section key={heading} className="p07-round"><h2>{heading}</h2>{items.map(q=><article key={q.id} className="p07-question">
       <h3>{q.title}</h3><p className="p07-deadline">مهلت ثبت {new Date(q.closes_at).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})}</p>
       <p>{q.status==='draft'?'پیش‌نویس':q.is_open?'باز برای ثبت':q.official_answer!==undefined?'نتیجه مشخص شد':'بسته'}</p>
@@ -168,8 +170,8 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
         void run(async()=>{await api({kind:'answer',question:q.id,answer});await refresh();setNotice('پاسخ ثبت شد.');});
       }}>
         {q.spec.kind==='score'?<>
-          <label>{q.spec.options[0]?.label} <input name="first" type="number" min={q.spec.kind==='score'?q.spec.scoreRule?.min??0:0} max={q.spec.kind==='score'?q.spec.scoreRule?.max:undefined} step="1" required/></label>
-          <label>{q.spec.options[1]?.label} <input name="second" type="number" min={q.spec.kind==='score'?q.spec.scoreRule?.min??0:0} max={q.spec.kind==='score'?q.spec.scoreRule?.max:undefined} step="1" required/></label>
+          <label><bdi>{q.spec.options[0]?.label}</bdi>{q.spec.options[0]?.platoId&&<small className="p06-plato-id" dir="ltr">{q.spec.options[0]?.platoId}</small>} <input name="first" type="number" min={q.spec.kind==='score'?q.spec.scoreRule?.min??0:0} max={q.spec.kind==='score'?q.spec.scoreRule?.max:undefined} step="1" required/></label>
+          <label><bdi>{q.spec.options[1]?.label}</bdi>{q.spec.options[1]?.platoId&&<small className="p06-plato-id" dir="ltr">{q.spec.options[1]?.platoId}</small>} <input name="second" type="number" min={q.spec.kind==='score'?q.spec.scoreRule?.min??0:0} max={q.spec.kind==='score'?q.spec.scoreRule?.max:undefined} step="1" required/></label>
         </>:<div className="p07-options">{q.spec.options.map(option=><label className="p07-choice" key={option.id}><input type="radio" name="option" value={option.id} required/><span><bdi>{option.label}</bdi>{option.platoId&&<small dir="ltr">{option.platoId}</small>}</span></label>)}</div>}
         <button className="gold-button" disabled={busy}>ثبت پاسخ</button>
       </form>}
