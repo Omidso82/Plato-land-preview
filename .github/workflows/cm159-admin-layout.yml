@@ -1,0 +1,44 @@
+name: CM159 owner panel layout
+on:
+  pull_request:
+    paths:
+      - 'src/App.tsx'
+      - 'src/AdminR26Dashboard.tsx'
+      - 'src/Series2SlidesManager.tsx'
+      - 'src/admin-r26.css'
+      - 'src/adminCardRoutes.ts'
+      - 'src/adaptiveTournamentAdmin.css'
+      - 'tests/cm159-admin-layout-browser.py'
+      - '.github/workflows/cm159-admin-layout.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run build
+      - run: npm run typecheck
+      - run: node --test tests/auth-profile-state.test.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps chromium webkit
+      - name: Owner dashboard and sections with isolated fixtures
+        env:
+          VITE_SUPABASE_URL: https://fixture.invalid
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_fixture_only
+          VITE_P08_API_TRANSPORT: proxy
+          VITE_P05_ADAPTIVE_ADMIN: 'true'
+          VITE_P06_PUBLICATION: 'true'
+          VITE_P07_PREDICTIONS: 'true'
+        run: |
+          npm run dev -- --host 127.0.0.1 --port 4173 > /tmp/cm159-vite.log 2>&1 &
+          trap 'kill $! || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          python tests/cm159-admin-layout-browser.py

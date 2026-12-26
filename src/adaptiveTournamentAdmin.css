@@ -22,3 +22,16 @@
 
 /* Result-input labels must remain readable for long mixed-direction player names. */
 .p05-admin .p05-result label bdi,.p05-admin .p05-form label bdi{overflow-wrap:anywhere;word-break:normal;unicode-bidi:isolate}
+
+/* CM159: consistent compact management controls on the dedicated engine. */
+.p05-admin{box-sizing:border-box;min-width:0}
+.p05-admin>header{display:grid;gap:12px;margin-bottom:16px}
+.p05-admin>header h1,.p05-admin>header p{margin:0}
+.p05-admin>header>.outline-button{justify-self:start;text-decoration:none}
+.p05-admin .p05-tabs{gap:8px;align-items:stretch;margin:12px 0}
+.p05-admin .p05-tabs button{flex:1 1 125px;min-width:0;white-space:normal;line-height:1.55;overflow-wrap:break-word}
+.p05-admin .p05-toolbar,.p05-admin .p05-actions{gap:10px;min-width:0}
+.p05-admin .p05-card,.p05-admin article,.p05-admin details{min-width:0}
+.p05-admin .p05-fields>label{min-width:0;flex:1 1 8rem}
+.p05-admin .p05-toolbar label{min-width:0;flex:1 1 12rem}
+@media(max-width:520px){.p05-admin{padding:12px}.p05-admin .p05-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.p05-admin .p05-tabs button{padding:9px 7px}.p05-admin .p05-toolbar>label{flex:1 1 100%}}

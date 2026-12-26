@@ -1,3 +1,4 @@
+import './admin-r26.css';
 import {GroupInviteManager} from './GroupInvite';
 import React, { Component, useEffect, useState } from 'react';
 import './temporaryAdminStandard.css';
@@ -228,19 +229,13 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
     : <PlatoIdScannerApp embedded />;
 
   return <div dir="rtl" className="temporary-admin-standard" style={embedded?{...shell,minHeight:'auto',background:'transparent',padding:0}:shell}><section style={embedded?{...panel,maxWidth:'none',margin:'0 auto'}:panel}>
-    <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}>
-      <div><h1 style={heading}>{embedded?'ابزارهای مسابقات PLATO LAND':'پنل مدیریت موقت PLATO LAND'}</h1><p style={muted}>{embedded?'از کارت مرتبط پنل مالک، ابزارهای همان سری را باز کن؛ نشست فعلی مالک استفاده می‌شود.':'بخش موردنظر را انتخاب کن تا ابزارهای هر سری جداگانه نمایش داده شوند.'}</p></div>
-      {!embedded&&<button style={secondary} onClick={signOut}>خروج از پنل</button>}
-    </div>
-    {managerPage==='home'&&<div style={{display:'grid',gap:24,marginTop:24}}>
-      {category&&<div><span style={{color:'#e4c77e',fontSize:12}}>بخش پنل اصلی</span><h2 style={{...heading,fontSize:19,marginTop:4}}>{categoryTitles[category]}</h2><p style={muted}>ابزارهای موجود همان سری انتخابی را باز می‌کنند؛ منطق و ذخیره‌سازی هر مسابقه حفظ می‌شود.</p></div>}
+    {!embedded&&<div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}><h1 style={heading}>پنل مدیریت موقت</h1><button style={secondary} onClick={signOut}>خروج از پنل</button></div>}
+    {managerPage==='home'&&<div className="r26-embedded-tools" style={{display:'grid',gap:14,marginTop:embedded?0:16}}>
       {visibleAdminGroups.map(group=><section key={group.title} aria-label={group.title}>
-        <h2 style={{...heading,fontSize:17,marginBottom:12}}>{group.title}</h2>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,240px),1fr))',gap:12}}>
-          {group.items.map(item=><button key={item.page} type="button" onClick={()=>setManagerPage(item.page)} style={adminCard}>
-            <strong style={{display:'block',fontSize:16,marginBottom:8}}>{item.title}</strong>
-            <span style={{...muted,display:'block'}}>{item.description}</span>
-            <span aria-hidden="true" style={{display:'block',marginTop:12,color:'#e4c77e'}}>ورود به بخش ←</span>
+        {!category&&<h2 style={{...heading,fontSize:17,marginBottom:12}}>{group.title}</h2>}
+        <div className="r26-embedded-grid">
+          {group.items.map(item=><button key={item.page} type="button" onClick={()=>setManagerPage(item.page)} className="r26-embedded-card">
+            <strong>{item.title}</strong><span aria-hidden="true">←</span>
           </button>)}
         </div>
       </section>)}
@@ -248,7 +243,7 @@ export default function Series2SlidesManager({embedded=false,category}:{embedded
     {managerPage!=='home'&&<div className="temporary-admin-interior">
       <header className="temporary-admin-page-header">
         <button type="button" className="temporary-admin-back" onClick={()=>setManagerPage('home')}>{category?'بازگشت به '+categoryTitles[category]:'بازگشت به داشبورد'} ←</button>
-        <div><h2>{adminGroups.flatMap(group=>group.items).find(item=>item.page===managerPage)?.title}</h2><p>{adminGroups.flatMap(group=>group.items).find(item=>item.page===managerPage)?.description}</p></div>
+        <h2>{visibleAdminGroups.flatMap(group=>group.items).find(item=>item.page===managerPage)?.title||adminGroups.flatMap(group=>group.items).find(item=>item.page===managerPage)?.title}</h2>
       </header>
       <div className="temporary-admin-page-content">
     {managerPage==='groupInvite'&&<GroupInviteManager/>}
@@ -428,4 +423,3 @@ const adminGroups: {title:string;items:{page:AdminPage;title:string;description:
  {page:'avatarAudit',title:'تصاویر پروفایل',description:'مدیریت تصاویر کاربران'},
  {page:'siteVisits',title:'آمار بازدید سایت',description:'مشاهده گزارش بازدیدها'}]}
 ];
-const adminCard:React.CSSProperties={textAlign:'right',padding:18,minWidth:0,minHeight:132,border:'1px solid #705b31',borderRadius:12,background:'#191a1c',color:'#f6e8c5',cursor:'pointer',fontFamily:'inherit',lineHeight:1.6};

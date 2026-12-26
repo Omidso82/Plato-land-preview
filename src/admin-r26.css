@@ -12,3 +12,37 @@
 .r26-section-links{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}.r26-section-links:empty{display:none}.r26-section-links button{min-height:44px;border:1px solid #655332;border-radius:10px;padding:8px 12px;background:#171819;color:#e6d9bb;font:inherit;cursor:pointer}.r26-section-links button[aria-current=page]{background:#352a18;color:#f8df99;border-color:#c3a359}
 @media(min-width:1050px){.r26-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:700px){.r26-header{display:grid;padding:15px;gap:13px}.r26-actions{justify-content:flex-start}.r26-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.r26-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.r26-card{min-height:132px;padding:12px}.r26-card strong{font-size:14px}.r26-card small{font-size:12px}.r26-group h2{font-size:19px}.r26-dashboard{gap:20px}}
+
+/* CM159 — one consistent owner layout; public routes and authorization unchanged. */
+.r26-owner-layout{display:grid;gap:16px;min-width:0}
+.r26-owner-layout>.admin-detail-toolbar,.r26-owner-layout>.r26-section-links,.r26-owner-layout>.admin-panel,.r26-owner-layout>.admin-layout,.r26-owner-layout>.info-note{margin:0!important;min-width:0}
+.r26-owner-layout>.r26-section-links:empty{display:none}
+.r26-owner-layout>.outline-button{justify-self:start;margin-top:8px}
+.r26-owner-layout .admin-detail-toolbar{position:relative!important;top:auto!important;display:flex!important;justify-content:space-between;align-items:center}
+.r26-owner-layout .admin-detail-toolbar h1{flex:1;min-width:0}
+.r26-owner-layout .admin-detail-toolbar>.outline-button{flex:none;padding:9px 12px}
+.r26-owner-layout .r26-section-links{gap:8px}
+.r26-owner-layout .r26-section-links button{min-width:0;flex:1 1 155px;line-height:1.5}
+.r26-card{min-height:84px;grid-template-rows:auto auto;gap:8px}
+.r26-card strong{line-height:1.5}
+.r26-module-stack,.r26-disclosure-body{display:grid;min-width:0;gap:14px}
+.r26-primary-entry{display:grid;gap:14px;margin:0!important;min-width:0}
+.r26-entry-title{display:flex;align-items:center;gap:10px;color:#edce82}
+.r26-entry-title h2{margin:0;font-size:1.1rem}
+.r26-primary-entry a{margin:0;text-align:center;text-decoration:none}
+.r26-disclosure{min-width:0;border:1px solid #695634;border-radius:14px;background:#171819;padding:0;overflow:clip}
+.r26-disclosure-trigger{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;padding:12px 16px;text-align:right;font:inherit;font-weight:700;color:#e9cf91;background:transparent;border:0;cursor:pointer}
+.r26-disclosure-trigger svg{flex:none;transition:transform .15s}
+.r26-disclosure-trigger[aria-expanded=true] svg{transform:rotate(180deg)}
+.r26-disclosure-trigger:focus-visible{outline:2px solid #e6c77e;outline-offset:-3px}
+.r26-disclosure-body{padding:12px;border-top:1px solid #514329}
+.r26-disclosure-body[hidden]{display:none}
+.r26-link-grid,.r26-embedded-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;min-width:0}
+.r26-embedded-card{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;min-width:0;text-align:right;padding:12px;border:1px solid #705b31;border-radius:10px;background:#191a1c;color:#f6e8c5;font:inherit;cursor:pointer;line-height:1.5}
+.r26-embedded-card strong{font-size:.95rem;min-width:0;overflow-wrap:anywhere}
+.r26-embedded-card span{color:#e4c77e;flex:none}
+.r26-owner-layout .temporary-admin-standard{min-width:0}
+.r26-owner-layout .temporary-admin-interior{min-width:0}
+.r26-owner-layout .temporary-admin-page-header h2{margin:0}
+@media(max-width:700px){.r26-card{min-height:84px;padding:12px}.r26-header{gap:10px}.r26-dashboard{gap:16px}.r26-owner-layout{gap:14px}.r26-owner-layout .admin-detail-toolbar{padding:12px!important;flex-wrap:wrap!important}.r26-owner-layout .admin-detail-toolbar h1{font-size:1rem!important}.r26-disclosure-body{padding:10px}.r26-owner-layout .admin-detail-toolbar>.outline-button{font-size:.82rem}}
+@media(max-width:380px){.r26-owner-layout .admin-detail-toolbar{display:grid!important;grid-template-columns:1fr}.r26-owner-layout .admin-detail-toolbar>.outline-button{justify-self:start}}
