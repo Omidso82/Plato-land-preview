@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {footballGroupLabel,stageLabel} from '../src/publishedTournament.ts';
+import {footballGroupLabel,stageLabel,matchLabels} from '../src/publishedTournament.ts';
 test('football group label is presentation-only and bounded',()=>{
   assert.deepEqual(Array.from({length:8},(_,i)=>footballGroupLabel('football','G'+(i+1))),['A','B','C','D','E','F','G','H']);
   for(const id of ['A','G9','G10','other'])assert.equal(footballGroupLabel('football',id),id);
@@ -23,4 +23,21 @@ test('publication only displays projected seeds, standings and real bracket; adm
   assert.match(admin,/footballGroupLabel\(data\.rules\.game_code,group\.groupId\)/);
   assert.match(admin,/kind:'playoff',groupId:group\.groupId/);
   assert.match(admin,/kind:'tie',groupId:group\.groupId/);
+});
+
+test('resolved rank label replaces placeholder without changing the rank-plan slot',()=>{
+  const rankSlot={kind:'group_rank',groupId:'A',rank:1};
+  const match={slots:[rankSlot,{kind:'group_rank',groupId:'B',rank:2}]};
+  assert.deepEqual(matchLabels(match),['رتبهٔ 1 گروه A','رتبهٔ 2 گروه B']);
+  const entrant={publicId:'SYN1',displayName:'Test Winner',platoId:'SYN-ID'};
+  assert.deepEqual(matchLabels({...match,slots:[{...rankSlot,entrant},match.slots[1]]}),['Test Winner','رتبهٔ 2 گروه B']);
+  assert.deepEqual(matchLabels(match),['رتبهٔ 1 گروه A','رتبهٔ 2 گروه B']);
+});
+test('dedicated football dashboard displays secured status independently of official qualification',()=>{
+  const dashboard=readFileSync(new URL('../src/FootballPublicDashboard.tsx',import.meta.url),'utf8');
+  assert.match(dashboard,/!detail\.groupFinalized&&group\.securedQualifiers\?\.some\(entrant=>entrant\.publicId===row\.entrant\.publicId\)/);
+  assert.match(dashboard,/صعود قطعی/);
+  assert.match(dashboard,/group\.qualifiers\.map/);
+  assert.match(dashboard,/Identity entrant=\{a\.entrant\}/);
+  assert.match(dashboard,/entrant\?\.platoId/);
 });
