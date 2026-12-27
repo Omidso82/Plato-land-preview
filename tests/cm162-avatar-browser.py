@@ -9,7 +9,7 @@ user={'id':uid,'aud':'authenticated','role':'authenticated','email_confirmed_at'
 def seg(v):return base64.urlsafe_b64encode(json.dumps(v).encode()).decode().rstrip('=')
 token='.'.join([seg({'alg':'HS256'}),seg({'sub':uid,'exp':int(time.time())+3600}),'fixture'])
 session={'access_token':token,'refresh_token':'fixture','expires_at':int(time.time())+3600,'expires_in':3600,'token_type':'bearer','user':user}
-png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0uQAAAAASUVORK5CYII=')
+png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGO8N1uZgRTARJLqUQ2jGoaUBgAfngG8ti4+zQAAAABJRU5ErkJggg==')
 def verify(browser,width):
  context=browser.new_context(viewport={'width':width,'height':844},is_mobile=True,has_touch=True)
  state={'http':200,'patchfail':False,'readfail':False,'body':None,'stored':None,'uploads':0,'patches':0}
@@ -64,7 +64,7 @@ def verify(browser,width):
  assert state['uploads']==0 and 'محتوای فایل' in feedback.inner_text();mark('content signature rejects disguised SVG')
  state['http']=429
  select('from-android.png','application/octet-stream',png,'error')
- assert state['uploads']==1 and state['patches']==0 and '۱۰ ثانیه' in feedback.inner_text()
+ assert state['uploads']==1 and state['patches']==0 and '۱۰ ثانیه' in feedback.inner_text(),(state['uploads'],state['patches'],feedback.inner_text())
  expect(feedback.locator('img')).to_be_visible();mark('generic Android MIME + thumbnail + rate-limit feedback')
  state['http']=200;state['patchfail']=True
  select('metadata-fail.png','image/png',png,'error')
