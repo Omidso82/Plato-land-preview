@@ -62,6 +62,7 @@ INSERT INTO rewards.identity_links SELECT id,id,plato_id,plato_id,now()-interval
 INSERT INTO rewards.scoring_rules(rule_key,enabled) VALUES('daily_activity',true);
 INSERT INTO rewards.scoring_rule_versions(rule_id,version,points,frequency,conditions,effective_from) SELECT id,1,10,'daily','{}',now()-interval '1 year' FROM rewards.scoring_rules;
 \ir ../supabase/migrations/20261226140000_club_referrals_profiles.sql
+\ir ../supabase/migrations/20261227075910_club_directory_sort_20261227.sql
 CREATE FUNCTION public.fixture_assert(ok boolean,msg text) RETURNS void LANGUAGE plpgsql AS $$BEGIN IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION 'FAIL: %',msg; END IF; END$$;
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
@@ -125,3 +126,31 @@ SET ROLE anon;
 DO $$BEGIN BEGIN PERFORM public.rewards_club_directory(); RAISE EXCEPTION 'anon unexpectedly allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END$$;
 RESET ROLE;
 SELECT 'CM154_SYNTHETIC_DB_PASS';
+
+-- Add synthetic players only after all older tests so existing fixture counts remain stable.
+INSERT INTO public.profiles(id,display_name,plato_id,avatar_url,email)
+SELECT md5('sort-fixture-'||i)::uuid,CASE i WHEN 1 THEN 'پگاه' WHEN 2 THEN 'بهرام' WHEN 3 THEN 'یاس' WHEN 4 THEN 'الف' ELSE 'Alpha '||lpad(i::text,2,'0') END,'sort_'||lpad(i::text,2,'0'),null,'synthetic@example.invalid' FROM generate_series(1,24) i;
+INSERT INTO rewards.players SELECT id,id,'active' FROM public.profiles WHERE plato_id LIKE 'sort_%';
+INSERT INTO rewards.wallets(player_id,lifetime_earned) SELECT id,substring(plato_id from 6)::int FROM public.profiles WHERE plato_id LIKE 'sort_%';
+INSERT INTO rewards.auth_account_projection SELECT id,now()-interval '1 month',null,null,now()-interval '1 month' FROM public.profiles WHERE plato_id LIKE 'sort_%';
+INSERT INTO rewards.identity_links SELECT id,id,plato_id,plato_id,now()-interval '1 month',now()-interval '1 month',null FROM public.profiles WHERE plato_id LIKE 'sort_%';
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+SELECT public.fixture_assert((SELECT plato_id='sort_24' FROM public.rewards_club_directory_sorted('sort_',0,'points_desc') LIMIT 1),'highest first across whole list');
+SELECT public.fixture_assert((SELECT plato_id='sort_01' FROM public.rewards_club_directory_sorted('sort_',0,'points_asc') LIMIT 1),'lowest first');
+SELECT public.fixture_assert((SELECT plato_id='sort_04' FROM public.rewards_club_directory_sorted('sort_',0,'name_asc') LIMIT 1),'Persian alphabetical first');
+SELECT public.fixture_assert((SELECT plato_id='sort_24' FROM public.rewards_club_directory_sorted('sort_',0,'name_desc') LIMIT 1),'reverse alphabetical first');
+SELECT public.fixture_assert((SELECT plato_id='sort_01' FROM public.rewards_club_directory_sorted('sort_',0,'id_asc') LIMIT 1),'ID alphabetical');
+SELECT public.fixture_assert((SELECT count(*)=21 FROM public.rewards_club_directory_sorted('sort_',0,'points_desc')),'lookahead');
+SELECT public.fixture_assert((SELECT count(*)=4 FROM public.rewards_club_directory_sorted('sort_',20,'points_desc')),'final page');
+SELECT public.fixture_assert((SELECT plato_id='sort_04' FROM public.rewards_club_directory_sorted('sort_',20,'points_desc') LIMIT 1),'global ordering before offset');
+SELECT public.fixture_assert((SELECT count(DISTINCT plato_id)=24 FROM ((SELECT plato_id FROM public.rewards_club_directory_sorted('sort_',0,'points_desc') LIMIT 20) UNION ALL SELECT plato_id FROM public.rewards_club_directory_sorted('sort_',20,'points_desc')) pages),'no duplicate or missing players across visible pages');
+SELECT public.fixture_assert((SELECT count(*)=1 FROM public.rewards_club_directory_sorted('پگاه',0,'name_asc')),'Persian name search');
+DO $$BEGIN BEGIN PERFORM public.rewards_club_directory_sorted('',0,'invalid'); RAISE EXCEPTION 'invalid sorting unexpectedly allowed'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'Invalid sort' THEN RAISE; END IF; END; END$$;
+SELECT set_config('request.jwt.claim.sub','',false);
+DO $$BEGIN BEGIN PERFORM public.rewards_club_directory_sorted('',0,'points_desc'); RAISE EXCEPTION 'unverified unexpectedly allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END$$;
+RESET ROLE;
+SET ROLE anon;
+DO $$BEGIN BEGIN PERFORM public.rewards_club_directory_sorted('',0,'points_desc'); RAISE EXCEPTION 'anon unexpectedly allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END$$;
+RESET ROLE;
+SELECT 'CLUB_DIRECTORY_SORT_DB_PASS';
