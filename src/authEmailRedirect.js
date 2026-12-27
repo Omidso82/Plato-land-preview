@@ -54,3 +54,17 @@ export function consumeSignupConfirmationCallback(callbackRef) {
 export function isPositiveAuthNotice(notice) {
   return /^(اگر این ایمیل|اگر حساب|حساب ساخته شد|ورود موفق|رمز عبور با موفقیت|ایمیل شما با موفقیت تأیید شد|درخواست ارسال دوباره ثبت شد|کد هشت‌رقمی تأیید به ایمیل فرستاده شد)/.test(String(notice || ''));
 }
+
+/** A failed callback is not a recovery session. Never display raw provider errors or token values. */
+export function passwordRecoveryLinkNotice(location) {
+  if (location?.hostname !== 'platoland.ir' || location.pathname !== '/account/') return '';
+  const query = new URLSearchParams(location.search || '');
+  const hash = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
+  const code = hash.get('error_code') || query.get('error_code');
+  const type = hash.get('type') || query.get('type');
+  const error = hash.get('error') || query.get('error');
+  if (type === 'recovery' && (error || code)) return 'لینک بازیابی معتبر نیست یا منقضی شده است. دوباره درخواست بازیابی رمز عبور بده.';
+  // Supabase's expired OTP redirect may omit the link type (signup or recovery).
+  if (code === 'otp_expired') return 'لینک ایمیل معتبر نیست یا منقضی شده است. دوباره لینک مربوط به حساب خود را درخواست کن.';
+  return '';
+}
