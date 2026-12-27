@@ -543,3 +543,39 @@ img,video{max-width:100%}
 .profile-action-links{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-block-end:16px;min-width:0}
 .profile-action-links:empty{display:none}
 .profile-action-links>.gold-button{max-width:100%;white-space:normal;text-align:center}
+
+/* CM160 — one mobile header orientation across public/account and internal panels.
+   Desktop navigation and permissions are unchanged. */
+.mobile-header-account{display:none}
+.mobile-nav[hidden]{display:none}
+.account-profile-page>.public-back-link+.page-heading{margin-block-start:18px;margin-block-end:20px}
+.account-profile-page>.page-heading>p:empty{display:none}
+@media(max-width:680px){
+ .site-header>.header-inner{direction:ltr;justify-content:space-between;height:auto;min-height:82px;padding:12px 14px;gap:8px}
+ .site-header .header-brand-stack{align-items:flex-start;min-width:0}
+ .site-header .brand{direction:ltr;display:grid;grid-template-columns:auto auto;column-gap:6px;row-gap:3px;align-items:center;text-align:left}
+ .site-header .brand-mark{width:35px;height:35px;border-radius:9px}
+ .site-header .brand-mark svg{width:21px;height:21px}
+ .site-header .brand-copy{display:contents}
+ .site-header .brand-copy strong{font-size:clamp(.9rem,4vw,1.25rem);letter-spacing:.025em;white-space:nowrap;color:#f8efda}
+ .site-header .brand-copy em{color:#efcd84}
+ .site-header .brand-copy small{grid-column:1/-1;direction:rtl;justify-self:center;text-align:center;font-size:.68rem;line-height:1.4;color:#bca16b}
+ .site-header .header-brand-stack>.header-account,.site-header .header-actions>.admin-link{display:none}
+ .site-header .header-actions{direction:ltr;flex-shrink:0;gap:6px}
+ .site-header .mobile-header-account,.site-header .mobile-menu-button{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:auto;min-width:44px;min-height:44px;padding:4px 8px;border:1px solid #775d36;border-radius:.6rem;background:transparent;color:#efcd84;font:inherit;font-size:.875rem;flex-shrink:0}
+ .site-header .mobile-header-account{padding:4px}
+ .site-header .mobile-header-account:has(img){border-color:transparent}
+ .site-header .mobile-header-account img{width:32px;height:32px;object-fit:cover;border-radius:50%}
+ .site-header .mobile-menu-button{direction:rtl;white-space:nowrap}
+ .site-header .mobile-menu-button[aria-expanded=true]{background:#edc982;color:#22180d}
+ .site-header .mobile-nav:not([hidden]){position:absolute;z-index:11;inset:calc(100% - 3px) 14px auto;direction:rtl;display:flex;padding:.35rem;border:1px solid #876737;border-radius:.85rem;background:#211b15;box-shadow:0 16px 25px #0007}
+ .site-header .mobile-nav button{min-height:44px;padding:.4rem .7rem;border:0;border-radius:.45rem;color:#f2e2bd;text-align:right;font:inherit}
+ .site-header .mobile-nav button:hover,.site-header .mobile-nav button:focus-visible{background:#e6bb6d22;color:#f5d28a}
+}
+@media(max-width:360px){
+ .site-header>.header-inner{gap:4px}
+ .site-header .brand-mark{width:29px;height:29px}
+ .site-header .brand-copy strong{font-size:13px}
+ .site-header .header-actions{gap:3px}
+ .site-header .mobile-header-account,.site-header .mobile-menu-button{padding:3px;min-width:40px}
+}

@@ -98,3 +98,11 @@
 @media(max-width:420px){.ra-page{gap:13px}.ra-hero{padding:13px;gap:11px}.ra-hero-icon{width:43px;height:43px}.ra-hero-main p{font-size:11px}.ra-hero-actions{justify-content:space-between;width:100%}.ra-check{grid-template-columns:30px minmax(0,1fr);gap:7px;padding:10px}.ra-check-icon{width:30px;height:30px}.ra-check .ra-state{grid-column:2;justify-self:start}.ra-page .ra-subnav>.outline-button{width:100%}.ra-page .form-panel>button{justify-self:stretch}.ra-sidebar{padding:10px}.ra-nav-item{gap:6px}.ra-nav-item>svg{display:none}}
 
 .ra-member-ledger-control,.ra-member-ledger{width:100%;min-width:0;max-width:100%;box-sizing:border-box}.ra-member-ledger{margin-top:.65rem;display:grid;gap:.45rem}.ra-member-ledger .ra-member-event{border:1px solid rgba(201,169,102,.3);border-radius:.5rem;padding:.5rem;min-width:0;overflow-wrap:anywhere}.ra-member-event summary{display:flex;align-items:center;justify-content:space-between;gap:.5rem;cursor:pointer}.ra-member-event summary span{flex:1;min-width:0;display:grid;gap:.2rem}.ra-member-event summary small{font-size:.78rem;line-height:1.55}.ra-member-event summary bdi{flex-shrink:0;font-weight:700}.ra-ledger-positive{color:#8edaaa}.ra-ledger-negative{color:#ffb1a7}.ra-member-event p{margin:.35rem 0}.ra-member-ledger-control .ra-member-ledger-toggle{width:100%}
+
+/* CM160 — keep the club heading full-width before status/refresh on phones. */
+@media(max-width:680px){
+ .ra-hero{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+ .ra-hero-main{width:100%;min-width:0}
+ .ra-hero-main h2{word-break:normal;overflow-wrap:normal}
+ .ra-hero-actions{width:100%;justify-content:space-between}
+}
