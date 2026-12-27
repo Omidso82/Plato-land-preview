@@ -5,6 +5,7 @@ import {formatIranDate} from './iranDate';
 import './rewardsClubCommunity.css';
 
 type Row=Record<string,unknown>;
+type DirectorySort='points_desc'|'points_asc'|'name_asc'|'name_desc'|'id_asc';
 const fa=new Intl.NumberFormat('fa-IR');
 const n=(value:unknown)=>Number.isFinite(Number(value))?fa.format(Number(value)):'—';
 const str=(v:unknown)=>typeof v==='string'?v:'';
@@ -37,12 +38,13 @@ function Portrait({id,hasPhoto}:{id:string;hasPhoto:boolean}){
  return <span className="cc-portrait">{src?<img src={src} alt="عکس پروفایل" onError={()=>setSrc('')}/>:<UserRound size={29} aria-hidden="true"/>}</span>;
 }
 function MemberDirectory(){
+ const [sort,setSort]=useState<DirectorySort>('points_desc');
  const [search,setSearch]=useState(''),[committed,setCommitted]=useState(''),[page,setPage]=useState(0),[list,setList]=useState<Row[]>([]),[selected,setSelected]=useState(''),[profile,setProfile]=useState<Row|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const seq=useRef(0);
  useEffect(()=>{if(selected)return;const t=++seq.current;setBusy(true);setError('');setList([]);
-  void rpc('rewards_club_directory',{p_search:committed,p_offset:page*20}).then(v=>{if(t===seq.current)setList(rows(v));}).catch(e=>{if(t===seq.current)setError(friendly(e));}).finally(()=>{if(t===seq.current)setBusy(false);});
+  void rpc('rewards_club_directory_sorted',{p_search:committed,p_offset:page*20,p_sort:sort}).then(v=>{if(t===seq.current)setList(rows(v));}).catch(e=>{if(t===seq.current)setError(friendly(e));}).finally(()=>{if(t===seq.current)setBusy(false);});
   return()=>{seq.current++;};
- },[committed,page,selected]);
+ },[committed,page,selected,sort]);
  useEffect(()=>{if(!selected)return;const t=++seq.current;setBusy(true);setError('');setProfile(null);
   void rpc('rewards_club_member_profile',{p_plato_id:selected}).then(v=>{if(t===seq.current&&v&&typeof v==='object')setProfile(v as Row);}).catch(e=>{if(t===seq.current)setError(friendly(e));}).finally(()=>{if(t===seq.current)setBusy(false);});
   return()=>{seq.current++;};
@@ -53,6 +55,7 @@ function MemberDirectory(){
     <h3>امتیازها از کجا آمده‌اند؟</h3><div className="cc-categories">{rows(profile.categories).length?rows(profile.categories).map(r=><div key={str(r.kind)}><span>{category[str(r.kind)]||'سایر امتیازها'}</span><bdi>{n(r.points)}</bdi></div>):<p>هنوز امتیازی ثبت نشده است.</p>}</div>
     <h3><Trophy size={18}/> افتخارات مسابقات</h3>{rows(profile.honors).length?<div className="cc-honors">{rows(profile.honors).map((r,i)=><article key={i}><Trophy size={22}/><div><strong>{str(r.title)}</strong><small>{date(r.date)}</small></div><span>{({1:'قهرمان',2:'مقام دوم',3:'مقام سوم'} as Record<number,string>)[Number(r.placement)]}</span></article>)}</div>:<p className="cc-muted">افتخار رسمی ثبت‌شده‌ای وجود ندارد.</p>}</>}
   </>:<><form className="cc-search" onSubmit={e=>{e.preventDefault();setPage(0);setCommitted(search.trim());}}><label htmlFor="cc-search">جستجوی نام یا Plato ID</label><div><input id="cc-search" value={search} maxLength={80} onChange={e=>setSearch(e.target.value)} placeholder="نام یا Plato ID"/><button type="submit" className="cc-primary"><Search size={17}/> جستجو</button></div></form>
+    <div className="cc-sort"><label htmlFor="cc-directory-sort">مرتب‌سازی</label><select id="cc-directory-sort" value={sort} onChange={e=>{setPage(0);setSort(e.target.value as DirectorySort);}}><option value="points_desc">بیشترین امتیاز</option><option value="points_asc">کمترین امتیاز</option><option value="name_asc">نام (الف تا ی / A تا Z)</option><option value="name_desc">نام (ی تا الف / Z تا A)</option><option value="id_asc">Plato ID (A تا Z)</option></select></div>
     <div className="cc-member-list">{list.slice(0,20).map(r=><button type="button" className="cc-member" key={str(r.plato_id)} onClick={()=>setSelected(str(r.plato_id))}><span className="cc-initial" aria-hidden="true"><UserRound size={22}/></span><span className="cc-member-name"><strong>{str(r.display_name)}</strong><bdi dir="ltr">{str(r.plato_id)}</bdi></span><span className="cc-member-score"><strong>{n(r.points)}</strong><small>امتیاز</small></span><ChevronLeft size={19}/></button>)}</div>
     {!busy&&!error&&!list.length&&<p className="cc-muted">بازیکنی پیدا نشد.</p>}<Pager page={page} more={list.length>20} busy={busy} onPage={setPage}/></>}
   {busy&&<p role="status">در حال دریافت…</p>}{error&&<p role="alert" className="cc-error">{error}</p>}
