@@ -1,0 +1,8 @@
+# CM162 — Mobile profile avatar upload reliability
+Date: 2026-12-27 · Owner approved · IR only
+## Evidence
+Report: a selected image under 10 MiB did not appear in the S93 account. Read-only profile check confirmed account email verified, not banned, no stored avatar. Exact CM155 service and unauthenticated route verified (Ops #685). The specific failure of the user's original image is not established.
+## Changes
+Keep automatic upload upon selection. Persistent inline selected filename, prepared JPEG preview, compression/upload/profile registration/verification progress, and explicit success or actionable failure. Android generic MIME/aliases and native browser-decodable AVIF/HEIC/HEIF supported, with content-signature checks preventing arbitrary documents/SVG from reaching decoder. HEIC decode still depends on browser; clear JPG guidance on unsupported devices. 10 MiB input, 500 KiB JPEG, 1024 edge, 64 MP existing limit retained. IR route unchanged, only re-encoded image uploaded. No removal of older objects, no DB/schema/service/R2 changes. Verified receipt and profile update required before success; separate status when stored but remote display is not verified. Timeout, in-flight duplicate guard, account-switch cleanup, and explicit rate-limit/auth/format/server errors. Existing profile save and public membership remain intact.
+## Acceptance
+Unit checks plus synthetic browser fixtures in Chromium and WebKit verify size, content, generic MIME, preview, rate-limit, profile registration failure, display verification failure and success. No production writes during tests. Real-device S93 retest required after release; production receipt recorded separately.
