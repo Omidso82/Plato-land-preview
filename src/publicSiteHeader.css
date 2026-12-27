@@ -150,3 +150,6 @@
  .public-back-row>.public-back-link{margin-inline-start:0!important;}
  .public-common-footer{width:calc(100% - 28px);}
 }
+
+/* CM160 — consistent separation of back navigation and page heading. */
+.public-back-row{margin-block-end:18px}
