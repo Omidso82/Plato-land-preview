@@ -19,6 +19,7 @@ try:
    invited=False
    name='بازیکن نمونه بسیار طولانی برای بررسی نمایش راست‌چین'
    player={'display_name':name,'plato_id':'fixture_long_id_123456789','points':180}
+   directory=[player]+[{'display_name':f'Member {i:02d}','plato_id':f'member_{i:02d}','points':i} for i in range(1,25)]
    def response(route):
     global approved,invited
     req=route.request
@@ -30,7 +31,13 @@ try:
     rpc=url.path.rsplit('/',1)[-1]
     body=req.post_data_json if req.method=='POST' else {}
     calls.append((rpc,body))
-    if rpc=='rewards_club_directory':data=[player]
+    if rpc=='rewards_club_directory_sorted':
+     assert body['p_sort'] in ('points_desc','points_asc','name_asc','name_desc','id_asc')
+     search=body['p_search'].lower()
+     found=[p for p in directory if search in p['display_name'].lower() or search in p['plato_id'].lower()]
+     mode=body['p_sort'];key=(lambda p:p['points']) if mode.startswith('points') else (lambda p:p['display_name'].lower()) if mode.startswith('name') else (lambda p:p['plato_id'].lower())
+     found.sort(key=key,reverse=mode.endswith('desc'))
+     offset=body['p_offset'];data=found[offset:offset+21]
     elif rpc=='rewards_club_member_profile':data={**player,'has_photo':True,'categories':[{'kind':'daily_activity','points':100},{'kind':'referral','points':80}],'honors':[{'title':'مسابقه نمونه','placement':1,'date':'2026-12-01T00:00:00Z'}]}
     elif rpc=='rewards_my_referrals':data=[{'invited_plato_id':'friend123','state':'approved','streak_days':3,'requested_at':'2026-12-25T00:00:00Z'}] if invited else []
     elif rpc=='rewards_submit_referral':invited=True;data='fixture-referral'
@@ -43,9 +50,27 @@ try:
    page.goto(base+'/'+html.name)
    page.get_by_role('button',name='بازیکنان باشگاه').click()
    page.get_by_text(name,exact=True).wait_for()
+   sort=page.locator('#cc-directory-sort')
+   assert sort.input_value()=='points_desc'
+   assert page.locator('.cc-member').count()==20
+   assert page.locator('.cc-member').first.inner_text().find(name)>=0
+   page.get_by_role('button',name='بعدی').click()
+   page.wait_for_function("()=>document.querySelectorAll('.cc-member').length===5")
+   assert any(r=='rewards_club_directory_sorted' and v['p_offset']==20 and v['p_sort']=='points_desc' for r,v in calls)
+   sort.select_option('points_asc')
+   page.get_by_text('Member 01',exact=True).wait_for()
+   assert 'Member 01' in page.locator('.cc-member').first.inner_text()
+   assert not page.get_by_role('button',name='قبلی').is_enabled()
+   for mode in ('name_asc','name_desc','id_asc','points_desc'):
+    with page.expect_response(lambda res: 'rewards_club_directory_sorted' in res.url and res.request.method=='POST'):
+     sort.select_option(mode)
+    assert any(r=='rewards_club_directory_sorted' and v['p_sort']==mode and v['p_offset']==0 for r,v in calls)
+   assert page.evaluate("()=>{const r=document.querySelector('#cc-directory-sort').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1}")
    page.locator('#cc-search').fill('fixture')
-   page.get_by_role('button',name='جستجو',exact=True).click()
-   page.wait_for_function("()=>!!document.querySelector('.cc-member')")
+   with page.expect_response(lambda res: 'rewards_club_directory_sorted' in res.url and res.request.method=='POST'):
+    page.get_by_role('button',name='جستجو',exact=True).click()
+   page.wait_for_function("()=>document.querySelectorAll('.cc-member').length===1")
+   assert any(r=='rewards_club_directory_sorted' and v['p_search']=='fixture' and v['p_sort']=='points_desc' and v['p_offset']==0 for r,v in calls)
    page.locator('.cc-member').click()
    page.get_by_text('افتخارات مسابقات',exact=True).wait_for()
    assert page.get_by_text('قهرمان',exact=True).count()==1
