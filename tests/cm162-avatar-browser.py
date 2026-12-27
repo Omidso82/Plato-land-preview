@@ -16,6 +16,7 @@ def verify(browser,width):
  cors={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type,apikey,x-client-info,prefer,accept-profile,content-profile,x-supabase-api-version','access-control-allow-methods':'GET,POST,PATCH,OPTIONS'}
  def route(r):
   u=urlparse(r.request.url)
+  if u.scheme in ('blob','data'):r.continue_();return
   if u.hostname=='fixture.invalid':
    if r.request.method=='OPTIONS':r.fulfill(status=204,headers=cors);return
    if u.path=='/auth/v1/user':result=user

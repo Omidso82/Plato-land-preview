@@ -45,24 +45,46 @@ export function sniffAvatarType(bytes) {
   return '';
 }
 
-async function decodeAvatar(file) {
-  // Image fallback works on browsers without createImageBitmap (including older iOS).
-  const detected = sniffAvatarType(await file.slice(0,256).arrayBuffer());
-  if (!detected) throw new Error('محتوای فایل یک تصویر معتبر نیست؛ عکس دیگری انتخاب کن.');
-  const url = URL.createObjectURL(new Blob([file],{type:detected}));
+// Read bytes once; normalize the Blob MIME for mobile pickers. Use a local data URL as a
+// fallback if a WebKit/embedded browser cannot decode an object URL. Nothing is uploaded here.
+function loadImage(src) {
   const image = new Image();
+  return new Promise((resolve,reject)=>{
+    const finish=(fn)=>()=>{clearTimeout(timer);image.onload=null;image.onerror=null;fn();};
+    const timer=setTimeout(()=>finish(reject)(),12000);
+    image.onload=finish(()=>resolve(image));
+    image.onerror=finish(reject);
+    image.src=src;
+  });
+}
+function localDataUrl(blob) {
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    const done=(fn)=>()=>{clearTimeout(timer);reader.onload=null;reader.onerror=null;reader.onabort=null;fn();};
+    const timer=setTimeout(()=>{done(reject)();reader.abort();},12000);
+    reader.onload=done(()=>resolve(reader.result));
+    reader.onerror=done(reject);
+    reader.onabort=done(reject);
+    reader.readAsDataURL(blob);
+  });
+}
+async function decodeAvatar(file) {
+  const bytes=await file.arrayBuffer();
+  const detected=sniffAvatarType(bytes.slice(0,256));
+  if(!detected)throw new Error('محتوای فایل یک تصویر معتبر نیست؛ عکس دیگری انتخاب کن.');
+  const normalized=new Blob([bytes],{type:detected});
+  const url=URL.createObjectURL(normalized);
   try {
-    await new Promise((resolve, reject) => {
-      const finish = (fn) => () => {clearTimeout(timer);image.onload=null;image.onerror=null;fn();};
-      const timer=setTimeout(()=>finish(reject)(),20000);
-      image.onload = finish(resolve);
-      image.onerror = finish(reject);
-      image.src = url;
-    });
-    return { image, dispose: () => URL.revokeObjectURL(url) };
+    const image=await loadImage(url);
+    return {image,dispose:()=>URL.revokeObjectURL(url)};
   } catch {
     URL.revokeObjectURL(url);
-    throw new Error(detected==='image/heic'||detected==='image/heif'?'این مرورگر نمی‌تواند عکس HEIC/HEIF را بخواند؛ عکس را با فرمت JPG ذخیره و دوباره انتخاب کن.':'مرورگر نتوانست عکس را بخواند؛ یک عکس معتبر دیگر انتخاب کن.');
+    try {
+      const image=await loadImage(await localDataUrl(normalized));
+      return {image,dispose:()=>{image.src='';}};
+    }catch{
+      throw new Error(detected==='image/heic'||detected==='image/heif'?'این مرورگر نمی‌تواند عکس HEIC/HEIF را بخواند؛ عکس را با فرمت JPG ذخیره و دوباره انتخاب کن.':'مرورگر نتوانست عکس را بخواند؛ یک عکس معتبر دیگر انتخاب کن.');
+    }
   }
 }
 
