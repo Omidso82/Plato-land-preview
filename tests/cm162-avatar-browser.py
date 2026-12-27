@@ -1,6 +1,7 @@
-"""CM162 real browser selection/compression and upload states. Every backend call is intercepted."""
-import base64,json,time
-from urllib.parse import urlparse
+"""CM162 real browser selection/compression and upload states. Auth is intercepted; image bytes travel via an isolated loopback HTTP server."""
+import base64,json,re,time,threading
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from urllib.parse import urlparse,parse_qs
 from playwright.sync_api import sync_playwright,expect
 base='http://127.0.0.1:4173'
 uid='00000000-0000-4000-8000-000000000004'
@@ -30,23 +31,56 @@ def verify(browser,width):
    elif u.path=='/rest/v1/rpc/current_user_role':result='player'
    else:result=[]
    r.fulfill(json=result,headers=cors);return
-  if u.hostname=='plato-land-media-pages.pages.dev' and u.path=='/api/profile-avatar':
-   if r.request.method=='OPTIONS':r.fulfill(status=204,headers=cors);return
-   if r.request.method=='POST':
-    state['uploads']+=1
-    assert r.request.headers.get('authorization')=='Bearer '+token
-    body=r.request.post_data_buffer
-    assert r.request.headers.get('content-type')=='image/jpeg' and body[:3]==b'\xff\xd8\xff' and len(body)<=500*1024
+  r.abort()
+ # Route only remote HTTP(S); leave object/data URLs and actual loopback wire requests untouched.
+ context.route(re.compile(r'^https?://(?!127\.0\.0\.1(?::|/))'),route)
+ class MediaHandler(BaseHTTPRequestHandler):
+  def log_message(self,*args): pass
+  def send_data(self,status,body=b'',typ='application/json'):
+   self.send_response(status)
+   self.send_header('Content-Type',typ)
+   self.send_header('Content-Length',str(len(body)))
+   self.send_header('Access-Control-Allow-Origin',base)
+   self.send_header('Access-Control-Allow-Headers','authorization,content-type')
+   self.send_header('Access-Control-Allow-Methods','GET,POST,OPTIONS')
+   self.send_header('Cache-Control','no-store')
+   self.end_headers()
+   if body:self.wfile.write(body)
+  def do_OPTIONS(self):
+   self.send_data(204)
+  def do_POST(self):
+   state['uploads']+=1
+   # Unlike Playwright's WebKit request interceptor, the actual HTTP socket observes Blob bytes.
+   try:
+    n=int(self.headers.get('Content-Length','0'))
+    assert urlparse(self.path).path=='/api/profile-avatar'
+    assert self.headers.get('Authorization')=='Bearer '+token
+    assert self.headers.get('Content-Type')=='image/jpeg' and 0<n<=500*1024
+    body=self.rfile.read(n)
+    assert len(body)==n and body[:3]==b'\xff\xd8\xff'
     state['body']=body
-    if state['http']!=200:r.fulfill(status=state['http'],json={'error':'fixture'},headers=cors);return
-    r.fulfill(json={'ok':True,'key':key,'size':len(body)},headers=cors);return
-   if r.request.method=='GET':
-    if state['readfail']:r.fulfill(status=503,headers=cors);return
-    r.fulfill(body=state['body'],content_type='image/jpeg',headers=cors);return
-  if u.hostname=='127.0.0.1':r.continue_()
-  else:r.abort()
- context.route('**/*',route)
- context.add_init_script("localStorage.setItem('sb-fixture-auth-token',"+json.dumps(json.dumps(session))+");")
+   except Exception as e:
+    state['wire_errors'].append(str(e) or 'invalid wire body')
+    self.send_data(400,b'{"error":"invalid wire body"}');return
+   if state['http']!=200:self.send_data(state['http'],b'{"error":"fixture"}');return
+   self.send_data(200,json.dumps({'ok':True,'key':key,'size':len(body)}).encode())
+  def do_GET(self):
+   assert urlparse(self.path).path=='/api/profile-avatar'
+   assert self.headers.get('Authorization')=='Bearer '+token
+   assert parse_qs(urlparse(self.path).query).get('key')==[key]
+   if state['readfail'] or not state['body']:self.send_data(503);return
+   self.send_data(200,state['body'],'image/jpeg')
+ state['wire_errors']=[]
+ httpd=ThreadingHTTPServer(('127.0.0.1',0),MediaHandler)
+ thread=threading.Thread(target=httpd.serve_forever,daemon=True);thread.start()
+ local='http://127.0.0.1:'+str(httpd.server_port)+'/api/profile-avatar'
+ # Keep the application-selected URL, headers, method and body intact until this fixture boundary.
+ # Only the test host is substituted; no production requests can leave the browser.
+ context.add_init_script("localStorage.setItem('sb-fixture-auth-token',"+json.dumps(json.dumps(session))+");"
+  +"const originalFetch=window.fetch.bind(window);window.fetch=(input,init)=>{"
+  +"const url=typeof input==='string'?new URL(input,location.href):null;"
+  +"if(url&&url.origin==='https://plato-land-media-pages.pages.dev'&&url.pathname==='/api/profile-avatar')return originalFetch("+json.dumps(local)+"+url.search,init);"
+  +"return originalFetch(input,init);};")
  page=context.new_page()
  page.goto(base+'/account/?page=profile',wait_until='domcontentloaded')
  picker=page.locator('#profile-avatar-input')
@@ -80,8 +114,10 @@ def verify(browser,width):
  assert 'با موفقیت' in feedback.inner_text() and state['stored']==key
  page.wait_for_timeout(3200)
  expect(feedback).to_have_attribute('data-phase','success')
- mark('verified photo and persistent success')
+ assert not state['wire_errors'],state['wire_errors']
+ mark('verified photo and persistent success; actual HTTP JPEG bytes')
  context.close()
+ httpd.shutdown();httpd.server_close();thread.join(timeout=3)
 with sync_playwright() as p:
  for engine in (p.chromium,p.webkit):
   browser=engine.launch()
