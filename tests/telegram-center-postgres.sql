@@ -14,20 +14,32 @@ create table public.plato_land_active_ids_reports(archive_date text,plato_ids te
 create table public.plato_land_series3_telegram_delivery_history(destination text,status text,created_at timestamptz);
 create table public.plato_land_series4_telegram_delivery_history(destination text,status text,created_at timestamptz);
 create table public.plato_id_scanner_telegram_deliveries(destination_key text,delivery_status text,created_at timestamptz);
-create table rewards.players(id uuid,status text);
-create table rewards.activity_events(player_id uuid,status text,event_type text,activity_date date);
-create table rewards.point_transactions(delta_earned bigint,created_at timestamptz);
+create table rewards.players(id uuid,status text,created_at timestamptz default now());
+create table rewards.activity_events(id uuid,player_id uuid,status text,event_type text,activity_date date);
+create table rewards.point_transactions(id uuid,player_id uuid,event_id uuid,delta_earned bigint,created_at timestamptz,reason text);
+create table rewards.cm113_event_details(event_id uuid,public_title text);
+create table rewards.referrals_cm154(requested_at timestamptz,award_transaction_id uuid);
+create table rewards.scanner_activity_receipts(activity_date date,status text,normalized_ids text[],result jsonb);
+create table rewards.persian_calendar(archive_date text,gregorian_date date);
+create table rewards.reward_requests(delivered_at timestamptz);
 create table rewards.reward_catalog(id uuid,name text,description text,points_required bigint,enabled boolean,starts_at timestamptz,ends_at timestamptz,unit_cost numeric);
 insert into public.tournaments(id,title,status) values('22222222-2222-2222-2222-222222222222','Public Cup','published'),('33333333-3333-3333-3333-333333333333','PRIVATE DRAFT','draft');
 insert into public.site_news values('44444444-4444-4444-4444-444444444444','Public news','Summary','Body',null,'published',null,null,now()),('55555555-5555-5555-5555-555555555555','PRIVATE DRAFT','Summary','Body',null,'draft',null,null,now());
 insert into rewards.reward_catalog values('66666666-6666-6666-6666-666666666666','Prize','Description',50,true,null,null,123456);
 \ir ../supabase/migrations/20261226125000_telegram_center_reporting.sql
+\ir ../supabase/migrations/20261228160000_telegram_center_club_reports.sql
+insert into rewards.players(id,status) values('11111111-1111-1111-1111-111111111111','active');
+insert into rewards.activity_events values('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111','eligible','daily_activity','2025-01-05');
+insert into rewards.point_transactions values('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','11111111-1111-1111-1111-111111111111','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',10,'2025-01-06 07:00:00+03:30','Daily activity award');
+insert into rewards.scanner_activity_receipts values('2025-01-05','processed',array['ABC','abc'],'{"duplicate":1,"review":0}');
+
 do $$begin
- if has_function_privilege('authenticated','private.telegram_center_source(text,text)','EXECUTE') or has_table_privilege('authenticated','private.telegram_center_delivery','SELECT') then raise exception 'browser role access';end if;
+ if has_function_privilege('authenticated','private.telegram_center_club_source(text)','EXECUTE') or has_function_privilege('authenticated','private.telegram_center_source(text,text)','EXECUTE') or has_table_privilege('authenticated','private.telegram_center_delivery','SELECT') then raise exception 'browser role access';end if;
 end$$;
 set role p08_ir_service;
 select set_config('request.jwt.claim.sub','77777777-7777-7777-7777-777777777777',false);
 do $$begin
+ begin perform private.telegram_center_club_source('2025-01-05:2025-01-05:1:0');raise exception 'non-owner club read accepted';exception when insufficient_privilege then null;end;
  begin perform private.telegram_center_source('catalog','');raise exception 'non-owner read accepted';exception when insufficient_privilege then null;end;
  begin insert into private.telegram_center_delivery(template,selector,digest,part,destination,actor_id,state) values('club_activity','',repeat('a',64),0,'main_channel',auth.uid(),'reserved');raise exception 'non-owner insert accepted';exception when insufficient_privilege then null;end;
 end$$;
@@ -38,6 +50,12 @@ do $$begin
  if private.telegram_center_source('registration','33333333-3333-3333-3333-333333333333') is not null then raise exception 'draft event exposed';end if;
  if private.telegram_center_source('news','55555555-5555-5555-5555-555555555555') is not null then raise exception 'draft news exposed';end if;
  perform private.telegram_center_source('history','');
+ if (private.telegram_center_club_source('2025-01-05:2025-01-05:2047:1')#>>'{club,activity,points}')::int<>10 then raise exception 'event date lost';end if;
+ if (private.telegram_center_club_source('2025-01-06:2025-01-06:2047:1')#>>'{club,activity,points}')::int<>0 then raise exception 'late posting double counted';end if;
+ if (private.telegram_center_club_source('2025-01-06:2025-01-06:2047:1')#>>'{club,posting,0,points}')::int<>10 then raise exception 'posting date lost';end if;
+ if (private.telegram_center_club_source('2025-01-05:2025-01-05:2047:1')#>>'{club,scan,unique}')::int<>1 then raise exception 'scanner dedup failed';end if;
+ if private.telegram_center_club_source('2025-01-05:2025-01-05:2047:1')::text like '%11111111-1111%' then raise exception 'identity leaked';end if;
+ begin perform private.telegram_center_club_source('2025-01-05:2025-12-31:1:0');raise exception 'oversize accepted';exception when invalid_parameter_value then null;end;
 end$$;
 insert into private.telegram_center_delivery(template,selector,digest,part,destination,actor_id,state) values('club_activity','',repeat('a',64),0,'main_channel',auth.uid(),'reserved');
 insert into private.telegram_center_delivery(template,selector,digest,part,destination,actor_id,state) values('club_activity','',repeat('a',64),0,'main_channel',auth.uid(),'reserved') on conflict do nothing;
@@ -47,3 +65,4 @@ do $$declare n int;begin
  update private.telegram_center_delivery set state='unconfirmed' where state='sent';get diagnostics n=row_count;if n<>0 then raise exception 'finished send changed';end if;
 end$$;
 reset role;
+
