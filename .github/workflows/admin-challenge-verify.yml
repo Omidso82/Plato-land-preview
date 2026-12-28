@@ -1,0 +1,39 @@
+name: Admin challenge verification
+on:
+  pull_request:
+    paths:
+      - 'src/AdminChallenge.tsx'
+      - 'src/adminChallenge.css'
+      - 'src/Series3Gallery.tsx'
+      - 'src/RewardsH19.tsx'
+      - 'src/RewardsPlayerPanel.tsx'
+      - 'supabase/migrations/*admin_challenge*'
+      - 'tests/admin-challenge*'
+      - '.github/workflows/admin-challenge-verify.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test transaction and role boundaries
+        env:
+          PGPASSWORD: fixture
+        run: psql -h localhost -U postgres -d fixture -v ON_ERROR_STOP=1 -f tests/admin-challenge-postgres.sql
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build

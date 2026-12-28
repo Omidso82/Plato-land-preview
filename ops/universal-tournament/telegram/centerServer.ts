@@ -34,7 +34,7 @@ export function createCentralTelegramServer(connect:()=>Promise<GroupPgConnectio
    if(!centerTemplates.includes(template)||(['registration','predictions','prediction_results','prediction_ballots','news'].includes(template)?!uuid(selector):template==='active_ids'?!jalali(selector):template==='club_report'?!validClubSelector(selector):selector!==''))return reject(400,'قالب یا انتخاب معتبر نیست.');
    const packet=async()=>{
      // Authorize before any secondary read; use only server-selected source data.
-     const s=await transaction(async q=>(await q<{source:CenterSource}>(template==='club_report'?'select private.telegram_center_club_source($1) source':'select private.telegram_center_source($1,$2) source',template==='club_report'?[selector]:[template==='prediction_ballots'?'prediction_results':template,selector])).rows[0]?.source);
+     const s=await transaction(async q=>(await q<{source:CenterSource}>(template==='club_report'?'select private.telegram_center_club_source($1) source':template==='challenge_daily'||template==='challenge_monthly'?'select private.telegram_center_challenge_source($1) source':'select private.telegram_center_source($1,$2) source',template==='club_report'?[selector]:template==='challenge_daily'||template==='challenge_monthly'?[template]:[template==='prediction_ballots'?'prediction_results':template,selector])).rows[0]?.source);
      if(!s)return reject(404,'اطلاعات قابل انتشار یافت نشد.');
      let p:PredictionReport|undefined;
      if(template==='predictions'||template==='prediction_results'||template==='prediction_ballots'){
