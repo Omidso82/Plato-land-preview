@@ -1,18 +1,20 @@
 import {clubLines,type ClubReport} from './telegramCenterClub.ts';
 import type {PredictionRewardState,PredictionSpec,PredictionValue} from './universalPrediction.ts';
 
-export const centerTemplates=['registration','predictions','prediction_results','prediction_ballots','active_ids','club_activity','club_rewards','club_report','news'] as const;
+export const centerTemplates=['registration','predictions','prediction_results','prediction_ballots','active_ids','club_activity','club_rewards','club_report','challenge_daily','challenge_monthly','news'] as const;
 export type CenterTemplate=typeof centerTemplates[number];
 export const centerNames:Record<CenterTemplate,string>={
  registration:'اطلاعیه و ثبت‌نام مسابقه',predictions:'پیش‌بینی‌های باز و آینده',prediction_results:'نتایج و رتبه‌بندی پیش‌بینی',prediction_ballots:'فهرست رأی‌های بسته‌شده',
- active_ids:'گزارش آیدی‌های فعال',club_activity:'گزارش فعالیت باشگاه',club_rewards:'جوایز باشگاه',club_report:'گزارش سفارشی باشگاه',news:'اخبار و اطلاعیه‌ها'
+ active_ids:'گزارش آیدی‌های فعال',club_activity:'گزارش فعالیت باشگاه',club_rewards:'جوایز باشگاه',club_report:'گزارش سفارشی باشگاه',challenge_daily:'چالش ادمین‌ها — گزارش روزانه',challenge_monthly:'چالش ادمین‌ها — رتبه‌بندی ماهانه',news:'اخبار و اطلاعیه‌ها'
 };
 export type Choice={id:string;title:string};
 export type CenterCatalog={events:Choice[];predictionEvents:Choice[];news:Choice[];dates:Choice[]};
 export type CenterQuestion={id?:string;title:string;status:string;opens_at?:string|null;closes_at:string;is_open:boolean;is_scheduled?:boolean;spec:PredictionSpec;official_answer?:PredictionValue};
 export type ClosedBallot={questionId:string;name:string;platoId:string;answer:PredictionValue;officialAnswer?:PredictionValue|null};
 export type PredictionReport={questions:CenterQuestion[];reward:PredictionRewardState;closedBallots?:ClosedBallot[]};
-export type CenterSource={club?:ClubReport;title?:string;game?:string;description?:string;rules?:string;prize?:string;registrationOpen?:boolean;capacity?:number;registrationStart?:string;registrationEnd?:string;startsAt?:string;status?:string;ids?:string[];reportCount?:number;members?:number;dailyPlayers?:number;dailyEvents?:number;netPoints?:number;date?:string;rewards?:{name:string;description:string;points:number}[];summary?:string;body?:string;image?:string};
+type ChallengeRank={name:string;plato_id:string;played:number;wins:number;losses:number;completion_rate:number;best_streak:number};
+type ChallengeReport={start:string;end:string;played:number;pending:number;memberWins:number;adminWins:number;rank:ChallengeRank[];matches:{member_name:string;member_plato:string;admin_name:string;admin_plato:string;game:string;score:string;winner:string;points:number}[];prizes:{name:string;plato_id:string;kind:string;pip:number;delivered:boolean}[]};
+export type CenterSource={challenge?:ChallengeReport;club?:ClubReport;title?:string;game?:string;description?:string;rules?:string;prize?:string;registrationOpen?:boolean;capacity?:number;registrationStart?:string;registrationEnd?:string;startsAt?:string;status?:string;ids?:string[];reportCount?:number;members?:number;dailyPlayers?:number;dailyEvents?:number;netPoints?:number;date?:string;rewards?:{name:string;description:string;points:number}[];summary?:string;body?:string;image?:string};
 const clean=(x:unknown)=>typeof x==='string'?x.replace(/[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim():'';
 const amount=(x:unknown)=>typeof x==='number'&&Number.isFinite(x)?x.toLocaleString('fa-IR'):'—';
 const date=(x?:string|null)=>x&&Number.isFinite(Date.parse(x))?new Intl.DateTimeFormat('fa-IR-u-ca-persian',{timeZone:'Asia/Tehran',dateStyle:'medium',timeStyle:'short'}).format(new Date(x)):'';
@@ -97,6 +99,14 @@ export function renderCenterReport(template:CenterTemplate,selector:string,s:Cen
   const unique=new Map<string,string>();for(const x of s.ids??[])if(id(x)&&!unique.has(x.toLowerCase()))unique.set(x.toLowerCase(),x);
   if(!s.reportCount)return [];
   lines=['تاریخ: '+clean(s.date),'گزارش‌های دریافت‌شده: '+amount(s.reportCount),'تعداد آیدی منحصربه‌فرد: '+amount(unique.size),...Array.from(unique.values()).map(x=>'• '+x)];
+ }else if(template==='challenge_daily'||template==='challenge_monthly'){
+  const c=s.challenge;if(!c)return [];
+  const d=(value:string)=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{timeZone:'Asia/Tehran',dateStyle:'medium'}).format(new Date(value+'T12:00:00+03:30'));
+  lines=[d(c.start)+(c.end!==c.start?' تا '+d(c.end):''),'بازی‌های قطعی: '+amount(c.played),'در انتظار تعیین تکلیف: '+amount(c.pending),'برد اعضا: '+amount(c.memberWins),'برد ادمین‌ها: '+amount(c.adminWins)];
+  if(c.matches.length)lines.push('نتایج قطعی:',...c.matches.map(m=>clean(m.game)+' · '+clean(m.member_name)+id(m.member_plato)+' — '+clean(m.admin_name)+id(m.admin_plato)+' · '+clean(m.score)+' · برنده: '+clean(m.winner==='member'?m.member_name:m.admin_name)+' · '+amount(m.points)+' امتیاز'));
+  if(c.rank.length)lines.push('جدول ادمین‌ها:',...c.rank.map((r,i)=>amount(i+1)+'. '+clean(r.name)+id(r.plato_id)+' · '+amount(r.wins)+' برد، '+amount(r.losses)+' باخت · تکمیل '+amount(r.completion_rate)+'٪'));
+  if(c.prizes.length)lines.push('نشان‌ها و جوایز ثبت‌شده:',...c.prizes.map(r=>clean(r.name)+id(r.plato_id)+' · '+(({bronze:'برنز',silver:'نقره',gold:'طلا',monthly:'برترین ادمین ماه'} as Record<string,string>)[r.kind]??'جایزه')+' · '+amount(r.pip)+' پیپ · '+(r.delivered?'تحویل‌شده':'در انتظار تحویل')));
+  link='https://platoland.ir/#admin-challenge-home';
  }else if(template==='club_report'){
   if(!s.club)return [];
   lines=clubLines(s.club);

@@ -1,3 +1,4 @@
+import {AdminChallengePlayer} from './AdminChallenge';
 import React from 'react';
 import {ArrowRight,ArrowDownLeft,ArrowUpRight,ChevronDown,ChevronLeft,ChevronRight,Gift,History,RefreshCw,ShieldCheck,Wallet} from 'lucide-react';
 import {formatIranDate,formatIranDateTime} from './iranDate';
@@ -40,6 +41,7 @@ export default function RewardsPlayerPanel({playerStatus,wallet,catalog,requests
     </div>
     {status&&<p role="status" className="rp-feedback">{status}</p>}{error&&<p role="alert" className="rp-feedback rp-error">{safeError(error)}</p>}{notice&&<p role="status" className="rp-feedback rp-notice">{notice}</p>}
     {playerStatus&&<>
+      <AdminChallengePlayer/>
       <RewardsClubCommunity member={member&&verified} active={active}/>
       <section className="rp-section" aria-labelledby="rp-wallet-title">
         <h2 id="rp-wallet-title"><Wallet size={20} aria-hidden="true"/> کیف امتیاز</h2>

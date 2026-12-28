@@ -14,17 +14,18 @@ type RecordRow={digest:string;part:number;destination:Destination;state:string;c
 type Packet={clubFilters?:ClubFilter[];pages:string[];key:string;history:RecordRow[];destinations:Destination[]};
 type PreviousRecord={label:string;destination:string|null;state:string;part:number;created_at:string;source:string};
 type Catalog={catalog:CenterCatalog;destinations:Destination[];history:RecordRow[];previousHistory:PreviousRecord[];predictionEnabled:boolean};
-type Mode='tournaments'|'prediction'|'club'|'active'|'news'|'legacy'|'history';
+type Mode='tournaments'|'prediction'|'club'|'challenge'|'active'|'news'|'legacy'|'history';
 const modes:{key:Mode;label:string;description:string}[]=[
  {key:'tournaments',label:'مسابقات',description:'ثبت‌نام، قرعه، برنامه و نتایج'},
  {key:'prediction',label:'پیش‌بینی‌ها',description:'مهلت، جوایز و نتایج'},
  {key:'club',label:'باشگاه بازیکنان',description:'گزارش‌ساز فعالیت، امتیاز و جوایز'},
+ {key:'challenge',label:'چالش ادمین‌ها',description:'نتایج امروز و جدول ماهانه'},
  {key:'active',label:'آیدی‌های فعال',description:'گزارش روزانه'},
  {key:'news',label:'اخبار و اطلاعیه‌ها',description:'محتوای منتشرشده'},
  {key:'legacy',label:'مسابقات قبلی',description:'تخته‌نرد و مسیرهای قبلی'},
  {key:'history',label:'سوابق ارسال',description:'وضعیت ارسال و بررسی'}
 ];
-const available:Record<Exclude<Mode,'legacy'|'history'>,CenterTemplate[]>={tournaments:['registration'],prediction:['predictions','prediction_ballots','prediction_results'],club:['club_report'],active:['active_ids'],news:['news']};
+const available:Record<Exclude<Mode,'legacy'|'history'>,CenterTemplate[]>={tournaments:['registration'],prediction:['predictions','prediction_ballots','prediction_results'],club:['club_report'],challenge:['challenge_daily','challenge_monthly'],active:['active_ids'],news:['news']};
 const fa=(n:number)=>n.toLocaleString('fa-IR');
 const when=(s:string)=>new Date(s).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'});
 function History({rows,catalog}:{rows:RecordRow[];catalog?:CenterCatalog}){

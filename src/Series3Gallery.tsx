@@ -1,3 +1,4 @@
+import {AdminChallengePlayer} from './AdminChallenge';
 import {GroupInviteLink} from './GroupInvite';
 import React,{useEffect,useRef,useState} from 'react';
 import {Crown,UsersRound,ArrowUpRight,ArrowLeft,ChevronRight,Archive,PlayCircle,X,Volume2,VolumeX} from 'lucide-react';
@@ -182,6 +183,7 @@ export default function Series3Gallery({tournamentEntries = [], tournamentEntrie
    {showTournamentEntry ? <PublicSiteHeader current="tournaments" showSlogan/> : <TemporaryPageHeader backHref="/" backLabel="بازگشت به صفحه اصلی"/>}
    {showTournamentEntry && <section aria-label="عضویت در گروه پلاتولند" style={{margin:'0 auto 16px',width:'85%',maxWidth:420,boxSizing:'border-box',padding:10,border:'1px solid #b18b45',borderRadius:13,background:'linear-gradient(115deg,#322714,#141416)',display:'grid',gap:8}}><div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:8}}><span style={{width:32,height:32,display:'grid',placeItems:'center',borderRadius:10,background:'#3b301c',flexShrink:0}}><UsersRound size={19} color="#e4c77e"/></span><div><strong style={{color:'#f0d99f',fontSize:14}}>عضو خانواده پلاتولند شوید</strong></div></div><GroupInviteLink style={{display:'flex',alignItems:'center',justifyContent:'center',gap:8,padding:8,fontSize:13,borderRadius:9,background:'linear-gradient(120deg,#b48b43,#e4c77e)',color:'#17130b',fontWeight:900,textDecoration:'none'}}>عضویت در گروه Plato <ArrowUpRight size={17}/></GroupInviteLink></section>}
    {showTournamentEntry && <WeeklyGamePoll/>}
+   {showTournamentEntry && <AdminChallengePlayer home/>}
    {showTournamentEntry ? <TournamentDirectoryEntry entries={entries} activePending={series3StatusPending||tournamentEntriesPending} activeContent={activeContent}/> : activeContent}
    {!showTournamentEntry &&
    <section id="temporary-archive" aria-label="آرشیو مسابقات">{bfArchived===true&&<p><a href="/?page=black-friday" style={{color:"#f0d99f"}}>آرشیو تورنمنت بلک فرایدی</a></p>}
