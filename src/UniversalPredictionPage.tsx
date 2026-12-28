@@ -368,6 +368,16 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
       {id&&!legacy&&<button disabled={busy} onClick={()=>void run(async()=>{await api({kind:'registry'});setNotice('سوابق و رتبه‌ها ثبت شدند.');})}>ثبت سوابق فهرست قفل‌شده</button>}
     </section>}
     {owner&&doc&&reward&&<RewardEditor key={id+'|'+reward.revision+'|'+reward.locked} reward={reward} doc={doc} busy={busy} onDirty={dirty=>{setRewardDirty(dirty);setConfirmed(false);setRewardFeedback({})}} onSave={settings=>void run(async()=>{try{await api({kind:'save-reward-settings',settings,revision:reward.revision});await refresh();setRewardDirty(false);setRewardFeedback({notice:'قوانین و جوایز این مسابقه ذخیره شد.'})}catch(e){setRewardFeedback({error:(e as Error).message})}})} {...rewardFeedback}/>}
+    {owner&&doc&&reward?.locked&&<details className="p07-plan">
+      <summary>کنارگذاری حساب آزمایشی از نتایج این مسابقه</summary>
+      <p>رأی حذف نمی‌شود؛ فقط از آمار رسمی، ارزیابی، رتبه‌بندی و جایزه کنار گذاشته می‌شود. فقط پیش از ثبت نخستین ارزیابی امکان‌پذیر است.</p>
+      <form key={id} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const platoId=String(f.get('testId')??'').trim();const reason=String(f.get('testReason')??'').trim();if(!platoId||!reason||f.get('testConfirmed')!=='on')return;void run(async()=>{await api({kind:'exclude-test',platoId,reason,confirmed:true});await refresh();setNotice('حساب آزمایشی از نتایج رسمی این مسابقه کنار گذاشته شد؛ رأی اصلی محفوظ است.')})}}>
+        <label>Plato ID حساب آزمایشی <input name="testId" dir="ltr" maxLength={80} required disabled={busy}/></label>
+        <label>دلیل کنارگذاری <input name="testReason" maxLength={500} required disabled={busy}/></label>
+        <label><input name="testConfirmed" type="checkbox" required disabled={busy}/> تأیید می‌کنم این حساب آزمایشی است و نباید در جایزه و نتایج رسمی لحاظ شود.</label>
+        <button type="submit" disabled={busy}>ثبت کنارگذاری حساب آزمایشی</button>
+      </form>
+    </details>}
     {owner&&plan&&<article className="p07-plan">
       <h2>مدیریت و زمان‌بندی پیش‌بینی</h2>
       <div className="p07-stats">
