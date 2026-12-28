@@ -184,6 +184,19 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
         }
         const published=await readDoc();
         const live=()=>liveDoc(published);
+        if(ownerRoute&&body.kind==='final-publication'){
+          if(typeof body.enabled!=='boolean'||body.confirmed!==true||body.enabled&&(typeof body.digest!=='string'||!/^([0-9a-f]{64})$/.test(body.digest)))return reject(400,'تأیید انتشار و نسخهٔ معتبر نتیجه لازم است.');
+          if(!event||body.enabled&&status!=='completed')return conflict();
+          const questions=(await query<Question>('select * from private.p07_question where tournament_id=$1',[eventId])).rows;
+          const official=Object.fromEntries(questions.flatMap(q=>{
+            if(q.spec.kind==='custom'||q.status==='draft'||q.status!=='closed'&&Date.parse(q.closes_at)>Date.now())return [];
+            const value=officialPredictionValue(published,q.spec);
+            return value===undefined?[]:[[q.id,value]];
+          }));
+          const ok=(await query<{ok:boolean}>('select private.p07_set_final_publication($1::uuid,$2::jsonb,$3,$4) ok',[eventId,JSON.stringify(official),body.enabled?body.digest:null,body.enabled])).rows[0]?.ok;
+          if(!ok)return reject(409,'نتیجهٔ نهایی یا نسخهٔ پیش‌نمایش تغییر کرده است؛ صفحه را تازه‌سازی کنید.');
+          return {published:body.enabled};
+        }
         if(ownerRoute&&body.kind==='exclude-test'){
           if(typeof body.platoId!=='string'||!body.platoId.trim()||body.platoId.length>80||typeof body.reason!=='string'||!body.reason.trim()||body.reason.length>500||body.confirmed!==true)return reject(400,'شناسه، دلیل و تأیید مالک لازم است.');
           await query('select private.p07_exclude_test($1::uuid,$2,$3)',[eventId,body.platoId.trim(),body.reason.trim()]);
