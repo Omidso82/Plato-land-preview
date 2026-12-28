@@ -49,7 +49,7 @@ export type PredictionRewards = {
   showLeaderboard:boolean;
 };
 export type PredictionStanding = {name:string;platoId:string|null;points:number;correct:number;submitted:number;rank:number|null;eligible:boolean;tied:boolean;mine:boolean};
-export type PredictionRewardState = {settings:PredictionRewards|null;revision:number;locked:boolean;standings?:{resolved:number;total:number;rows:PredictionStanding[];final:boolean}};
+export type PredictionRewardState = {settings:PredictionRewards|null;revision:number;locked:boolean;standings?:{resolved:number;total:number;rows:PredictionStanding[];final:boolean;finalPublic?:boolean;finalDigest?:string|null}};
 export const emptyPredictionRewards=():PredictionRewards=>({points:{winner:0,score:0,champion:0,custom:0},overrides:[],prizes:[],minCorrectPercent:0,tiePolicy:'hold',conditions:'',showLeaderboard:false});
 export function parsePredictionRewards(value:unknown, matchKeys:Set<string>):PredictionRewards|null {
   if(!value||typeof value!=='object')return null;
