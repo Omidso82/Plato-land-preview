@@ -10,7 +10,7 @@ export const centerNames:Record<CenterTemplate,string>={
 export type Choice={id:string;title:string};
 export type CenterCatalog={events:Choice[];predictionEvents:Choice[];news:Choice[];dates:Choice[]};
 export type CenterQuestion={id?:string;title:string;status:string;opens_at?:string|null;closes_at:string;is_open:boolean;is_scheduled?:boolean;spec:PredictionSpec;official_answer?:PredictionValue};
-export type ClosedBallot={questionId:string;name:string;platoId:string;answer:PredictionValue};
+export type ClosedBallot={questionId:string;name:string;platoId:string;answer:PredictionValue;officialAnswer?:PredictionValue|null};
 export type PredictionReport={questions:CenterQuestion[];reward:PredictionRewardState;closedBallots?:ClosedBallot[]};
 export type CenterSource={club?:ClubReport;title?:string;game?:string;description?:string;rules?:string;prize?:string;registrationOpen?:boolean;capacity?:number;registrationStart?:string;registrationEnd?:string;startsAt?:string;status?:string;ids?:string[];reportCount?:number;members?:number;dailyPlayers?:number;dailyEvents?:number;netPoints?:number;date?:string;rewards?:{name:string;description:string;points:number}[];summary?:string;body?:string;image?:string};
 const clean=(x:unknown)=>typeof x==='string'?x.replace(/[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim():'';
@@ -58,7 +58,8 @@ export function renderCenterReport(template:CenterTemplate,selector:string,s:Cen
     for(const r of rows){
       const option=q.spec.options.find(o=>o.id===r.answer);
       const choice=Array.isArray(r.answer)?r.answer.map(amount).join(' – '):option?player(option):'گزینه نامعتبر';
-      const status=q.official_answer==null?'در انتظار نتیجه رسمی':JSON.stringify(r.answer)===JSON.stringify(q.official_answer)?'صحیح':'نادرست';
+      const official=q.spec.kind==='custom'?r.officialAnswer:q.official_answer;
+      const status=official==null?'در انتظار نتیجه رسمی':JSON.stringify(r.answer)===JSON.stringify(official)?'صحیح':'نادرست';
       lines.push(clean(r.name)+id(r.platoId)+' ← '+choice+' · '+status);
     }
   }
