@@ -6,13 +6,12 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix='ac-browser-') as tmp:
     t=Path(tmp); src=t/'src'; src.mkdir()
-    for name in ('AdminChallenge.tsx','adminChallenge.css'):
+    for name in ('AdminChallenge.tsx','adminChallenge.css','iranDate.ts'):
         shutil.copy(ROOT/'src'/name,src/name)
     (t/'node_modules').symlink_to(ROOT/'node_modules',target_is_directory=True)
     (t/'index.html').write_text('''<!doctype html><html dir="rtl" lang="fa"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#101112;color:#f0e5c7;font-family:Arial,sans-serif"><main style="padding:12px"><div id="root"></div></main><script type="module" src="/src/main.tsx"></script></body></html>''')
     (src/'main.tsx').write_text("""import React from 'react';import {createRoot} from 'react-dom/client';import {AdminChallengePlayer} from './AdminChallenge';createRoot(document.getElementById('root')!).render(<AdminChallengePlayer home/>);""")
     (src/'AuthProfileContext.ts').write_text("""export function useAuthProfile(){return {userId:'fake',sessionStatus:'signed-in',authenticated:true,role:'مدیر مسابقات',roleLoading:false}}; export const useOptionalAuthProfile=useAuthProfile;""")
-    (src/'iranDate.ts').write_text("export const formatIranDate=(v:string|Date)=>String(v).slice(0,10)")
     (src/'supabase.ts').write_text("""let attempt=0,st='reserved';
 const match=()=>({id:'m'+attempt,day:'2026-12-28',attempt,slot:attempt===1?2:4,game:attempt===1?'تانک':'دومینو',rules:'سه برد',state:st,member_name:'بازیکن نمونه',member_plato:'fixture1',admin_name:'ادمین نمونه',admin_plato:'fixture2',winner:null,score:null,points:0});
 export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name.endsWith('_public'))data={enabled:true,day:'2026-12-28',slots:[2,4,6]};else if(name.endsWith('_state'))data={enabled:true,day:'2026-12-28',is_admin:false,slots:attempt===1?[4,6]:[2,4,6],available:attempt===2?8:10,today_match:attempt?match():null,member_matches:attempt?[match()]:[],admin_matches:[],streaks:[],prizes:[]};else if(name.endsWith('_spin')){attempt=args.p_expected_attempt;data='m'+attempt}else if(name.endsWith('_action')){st='started';data=st};return {data,error:null}}};""")
@@ -39,11 +38,13 @@ export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name.en
                 page.get_by_role('button',name='تأیید چرخش دوم').click()
                 page.get_by_text('دومینو · شماره',exact=False).wait_for(timeout=6000)
                 assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),width
+                assert page.get_by_text('۷ دی ۱۴۰۵',exact=False).count() or page.get_by_text('۸ دی ۱۴۰۵',exact=False).count(), 'Persian date missing'
+                if width==390: page.screenshot(path='/tmp/admin-challenge-mobile.png',full_page=True)
                 page.get_by_role('button',name='شروع بازی و قفل چرخش').click()
                 page.get_by_text('بازی آغاز شده',exact=True).wait_for()
                 assert page.get_by_role('button',name='چرخش دوباره · ۲ امتیاز').count()==0
                 assert not errors,errors
-                if width==390: page.screenshot(path='/tmp/admin-challenge-mobile.png',full_page=True)
+                assert page.locator('.ac-wheel').count()==0
                 print(f'PASS {width}px: spin, reroll, start, no horizontal overflow')
                 page.close()
             b.close()
