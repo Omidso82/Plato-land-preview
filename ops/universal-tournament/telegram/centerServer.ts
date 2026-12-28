@@ -1,3 +1,4 @@
+import {validClubSelector} from '../../../src/telegramCenterClub.ts';
 import type {GroupPgConnection} from '../../../src/postgresTournamentGroupStore.ts';
 import {centerTemplates,renderCenterReport,type CenterTemplate,type CenterCatalog,type CenterSource,type PredictionReport} from '../../../src/telegramCenterReports.ts';
 import type {DeliveryOptions,TelegramDestination} from '../p06/publicationServer.ts';
@@ -30,10 +31,10 @@ export function createCentralTelegramServer(connect:()=>Promise<GroupPgConnectio
      catalog:(await q<{source:CenterCatalog}>("select private.telegram_center_source('catalog','') source")).rows[0]?.source,
      destinations:delivery?.destinations??[],predictionEnabled:Boolean(readPrediction),history:await history(q),previousHistory:(await q<{source:unknown[]}>("select private.telegram_center_source('history','') source")).rows[0]?.source??[]
    })));
-   if(!centerTemplates.includes(template)||(['registration','predictions','prediction_results','news'].includes(template)?!uuid(selector):template==='active_ids'?!jalali(selector):selector!==''))return reject(400,'قالب یا انتخاب معتبر نیست.');
+   if(!centerTemplates.includes(template)||(['registration','predictions','prediction_results','news'].includes(template)?!uuid(selector):template==='active_ids'?!jalali(selector):template==='club_report'?!validClubSelector(selector):selector!==''))return reject(400,'قالب یا انتخاب معتبر نیست.');
    const packet=async()=>{
      // Authorize before any secondary read; use only server-selected source data.
-     const s=await transaction(async q=>(await q<{source:CenterSource}>('select private.telegram_center_source($1,$2) source',[template,selector])).rows[0]?.source);
+     const s=await transaction(async q=>(await q<{source:CenterSource}>(template==='club_report'?'select private.telegram_center_club_source($1) source':'select private.telegram_center_source($1,$2) source',template==='club_report'?[selector]:[template,selector])).rows[0]?.source);
      if(!s)return reject(404,'اطلاعات قابل انتشار یافت نشد.');
      let p:PredictionReport|undefined;
      if(template==='predictions'||template==='prediction_results'){
@@ -43,7 +44,7 @@ export function createCentralTelegramServer(connect:()=>Promise<GroupPgConnectio
      const pages=renderCenterReport(template,selector,s,p);
      const key=await digest(template,selector,pages);
      const records=await transaction(async q=>(await q('select digest,part,destination,state,created_at from private.telegram_center_delivery where template=$1 and selector=$2 order by created_at desc limit 100',[template,selector])).rows);
-     return {pages,key,history:records,destinations:delivery?.destinations??[]};
+     return {pages,key,history:records,destinations:delivery?.destinations??[],clubFilters:s.club?.filters??[]};
    };
    if(request.method==='GET')return json(await packet());
    if(request.method!=='POST')return reject(405,'روش درخواست معتبر نیست.');
@@ -68,3 +69,4 @@ export function createCentralTelegramServer(connect:()=>Promise<GroupPgConnectio
   }catch(e){return e instanceof Rejected?json({error:e.message},e.status):json({error:'دریافت گزارش یا انجام عملیات ممکن نبود. در صورت ارسال، تاریخچه را بررسی کنید.'},409);}
  };
 }
+

@@ -71,3 +71,23 @@ test('ambiguous delivery remains blocked, no retry',async()=>{
  assert.equal((await f.call(command)).status,502);assert.equal(f.rows[0].state,'unconfirmed');
  assert.equal((await f.call(command)).status,409);assert.equal(f.sent,1);
 });
+
+import {clubSelector,validClubSelector,presetRange,iranToday,clubLines} from '../src/telegramCenterClub.ts';
+test('Tehran day, Jalali month, Saturday week and bounded canonical selectors',()=>{
+ assert.equal(iranToday(new Date('2026-12-27T21:00:00Z')),'2026-12-28');
+ assert.deepEqual(presetRange('week','2026-12-28'),['2026-12-26','2026-12-28']);
+ assert.deepEqual(presetRange('month','2026-12-28'),['2026-12-22','2026-12-28']);
+ assert.equal(clubSelector('2026-12-27','2026-12-27',2047,true,'2026-12-28'),'2026-12-27:2026-12-27:2047:1');
+ for(const bad of ['2026-02-30:2026-03-01:1:0','2026-12-28:2026-12-27:1:0','2026-01-01:2026-12-28:1:0','2026-12-27:2026-12-28:01:0','2026-12-27:2026-12-29:1:0','2026-12-27:2026-12-28:2048:0'])assert.equal(validClubSelector(bad,'2026-12-28'),false);
+});
+test('combined report distinguishes event and posting; no arbitrary identity or private fields',()=>{
+ const s={start:'2026-12-27',end:'2026-12-27',mask:1025,detail:true,asOfToday:false,activity:{players:3,events:3,points:30},posting:[{kind:'daily_activity',count:1,players:1,points:10}],points:[],challenges:[],competitions:[],members:{},referrals:{},scan:{},ranking:[],bingo:{},rewards:[],fulfillment:{},private:'SECRET'};
+ const text=clubLines(s).join('\n');
+ assert.match(text,/۳۰/);assert.match(text,/تاریخ واقعی ثبت/);assert.doesNotMatch(text,/SECRET|جوایز قابل دریافت/);
+ assert.equal(renderCenterReport('club_report','',{club:s}).length,1);
+});
+test('canonical event filter only applies to relevant block and contributes to selector',()=>{
+ const f='c'+'a'.repeat(32),today='2026-12-28';
+ assert.ok(validClubSelector(clubSelector('2026-12-27','2026-12-27',4,true,today,f),today));
+ assert.equal(clubSelector('2026-12-27','2026-12-27',8,true,today,f),'');
+});

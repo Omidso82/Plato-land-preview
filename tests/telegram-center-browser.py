@@ -24,7 +24,7 @@ with sync_playwright() as pw:
    if path.endswith('/tournament-announcements') and 'center' in query:
     if req.method=='POST':
      sent.append(req.post_data_json);data={'sent':True}
-    else:data=catalog if query['center']==['catalog'] else packet
+    else:data=catalog if query['center']==['catalog'] else ({**packet,'clubFilters':[{'key':'c'+'a'*32,'title':'Fixture challenge'}]} if query['center']==['club_report'] else packet)
    elif url.port==4177 and req.method in ('GET','HEAD'):return route.continue_()
    elif path.endswith('/auth/v1/user'):data=user
    elif path.endswith('/rpc/current_user_role'):data='owner'
@@ -37,6 +37,26 @@ with sync_playwright() as pw:
   page.goto(root+'/account/?page=admin&section=telegram')
   center=page.locator('.tc-center')
   center.wait_for()
+  center.locator('.tc-modes button').filter(has_text='باشگاه بازیکنان').click()
+  center.get_by_label('بازه زمانی').select_option('custom')
+  center.get_by_label('از تاریخ').select_option(index=2)
+  center.get_by_label('تا تاریخ').select_option(index=1)
+  center.get_by_text('تفکیک امتیازها',exact=True).click()
+  center.get_by_label('میزان جزئیات').select_option('detail')
+  center.get_by_role('button',name='دریافت پیش‌نمایش').click()
+  center.get_by_text('Player One (ID_One)',exact=False).wait_for()
+  assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+  center.get_by_text('تفکیک امتیازها',exact=True).click()
+  assert center.locator('.tc-preview').count()==0
+  center.get_by_text('برندگان چالش‌ها',exact=True).click()
+  center.get_by_role('button',name='دریافت پیش‌نمایش').click()
+  center.get_by_text('Player One (ID_One)',exact=False).wait_for()
+  center.get_by_label('فیلتر چالش یا مسابقه').select_option('c'+'a'*32)
+  assert center.locator('.tc-preview').count()==0
+  center.get_by_role('button',name='دریافت پیش‌نمایش').click()
+  center.get_by_text('Player One (ID_One)',exact=False).wait_for()
+  assert not sent
+  page.screenshot(path=f'/tmp/telegram-center-club-{width}.png',full_page=True)
   center.locator('.tc-modes button').filter(has_text='پیش‌بینی‌ها').click()
   center.get_by_role('button',name='دریافت پیش‌نمایش').click()
   center.get_by_text('Player One (ID_One)',exact=False).wait_for()
@@ -59,3 +79,4 @@ with sync_playwright() as pw:
   print('PASS responsive, preview, two-part confirmed synthetic send at',width,flush=True)
   context.close()
  b.close()
+
