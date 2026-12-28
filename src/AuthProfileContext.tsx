@@ -128,3 +128,6 @@ export function AuthProfileProvider({children}:{children:React.ReactNode}){
  return <SharedAuthContext.Provider value={value}>{children}</SharedAuthContext.Provider>;
 }
 export function useAuthProfile(){const value=useContext(SharedAuthContext);if(!value)throw new Error('useAuthProfile must be used within AuthProfileProvider');return value;}
+
+// Independent optional modules may be mounted by legacy/fixture views without a provider.
+export function useOptionalAuthProfile(){return useContext(SharedAuthContext);}

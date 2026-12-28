@@ -76,6 +76,36 @@ SELECT public.ac_assert(jsonb_array_length(public.rewards_challenge_owner_state(
 SELECT public.rewards_challenge_owner_config(false,'every_win',8);
 RESET ROLE;
 SELECT public.ac_assert((SELECT enabled=false FROM rewards.admin_challenge_settings),'owner can stop');
+-- Insufficient points must leave the first reservation and wallet unchanged.
+SET ROLE authenticated; SELECT public.fixture_actor(8);
+SELECT public.rewards_challenge_owner_admin('fixture_2',2,10,'[{"name":"Tank","rules":"Best of 3"}]',true);
+SELECT public.rewards_challenge_owner_admin('fixture_3',4,10,'[{"name":"Domino","rules":"5 points"}]',true);
+SELECT public.rewards_challenge_owner_config(true,'first_match',0);
+SELECT public.fixture_actor(5);
+SELECT public.rewards_challenge_spin('10000000-0000-0000-0000-000000000005',1) match5 \gset
+DO $$BEGIN BEGIN PERFORM public.rewards_challenge_spin(gen_random_uuid(),2);RAISE EXCEPTION 'insufficient funds accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'insufficient_points' THEN RAISE;END IF;END;END$$;
+SELECT public.ac_assert((public.rewards_challenge_state()->>'available')::int=0,'balance never negative');
+RESET ROLE;
+SELECT public.ac_assert((SELECT state='reserved' FROM rewards.admin_challenge_matches WHERE id=:'match5'),'failed reroll leaves reservation');
+-- Complete a later match first: admin's first-match-mode award must wait for
+-- the chronological first match, and only that match may increase the streak.
+INSERT INTO rewards.admin_challenge_matches(token,day,member_id,admin_id,attempt,admin_win_mode,slot,game,rules,member_name,member_plato,admin_name,admin_plato,state,winner,submitted_at,created_at)
+VALUES
+(gen_random_uuid(),rewards.ac_day()-1,'00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000006',1,'first_match',6,'Fixture','Rules','Member 1','fixture_1','Admin 6','fixture_6','submitted','admin',now(),now()-interval '2 hours'),
+(gen_random_uuid(),rewards.ac_day()-1,'00000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000006',1,'first_match',6,'Fixture','Rules','Member 4','fixture_4','Admin 6','fixture_6','submitted','admin',now(),now()-interval '1 hour');
+SELECT id AS later FROM rewards.admin_challenge_matches WHERE admin_id='00000000-0000-0000-0000-000000000006' AND member_id='00000000-0000-0000-0000-000000000004' \gset
+SELECT id AS earlier FROM rewards.admin_challenge_matches WHERE admin_id='00000000-0000-0000-0000-000000000006' AND member_id='00000000-0000-0000-0000-000000000001' \gset
+SET ROLE authenticated; SELECT public.fixture_actor(8);
+SELECT public.rewards_challenge_action(:'later','resolve','admin','3-1','fixture late result');
+RESET ROLE;
+SELECT public.ac_assert((SELECT available=10 FROM rewards.wallets WHERE player_id='00000000-0000-0000-0000-000000000006'),'later match does not award first-match points');
+SET ROLE authenticated;
+SELECT public.rewards_challenge_action(:'earlier','resolve','admin','3-0','fixture first result');
+RESET ROLE;
+SELECT public.ac_assert((SELECT available=15 FROM rewards.wallets WHERE player_id='00000000-0000-0000-0000-000000000006'),'first match only awards five points');
+SELECT public.ac_assert((SELECT length=1 FROM rewards.admin_challenge_streaks WHERE player_id='00000000-0000-0000-0000-000000000006' AND role='admin'),'one streak day only');
+SET ROLE authenticated;SELECT public.fixture_actor(8);SELECT public.rewards_challenge_owner_config(false,'first_match',0);RESET ROLE;
+
 SET ROLE p08_ir_service; SELECT public.fixture_actor(8);
 SELECT public.ac_assert((private.telegram_center_challenge_source('challenge_daily')#>>'{challenge,played}')::int=1,'Telegram final results');
 SELECT public.fixture_actor(1);
