@@ -70,7 +70,7 @@ export function renderCenterReport(template:CenterTemplate,selector:string,s:Cen
   const questions=p.questions.filter(q=>q.status!=='draft'&&(template==='predictions'?(q.is_open||q.is_scheduled):(!q.is_open&&!q.is_scheduled&&q.official_answer!=null)));
   const settings=p.reward?.settings;
   const standings=p.reward?.standings;
-  if(!questions.length&&!(template==='prediction_results'&&settings?.showLeaderboard&&standings?.rows.length))return [];
+  if(!questions.length&&!(template==='prediction_results'&&(settings?.showLeaderboard||standings?.finalPublic)&&standings?.rows.length))return [];
   title=clean(s.title)+' | '+title;link=predictionUrl(selector);
   for(const q of questions){
     const label=kinds[q.spec.kind];
@@ -88,7 +88,7 @@ export function renderCenterReport(template:CenterTemplate,selector:string,s:Cen
   }
   if(settings?.prizes.length)lines.push('جوایز پیش‌بینی:',...settings.prizes.map(p=>'رتبه '+amount(p.rank)+': '+amount(p.amount)+' '+clean(p.unit)));
   if(settings?.conditions)lines.push('شرایط: '+clean(settings.conditions));
-  if(template==='prediction_results'&&settings?.showLeaderboard&&standings?.resolved&&standings.rows.length){
+  if(template==='prediction_results'&&(settings?.showLeaderboard||standings?.finalPublic)&&standings?.resolved&&standings.rows.length){
     lines.push(standings.final?'جدول امتیاز نهایی':'جدول امتیاز موقت');
     for(const r of standings.rows)if(r.rank!==null)lines.push(amount(r.rank)+'. '+clean(r.name)+id(r.platoId)+' · '+amount(r.points)+' امتیاز'+(r.tied?' · هم‌امتیاز':''));
     // A standings row is not proof that a prize is approved or delivered.
