@@ -15,6 +15,7 @@ create table public.plato_land_series3_telegram_delivery_history(destination tex
 create table public.plato_land_series4_telegram_delivery_history(destination text,status text,created_at timestamptz);
 create table public.plato_id_scanner_telegram_deliveries(destination_key text,delivery_status text,created_at timestamptz);
 create table rewards.players(id uuid,status text,created_at timestamptz default now());
+create function rewards.cm154_members() returns table(member_id uuid,display_name text,plato_id text) language sql stable as $$select id,'Fixture Player'::text,'Fixture_123'::text from rewards.players where status='active'$$;
 create table rewards.activity_events(id uuid,player_id uuid,status text,event_type text,activity_date date);
 create table rewards.point_transactions(id uuid,player_id uuid,event_id uuid,delta_earned bigint,created_at timestamptz,reason text);
 create table rewards.cm113_event_details(event_id uuid,public_title text);
@@ -31,6 +32,9 @@ insert into rewards.reward_catalog values('66666666-6666-6666-6666-666666666666'
 insert into rewards.players(id,status) values('11111111-1111-1111-1111-111111111111','active');
 insert into rewards.activity_events values('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111','eligible','daily_activity','2025-01-05');
 insert into rewards.point_transactions values('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','11111111-1111-1111-1111-111111111111','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',10,'2025-01-06 07:00:00+03:30','Daily activity award');
+insert into rewards.activity_events values('cccccccc-cccc-cccc-cccc-cccccccccccc','11111111-1111-1111-1111-111111111111','eligible','challenge_award','2025-01-05'),('dddddddd-dddd-dddd-dddd-dddddddddddd','11111111-1111-1111-1111-111111111111','eligible','challenge_award','2025-01-05');
+insert into rewards.cm113_event_details values('cccccccc-cccc-cccc-cccc-cccccccccccc','Sample A'),('dddddddd-dddd-dddd-dddd-dddddddddddd','Sample B');
+insert into rewards.point_transactions values('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee','11111111-1111-1111-1111-111111111111','cccccccc-cccc-cccc-cccc-cccccccccccc',5,'2025-01-05 13:00:00+03:30','challenge_award'),('ffffffff-ffff-ffff-ffff-ffffffffffff','11111111-1111-1111-1111-111111111111','dddddddd-dddd-dddd-dddd-dddddddddddd',5,'2025-01-05 13:00:00+03:30','challenge_award');
 insert into rewards.scanner_activity_receipts values('2025-01-05','processed',array['ABC','abc'],'{"duplicate":1,"review":0}');
 
 do $$begin
@@ -54,6 +58,9 @@ do $$begin
  if (private.telegram_center_club_source('2025-01-06:2025-01-06:2047:1')#>>'{club,activity,points}')::int<>0 then raise exception 'late posting double counted';end if;
  if (private.telegram_center_club_source('2025-01-06:2025-01-06:2047:1')#>>'{club,posting,0,points}')::int<>10 then raise exception 'posting date lost';end if;
  if (private.telegram_center_club_source('2025-01-05:2025-01-05:2047:1')#>>'{club,scan,unique}')::int<>1 then raise exception 'scanner dedup failed';end if;
+ if jsonb_array_length(private.telegram_center_club_source('2025-01-05:2025-01-05:4:1:c'||md5('Sample A'))#>'{club,challenges}')<>1 then raise exception 'challenge filter failed';end if;
+ if private.telegram_center_club_source('2025-01-05:2025-01-05:4:0')::text like '%Fixture_123%' then raise exception 'summary exposed names';end if;
+ if private.telegram_center_club_source('2025-01-05:2025-01-05:4:1')::text not like '%Fixture_123%' then raise exception 'detail failed';end if;
  if private.telegram_center_club_source('2025-01-05:2025-01-05:2047:1')::text like '%11111111-1111%' then raise exception 'identity leaked';end if;
  begin perform private.telegram_center_club_source('2025-01-05:2025-12-31:1:0');raise exception 'oversize accepted';exception when invalid_parameter_value then null;end;
 end$$;

@@ -44,7 +44,7 @@ export function createCentralTelegramServer(connect:()=>Promise<GroupPgConnectio
      const pages=renderCenterReport(template,selector,s,p);
      const key=await digest(template,selector,pages);
      const records=await transaction(async q=>(await q('select digest,part,destination,state,created_at from private.telegram_center_delivery where template=$1 and selector=$2 order by created_at desc limit 100',[template,selector])).rows);
-     return {pages,key,history:records,destinations:delivery?.destinations??[]};
+     return {pages,key,history:records,destinations:delivery?.destinations??[],clubFilters:s.club?.filters??[]};
    };
    if(request.method==='GET')return json(await packet());
    if(request.method!=='POST')return reject(405,'روش درخواست معتبر نیست.');

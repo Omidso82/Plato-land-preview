@@ -86,3 +86,8 @@ test('combined report distinguishes event and posting; no arbitrary identity or 
  assert.match(text,/۳۰/);assert.match(text,/تاریخ واقعی ثبت/);assert.doesNotMatch(text,/SECRET|جوایز قابل دریافت/);
  assert.equal(renderCenterReport('club_report','',{club:s}).length,1);
 });
+test('canonical event filter only applies to relevant block and contributes to selector',()=>{
+ const f='c'+'a'.repeat(32),today='2026-12-28';
+ assert.ok(validClubSelector(clubSelector('2026-12-27','2026-12-27',4,true,today,f),today));
+ assert.equal(clubSelector('2026-12-27','2026-12-27',8,true,today,f),'');
+});
