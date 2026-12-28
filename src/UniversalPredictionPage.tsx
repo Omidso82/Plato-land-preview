@@ -3,7 +3,7 @@ import { fetchTournamentApi } from './tournamentApi';
 import {useEffect,useState,type FormEvent,type ReactNode} from 'react';
 import {supabase} from './supabase';
 import {matchLabels,type PublishedTournament} from './publishedTournament';
-import {acceptsPrediction,emptyPredictionRewards,parsePredictionRewards,predictionRewardPoints,type PredictionRewards,type PredictionRewardState,type PredictionSpec,type PredictionValue,type PredictionOption} from './universalPrediction';
+import {acceptsPrediction,equalPrediction,emptyPredictionRewards,parsePredictionRewards,predictionRewardPoints,type PredictionRewards,type PredictionRewardState,type PredictionSpec,type PredictionValue,type PredictionOption} from './universalPrediction';
 import type {PredictionCoverage,PredictionPlanItem} from './predictionCoverage';
 import {predictionSections,countQuestions,faNumber,formatDeadline,kindLabel,type LayoutEntry,type Fixture,type PredictionSection} from './predictionLayout';
 import {formatIranJalaliDateInput,formatIranClockInput,iranJalaliDateTimeToIso} from './iranDate';
@@ -443,6 +443,7 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
       {(owner||q.is_scheduled)&&<p className="p07-deadline"><span>شروع ثبت</span><span>{q.opens_at?formatDeadline(q.opens_at):'پس از انتشار'}</span></p>}
       {!owner&&q.own_answer!==null&&<p>پاسخ ثبت‌شده: {displayAnswer(q,q.own_answer)}</p>}
       {!owner&&q.official_answer!==undefined&&<p>نتیجهٔ رسمی: {displayAnswer(q,q.official_answer)}</p>}
+      {!owner&&q.own_answer!==null&&!q.is_open&&!q.is_scheduled&&<p role="status">وضعیت پیش‌بینی: {q.official_answer===undefined?'در انتظار نتیجهٔ رسمی':equalPrediction(q.own_answer,q.official_answer)?'صحیح':'نادرست'}</p>}
       {q.spec.kind==='champion'&&(owner||q.own_answer===null&&(q.is_scheduled||q.is_open&&!signedIn))&&<ChampionCandidates options={q.spec.options}/>}
       {!owner&&q.is_open&&!signedIn&&<p>برای ثبت پیش‌بینی، <a href="/account/">وارد حساب کاربری شوید.</a></p>}
       {!owner&&signedIn&&q.is_open&&q.own_answer===null&&<form className="p07-answer" onSubmit={event=>{
