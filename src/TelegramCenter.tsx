@@ -24,7 +24,7 @@ const modes:{key:Mode;label:string;description:string}[]=[
  {key:'legacy',label:'مسابقات قبلی',description:'تخته‌نرد و مسیرهای قبلی'},
  {key:'history',label:'سوابق ارسال',description:'وضعیت ارسال و بررسی'}
 ];
-const available:Record<Exclude<Mode,'legacy'|'history'>,CenterTemplate[]>={tournaments:['registration'],prediction:['predictions','prediction_results'],club:['club_report'],active:['active_ids'],news:['news']};
+const available:Record<Exclude<Mode,'legacy'|'history'>,CenterTemplate[]>={tournaments:['registration'],prediction:['predictions','prediction_ballots','prediction_results'],club:['club_report'],active:['active_ids'],news:['news']};
 const fa=(n:number)=>n.toLocaleString('fa-IR');
 const when=(s:string)=>new Date(s).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'});
 function History({rows,catalog}:{rows:RecordRow[];catalog?:CenterCatalog}){
@@ -56,7 +56,7 @@ export default function TelegramCenter(){
  const reset=()=>{setPreview(undefined);setTargets([]);setConfirm(false);setNotice('');setError('')};
  function pick(next:Mode){reset();setSelector('');setMode(next);if(next==='tournaments')setTournamentView('registration');if(next!=='legacy'&&next!=='history')setTemplate(available[next][0]);}
  useEffect(()=>{void run(async()=>setData(await api<Catalog>('catalog')))},[]);
- const choices=template==='news'?data?.catalog.news:template==='active_ids'?data?.catalog.dates:template==='registration'?data?.catalog.events:['predictions','prediction_results'].includes(template)?data?.catalog.predictionEvents:undefined;
+ const choices=template==='news'?data?.catalog.news:template==='active_ids'?data?.catalog.dates:template==='registration'?data?.catalog.events:['predictions','prediction_results','prediction_ballots'].includes(template)?data?.catalog.predictionEvents:undefined;
  const actualSelector=template==='club_report'?clubSelector(clubStart,clubEnd,clubMask,clubDetail,today,clubFilter):choices?.some(c=>c.id===selector)?selector:choices?.[0]?.id??'';
  const pending=(d:Destination)=>(preview?.pages??[]).map((_,i)=>i).filter(i=>!preview?.history.some(h=>h.digest===preview.key&&h.destination===d&&h.part===i));
  const send=()=>void run(async()=>{
