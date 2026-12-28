@@ -101,3 +101,9 @@ test('canonical event filter only applies to relevant block and contributes to s
  closed.official_answer=undefined; assert.match(renderCenterReport('prediction_ballots',event,{title:'Football'},p).join('\n'),/در انتظار نتیجه رسمی/);
  assert.deepEqual(renderCenterReport('prediction_ballots',event,{title:'Football'},{questions:[open,draft],closedBallots:p.closedBallots}),[]);
  });
+
+test('closed custom ballot uses owner-authorized key',()=>{
+ const custom=q('closed',{id:'custom',is_open:false,spec:{kind:'custom',options:[{id:'one',label:'Option One'},{id:'two',label:'Option Two'}]}});
+ const report=renderCenterReport('prediction_ballots',event,{title:'Cup'},{questions:[custom],closedBallots:[{questionId:'custom',name:'Player',platoId:'Player',answer:'one',officialAnswer:'two'}]}).join('\n');
+ assert.match(report,/Player.*Option One.*نادرست/);
+});
