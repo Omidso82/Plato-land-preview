@@ -184,6 +184,11 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
         }
         const published=await readDoc();
         const live=()=>liveDoc(published);
+        if(ownerRoute&&body.kind==='exclude-test'){
+          if(typeof body.platoId!=='string'||!body.platoId.trim()||body.platoId.length>80||typeof body.reason!=='string'||!body.reason.trim()||body.reason.length>500||body.confirmed!==true)return reject(400,'شناسه، دلیل و تأیید مالک لازم است.');
+          await query('select private.p07_exclude_test($1::uuid,$2,$3)',[eventId,body.platoId.trim(),body.reason.trim()]);
+          return {excluded:true};
+        }
         if(ownerRoute&&body.kind==='save-reward-settings'){
           if(status==='completed'||status==='cancelled')return conflict();
           const keys=new Set([...(published.groupMatches??[]).map(m=>'group|'+m.matchId),...(published.knockoutMatches??[]).map(m=>'knockout|'+m.matchId)]);
@@ -305,7 +310,7 @@ export function createPredictionServer(connect:()=>Promise<GroupPgConnection>, a
         const answer=q.spec.kind==='custom'?custom?.answer:officialPredictionValue(evaluationDoc,q.spec);
         if(answer===undefined) return conflict();
         const key=custom?'custom:'+custom.revision:'publication:'+evaluationDoc.revision;
-        const submitted=(await query<{answer:PredictionValue}>('select answer from private.p07_answer where question_id=$1',[q.id])).rows;
+        const submitted=(await query<{answer:PredictionValue}>('select answer from private.p07_answer a where question_id=$1 and not exists(select from private.p07_test_exclusion x where x.tournament_id=$2 and x.user_id=a.user_id)',[q.id,eventId])).rows;
         const result={key,answer,total:submitted.length,correct:submitted.filter(row=>equalPrediction(row.answer,answer)).length};
         if(body.kind==='record') {
           if(body.key!==key) return conflict();
