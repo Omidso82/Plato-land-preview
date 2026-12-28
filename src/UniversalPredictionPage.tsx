@@ -119,7 +119,7 @@ function RewardSummary({reward,owner=false}:{reward:PredictionRewardState;owner?
     {r.prizes.length?<div className="p07-prize-list">{r.prizes.map(prize=><div key={prize.rank}><span>رتبهٔ {faNumber(prize.rank)}</span><strong>{faNumber(prize.amount)} {prize.unit}</strong></div>)}</div>:<p>بدون جایزه</p>}
     <small>حداقل پاسخ صحیح: {faNumber(r.minCorrectPercent)}٪ · {r.tiePolicy==='shared'?'رتبهٔ مشترک؛ تحویل با تأیید مالک':'تساوی امتیاز: تصمیم نهایی یا قرعه‌کشی با مالک'}</small>
     {r.conditions&&<p className="p07-reward-conditions">{r.conditions}</p>}
-    {rankings&&<><h3>{owner||r.showLeaderboard?'جدول رتبه‌بندی':'امتیاز من'}</h3>
+    {rankings&&<><h3>{owner||ownerPreview?'پیش‌نمایش جدول نتایج':r.showLeaderboard||rankings.finalPublic?'جدول رتبه‌بندی':'امتیاز من'}</h3>
       <p className="p07-window-note">{rankings.final?'محاسبهٔ نهایی؛ تحویل جایزه نیازمند تأیید مالک است.':'رتبه‌بندی موقت تا مشخص‌شدن همهٔ نتایج.'} {faNumber(rankings.resolved)} از {faNumber(rankings.total)} سؤال ارزیابی شده.</p>
       {!rankings.rows.length&&<p>هنوز امتیازی برای نمایش وجود ندارد.</p>}
       <div className="p07-standing-list">{rankings.rows.slice(current*10,current*10+10).map((row,i)=><div className="p07-standing" key={current*10+i}>
@@ -144,7 +144,7 @@ function PublicPrize({settings}:{settings:PredictionRewards}){
     </details>}
   </section>;
 }
-function PublicStandings({reward}:{reward:PredictionRewardState}){
+function PublicStandings({reward,ownerPreview=false}:{reward:PredictionRewardState;ownerPreview?:boolean}){
   const [page,setPage]=useState(0);
   const rankings=reward.standings,r=reward.settings;
   if(!r||!rankings||rankings.resolved===0||!rankings.rows.length)return null;
@@ -368,6 +368,15 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
       {id&&!legacy&&<button disabled={busy} onClick={()=>void run(async()=>{await api({kind:'registry'});setNotice('سوابق و رتبه‌ها ثبت شدند.');})}>ثبت سوابق فهرست قفل‌شده</button>}
     </section>}
     {owner&&doc&&reward&&<RewardEditor key={id+'|'+reward.revision+'|'+reward.locked} reward={reward} doc={doc} busy={busy} onDirty={dirty=>{setRewardDirty(dirty);setConfirmed(false);setRewardFeedback({})}} onSave={settings=>void run(async()=>{try{await api({kind:'save-reward-settings',settings,revision:reward.revision});await refresh();setRewardDirty(false);setRewardFeedback({notice:'قوانین و جوایز این مسابقه ذخیره شد.'})}catch(e){setRewardFeedback({error:(e as Error).message})}})} {...rewardFeedback}/>}
+    {owner&&reward?.standings?.final&&<details className="p07-plan">
+      <summary>انتشار جدول نهایی پیش‌بینی در سایت</summary>
+      <p>{reward.standings.finalPublic?'نسخهٔ فعلی جدول نهایی منتشر شده است.':'این نسخه از جدول نهایی هنوز به‌صورت جداگانه منتشر نشده است.'} قوانین جایزه و تنظیم نمایش قبلی تغییر نمی‌کنند.</p>
+      <PublicStandings reward={reward} ownerPreview/>
+      <form key={reward.standings.finalDigest??'pending'} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);if(f.get('finalConfirmed')!=='on')return;const enabled=!reward.standings?.finalPublic;void run(async()=>{await api({kind:'final-publication',enabled,digest:reward.standings?.finalDigest,confirmed:true});await refresh();setNotice(enabled?'جدول نهایی منتشر شد.':'انتشار جداگانهٔ جدول نهایی لغو شد.')})}}>
+        <label><input name="finalConfirmed" type="checkbox" required disabled={busy}/> {reward.standings.finalPublic?'لغو انتشار جداگانه را تأیید می‌کنم.':'نمایش نام، Plato ID و نتیجهٔ نهایی شرکت‌کنندگان این مسابقه را تأیید می‌کنم.'}</label>
+        <button type="submit" disabled={busy||!reward.standings.finalDigest}>{reward.standings.finalPublic?'لغو انتشار جداگانه':'انتشار جدول نهایی'}</button>
+      </form>
+    </details>}
     {owner&&doc&&reward?.locked&&<details className="p07-plan">
       <summary>کنارگذاری حساب آزمایشی از نتایج این مسابقه</summary>
       <p>رأی حذف نمی‌شود؛ فقط از آمار رسمی، ارزیابی، رتبه‌بندی و جایزه کنار گذاشته می‌شود. فقط پیش از ثبت نخستین ارزیابی امکان‌پذیر است.</p>
