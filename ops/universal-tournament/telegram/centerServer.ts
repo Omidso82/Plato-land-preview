@@ -1,6 +1,6 @@
 import {validClubSelector} from '../../../src/telegramCenterClub.ts';
 import type {GroupPgConnection} from '../../../src/postgresTournamentGroupStore.ts';
-import {centerTemplates,renderCenterReport,type CenterTemplate,type CenterCatalog,type CenterSource,type PredictionReport} from '../../../src/telegramCenterReports.ts';
+import {centerTemplates,renderCenterReport,type CenterTemplate,type CenterCatalog,type CenterSource,type PredictionReport,type ClosedBallot} from '../../../src/telegramCenterReports.ts';
 import type {DeliveryOptions,TelegramDestination} from '../p06/publicationServer.ts';
 type Session={auth:{getUser():Promise<{data:{user:{id:string}|null};error:unknown}>}};
 type Query=GroupPgConnection['query'];
@@ -31,15 +31,16 @@ export function createCentralTelegramServer(connect:()=>Promise<GroupPgConnectio
      catalog:(await q<{source:CenterCatalog}>("select private.telegram_center_source('catalog','') source")).rows[0]?.source,
      destinations:delivery?.destinations??[],predictionEnabled:Boolean(readPrediction),history:await history(q),previousHistory:(await q<{source:unknown[]}>("select private.telegram_center_source('history','') source")).rows[0]?.source??[]
    })));
-   if(!centerTemplates.includes(template)||(['registration','predictions','prediction_results','news'].includes(template)?!uuid(selector):template==='active_ids'?!jalali(selector):template==='club_report'?!validClubSelector(selector):selector!==''))return reject(400,'قالب یا انتخاب معتبر نیست.');
+   if(!centerTemplates.includes(template)||(['registration','predictions','prediction_results','prediction_ballots','news'].includes(template)?!uuid(selector):template==='active_ids'?!jalali(selector):template==='club_report'?!validClubSelector(selector):selector!==''))return reject(400,'قالب یا انتخاب معتبر نیست.');
    const packet=async()=>{
      // Authorize before any secondary read; use only server-selected source data.
-     const s=await transaction(async q=>(await q<{source:CenterSource}>(template==='club_report'?'select private.telegram_center_club_source($1) source':'select private.telegram_center_source($1,$2) source',template==='club_report'?[selector]:[template,selector])).rows[0]?.source);
+     const s=await transaction(async q=>(await q<{source:CenterSource}>(template==='club_report'?'select private.telegram_center_club_source($1) source':'select private.telegram_center_source($1,$2) source',template==='club_report'?[selector]:[template==='prediction_ballots'?'prediction_results':template,selector])).rows[0]?.source);
      if(!s)return reject(404,'اطلاعات قابل انتشار یافت نشد.');
      let p:PredictionReport|undefined;
-     if(template==='predictions'||template==='prediction_results'){
+     if(template==='predictions'||template==='prediction_results'||template==='prediction_ballots'){
       if(!readPrediction)return reject(409,'مسیر پیش‌بینی فعال نیست.');
       p=await readPrediction(selector);
+      if(template==='prediction_ballots')p={...p,closedBallots:await transaction(async q=>(await q<{ballots:ClosedBallot[]}>("select private.p07_closed_ballot_report($1::uuid) ballots",[selector])).rows[0]?.ballots??[])};
      }
      const pages=renderCenterReport(template,selector,s,p);
      const key=await digest(template,selector,pages);

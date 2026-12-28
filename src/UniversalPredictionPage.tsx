@@ -3,7 +3,7 @@ import { fetchTournamentApi } from './tournamentApi';
 import {useEffect,useState,type FormEvent,type ReactNode} from 'react';
 import {supabase} from './supabase';
 import {matchLabels,type PublishedTournament} from './publishedTournament';
-import {acceptsPrediction,emptyPredictionRewards,parsePredictionRewards,predictionRewardPoints,type PredictionRewards,type PredictionRewardState,type PredictionSpec,type PredictionValue,type PredictionOption} from './universalPrediction';
+import {acceptsPrediction,equalPrediction,emptyPredictionRewards,parsePredictionRewards,predictionRewardPoints,type PredictionRewards,type PredictionRewardState,type PredictionSpec,type PredictionValue,type PredictionOption} from './universalPrediction';
 import type {PredictionCoverage,PredictionPlanItem} from './predictionCoverage';
 import {predictionSections,countQuestions,faNumber,formatDeadline,kindLabel,type LayoutEntry,type Fixture,type PredictionSection} from './predictionLayout';
 import {formatIranJalaliDateInput,formatIranClockInput,iranJalaliDateTimeToIso} from './iranDate';
@@ -119,7 +119,7 @@ function RewardSummary({reward,owner=false}:{reward:PredictionRewardState;owner?
     {r.prizes.length?<div className="p07-prize-list">{r.prizes.map(prize=><div key={prize.rank}><span>رتبهٔ {faNumber(prize.rank)}</span><strong>{faNumber(prize.amount)} {prize.unit}</strong></div>)}</div>:<p>بدون جایزه</p>}
     <small>حداقل پاسخ صحیح: {faNumber(r.minCorrectPercent)}٪ · {r.tiePolicy==='shared'?'رتبهٔ مشترک؛ تحویل با تأیید مالک':'تساوی امتیاز: تصمیم نهایی یا قرعه‌کشی با مالک'}</small>
     {r.conditions&&<p className="p07-reward-conditions">{r.conditions}</p>}
-    {rankings&&<><h3>{owner||r.showLeaderboard?'جدول رتبه‌بندی':'امتیاز من'}</h3>
+    {rankings&&<><h3>{owner||r.showLeaderboard||rankings.finalPublic?'جدول رتبه‌بندی':'امتیاز من'}</h3>
       <p className="p07-window-note">{rankings.final?'محاسبهٔ نهایی؛ تحویل جایزه نیازمند تأیید مالک است.':'رتبه‌بندی موقت تا مشخص‌شدن همهٔ نتایج.'} {faNumber(rankings.resolved)} از {faNumber(rankings.total)} سؤال ارزیابی شده.</p>
       {!rankings.rows.length&&<p>هنوز امتیازی برای نمایش وجود ندارد.</p>}
       <div className="p07-standing-list">{rankings.rows.slice(current*10,current*10+10).map((row,i)=><div className="p07-standing" key={current*10+i}>
@@ -150,7 +150,7 @@ function PublicStandings({reward}:{reward:PredictionRewardState}){
   if(!r||!rankings||rankings.resolved===0||!rankings.rows.length)return null;
   const pages=Math.ceil(rankings.rows.length/10),current=Math.min(page,pages-1);
   return <section className="p07-public-standings">
-    <h2>{r.showLeaderboard?'جدول رتبه‌بندی':'امتیاز من'}</h2>
+    <h2>{r.showLeaderboard||rankings.finalPublic?'جدول رتبه‌بندی':'امتیاز من'}</h2>
     <small>{rankings.final?'نتیجهٔ نهایی':'نتایج موقت'} · {faNumber(rankings.resolved)} از {faNumber(rankings.total)} پیش‌بینی ارزیابی شده</small>
     <div className="p07-standing-list">{rankings.rows.slice(current*10,current*10+10).map((row,i)=><div className="p07-standing" key={current*10+i}>
       <strong className="p07-standing-rank">{row.rank===null?'—':faNumber(row.rank)}</strong>
@@ -368,6 +368,24 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
       {id&&!legacy&&<button disabled={busy} onClick={()=>void run(async()=>{await api({kind:'registry'});setNotice('سوابق و رتبه‌ها ثبت شدند.');})}>ثبت سوابق فهرست قفل‌شده</button>}
     </section>}
     {owner&&doc&&reward&&<RewardEditor key={id+'|'+reward.revision+'|'+reward.locked} reward={reward} doc={doc} busy={busy} onDirty={dirty=>{setRewardDirty(dirty);setConfirmed(false);setRewardFeedback({})}} onSave={settings=>void run(async()=>{try{await api({kind:'save-reward-settings',settings,revision:reward.revision});await refresh();setRewardDirty(false);setRewardFeedback({notice:'قوانین و جوایز این مسابقه ذخیره شد.'})}catch(e){setRewardFeedback({error:(e as Error).message})}})} {...rewardFeedback}/>}
+    {owner&&reward?.standings?.final&&<details className="p07-plan">
+      <summary>انتشار جدول نهایی پیش‌بینی در سایت</summary>
+      <p>{reward.standings.finalPublic?'نسخهٔ فعلی جدول نهایی منتشر شده است.':'این نسخه از جدول نهایی هنوز به‌صورت جداگانه منتشر نشده است.'} قوانین جایزه و تنظیم نمایش قبلی تغییر نمی‌کنند.</p>
+      <form key={reward.standings.finalDigest??'pending'} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);if(f.get('finalConfirmed')!=='on')return;const enabled=!reward.standings?.finalPublic;void run(async()=>{await api({kind:'final-publication',enabled,digest:reward.standings?.finalDigest,confirmed:true});await refresh();setNotice(enabled?'جدول نهایی منتشر شد.':'انتشار جداگانهٔ جدول نهایی لغو شد.')})}}>
+        <label><input name="finalConfirmed" type="checkbox" required disabled={busy}/> {reward.standings.finalPublic?'لغو انتشار جداگانه را تأیید می‌کنم.':'نمایش نام، Plato ID و نتیجهٔ نهایی شرکت‌کنندگان این مسابقه را تأیید می‌کنم.'}</label>
+        <button type="submit" disabled={busy||!reward.standings.finalDigest}>{reward.standings.finalPublic?'لغو انتشار جداگانه':'انتشار جدول نهایی'}</button>
+      </form>
+    </details>}
+    {owner&&doc&&reward?.locked&&<details className="p07-plan">
+      <summary>کنارگذاری حساب آزمایشی از نتایج این مسابقه</summary>
+      <p>رأی حذف نمی‌شود؛ فقط از آمار رسمی، ارزیابی، رتبه‌بندی و جایزه کنار گذاشته می‌شود. فقط پیش از ثبت نخستین ارزیابی امکان‌پذیر است.</p>
+      <form key={id} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const platoId=String(f.get('testId')??'').trim();const reason=String(f.get('testReason')??'').trim();if(!platoId||!reason||f.get('testConfirmed')!=='on')return;void run(async()=>{await api({kind:'exclude-test',platoId,reason,confirmed:true});await refresh();setNotice('حساب آزمایشی از نتایج رسمی این مسابقه کنار گذاشته شد؛ رأی اصلی محفوظ است.')})}}>
+        <label>Plato ID حساب آزمایشی <input name="testId" dir="ltr" maxLength={80} required disabled={busy}/></label>
+        <label>دلیل کنارگذاری <input name="testReason" maxLength={500} required disabled={busy}/></label>
+        <label><input name="testConfirmed" type="checkbox" required disabled={busy}/> تأیید می‌کنم این حساب آزمایشی است و نباید در جایزه و نتایج رسمی لحاظ شود.</label>
+        <button type="submit" disabled={busy}>ثبت کنارگذاری حساب آزمایشی</button>
+      </form>
+    </details>}
     {owner&&plan&&<article className="p07-plan">
       <h2>مدیریت و زمان‌بندی پیش‌بینی</h2>
       <div className="p07-stats">
@@ -433,6 +451,7 @@ export default function UniversalPredictionPage({managedEventId,getToken}:{manag
       {(owner||q.is_scheduled)&&<p className="p07-deadline"><span>شروع ثبت</span><span>{q.opens_at?formatDeadline(q.opens_at):'پس از انتشار'}</span></p>}
       {!owner&&q.own_answer!==null&&<p>پاسخ ثبت‌شده: {displayAnswer(q,q.own_answer)}</p>}
       {!owner&&q.official_answer!==undefined&&<p>نتیجهٔ رسمی: {displayAnswer(q,q.official_answer)}</p>}
+      {!owner&&q.own_answer!==null&&!q.is_open&&!q.is_scheduled&&<p role="status">وضعیت پیش‌بینی: {q.official_answer===undefined?'در انتظار نتیجهٔ رسمی':equalPrediction(q.own_answer,q.official_answer)?'صحیح':'نادرست'}</p>}
       {q.spec.kind==='champion'&&(owner||q.own_answer===null&&(q.is_scheduled||q.is_open&&!signedIn))&&<ChampionCandidates options={q.spec.options}/>}
       {!owner&&q.is_open&&!signedIn&&<p>برای ثبت پیش‌بینی، <a href="/account/">وارد حساب کاربری شوید.</a></p>}
       {!owner&&signedIn&&q.is_open&&q.own_answer===null&&<form className="p07-answer" onSubmit={event=>{

@@ -1,16 +1,17 @@
 import {clubLines,type ClubReport} from './telegramCenterClub.ts';
 import type {PredictionRewardState,PredictionSpec,PredictionValue} from './universalPrediction.ts';
 
-export const centerTemplates=['registration','predictions','prediction_results','active_ids','club_activity','club_rewards','club_report','news'] as const;
+export const centerTemplates=['registration','predictions','prediction_results','prediction_ballots','active_ids','club_activity','club_rewards','club_report','news'] as const;
 export type CenterTemplate=typeof centerTemplates[number];
 export const centerNames:Record<CenterTemplate,string>={
- registration:'اطلاعیه و ثبت‌نام مسابقه',predictions:'پیش‌بینی‌های باز و آینده',prediction_results:'نتایج و رتبه‌بندی پیش‌بینی',
+ registration:'اطلاعیه و ثبت‌نام مسابقه',predictions:'پیش‌بینی‌های باز و آینده',prediction_results:'نتایج و رتبه‌بندی پیش‌بینی',prediction_ballots:'فهرست رأی‌های بسته‌شده',
  active_ids:'گزارش آیدی‌های فعال',club_activity:'گزارش فعالیت باشگاه',club_rewards:'جوایز باشگاه',club_report:'گزارش سفارشی باشگاه',news:'اخبار و اطلاعیه‌ها'
 };
 export type Choice={id:string;title:string};
 export type CenterCatalog={events:Choice[];predictionEvents:Choice[];news:Choice[];dates:Choice[]};
-export type CenterQuestion={title:string;status:string;opens_at?:string|null;closes_at:string;is_open:boolean;is_scheduled?:boolean;spec:PredictionSpec;official_answer?:PredictionValue};
-export type PredictionReport={questions:CenterQuestion[];reward:PredictionRewardState};
+export type CenterQuestion={id?:string;title:string;status:string;opens_at?:string|null;closes_at:string;is_open:boolean;is_scheduled?:boolean;spec:PredictionSpec;official_answer?:PredictionValue};
+export type ClosedBallot={questionId:string;name:string;platoId:string;answer:PredictionValue;officialAnswer?:PredictionValue|null};
+export type PredictionReport={questions:CenterQuestion[];reward:PredictionRewardState;closedBallots?:ClosedBallot[]};
 export type CenterSource={club?:ClubReport;title?:string;game?:string;description?:string;rules?:string;prize?:string;registrationOpen?:boolean;capacity?:number;registrationStart?:string;registrationEnd?:string;startsAt?:string;status?:string;ids?:string[];reportCount?:number;members?:number;dailyPlayers?:number;dailyEvents?:number;netPoints?:number;date?:string;rewards?:{name:string;description:string;points:number}[];summary?:string;body?:string;image?:string};
 const clean=(x:unknown)=>typeof x==='string'?x.replace(/[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim():'';
 const amount=(x:unknown)=>typeof x==='number'&&Number.isFinite(x)?x.toLocaleString('fa-IR'):'—';
@@ -45,12 +46,31 @@ export function renderCenterReport(template:CenterTemplate,selector:string,s:Cen
   lines=[s.game?'بازی: '+clean(s.game):'',s.registrationOpen?'ثبت‌نام باز است':'ثبت‌نام بسته است',
     s.capacity?'ظرفیت: '+amount(s.capacity):'',date(s.registrationStart)?'آغاز ثبت‌نام: '+date(s.registrationStart):'',date(s.registrationEnd)?'پایان ثبت‌نام: '+date(s.registrationEnd):'',
     date(s.startsAt)?'آغاز مسابقه: '+date(s.startsAt):'',s.prize?'جایزه: '+clean(s.prize):'',clean(s.description),s.rules?'قوانین:\n'+clean(s.rules):''];
+ }else if(template==='prediction_ballots'){
+  if(!s.title||!p||!p.closedBallots?.length)return [];
+  title=clean(s.title)+' | '+title;link=predictionUrl(selector);
+  // Only the owner-authorized closed-ballot projection may supply participants.
+  // Never publish open/scheduled/draft questions even if a projection is malformed.
+  for(const q of p.questions.filter(q=>q.id&&q.status!=='draft'&&!q.is_open&&!q.is_scheduled&&(q.status==='closed'||Date.parse(q.closes_at)<=Date.now()))){
+    const rows=p.closedBallots.filter(r=>r.questionId===q.id&&id(r.platoId)&&clean(r.name));
+    if(!rows.length)continue;
+    lines.push('• '+clean(q.title)+' — '+amount(rows.length)+' رأی');
+    for(const r of rows){
+      const option=q.spec.options.find(o=>o.id===r.answer);
+      const choice=Array.isArray(r.answer)?r.answer.map(amount).join(' – '):option?player(option):'گزینه نامعتبر';
+      const official=q.spec.kind==='custom'?r.officialAnswer:q.official_answer;
+      const status=official==null?'در انتظار نتیجه رسمی':JSON.stringify(r.answer)===JSON.stringify(official)?'صحیح':'نادرست';
+      lines.push(clean(r.name)+id(r.platoId)+' ← '+choice+' · '+status);
+    }
+  }
+  if(!lines.length)return [];
+  lines.push('این گزارش به معنی تأیید یا تحویل جایزه نیست.');
  }else if(template==='predictions'||template==='prediction_results'){
   if(!s.title||!p)return [];
   const questions=p.questions.filter(q=>q.status!=='draft'&&(template==='predictions'?(q.is_open||q.is_scheduled):(!q.is_open&&!q.is_scheduled&&q.official_answer!=null)));
   const settings=p.reward?.settings;
   const standings=p.reward?.standings;
-  if(!questions.length&&!(template==='prediction_results'&&settings?.showLeaderboard&&standings?.rows.length))return [];
+  if(!questions.length&&!(template==='prediction_results'&&(settings?.showLeaderboard||standings?.finalPublic)&&standings?.rows.length))return [];
   title=clean(s.title)+' | '+title;link=predictionUrl(selector);
   for(const q of questions){
     const label=kinds[q.spec.kind];
@@ -68,7 +88,7 @@ export function renderCenterReport(template:CenterTemplate,selector:string,s:Cen
   }
   if(settings?.prizes.length)lines.push('جوایز پیش‌بینی:',...settings.prizes.map(p=>'رتبه '+amount(p.rank)+': '+amount(p.amount)+' '+clean(p.unit)));
   if(settings?.conditions)lines.push('شرایط: '+clean(settings.conditions));
-  if(template==='prediction_results'&&settings?.showLeaderboard&&standings?.resolved&&standings.rows.length){
+  if(template==='prediction_results'&&(settings?.showLeaderboard||standings?.finalPublic)&&standings?.resolved&&standings.rows.length){
     lines.push(standings.final?'جدول امتیاز نهایی':'جدول امتیاز موقت');
     for(const r of standings.rows)if(r.rank!==null)lines.push(amount(r.rank)+'. '+clean(r.name)+id(r.platoId)+' · '+amount(r.points)+' امتیاز'+(r.tied?' · هم‌امتیاز':''));
     // A standings row is not proof that a prize is approved or delivered.

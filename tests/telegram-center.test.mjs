@@ -91,3 +91,19 @@ test('canonical event filter only applies to relevant block and contributes to s
  assert.ok(validClubSelector(clubSelector('2026-12-27','2026-12-27',4,true,today,f),today));
  assert.equal(clubSelector('2026-12-27','2026-12-27',8,true,today,f),'');
 });
+
+ test('closed ballot report displays choices and evaluation, never open or draft votes',()=>{
+ const closed=q('closed',{id:'closed',is_open:false,official_answer:'E1'}); const open=q('published',{id:'open'}); const draft=q('draft',{id:'draft',is_open:false});
+ const ballot=(questionId,name,answer)=>({questionId,name,platoId:name,answer});
+ const p={questions:[closed,open,draft],closedBallots:[ballot('closed','RealOne','E1'),ballot('closed','RealTwo','E2'),ballot('open','SecretOpen','E1'),ballot('draft','SecretDraft','E2')]};
+ const report=renderCenterReport('prediction_ballots',event,{title:'Football'},p).join('\n');
+ assert.match(report,/RealOne.*Player One.*صحیح/); assert.match(report,/RealTwo.*Player Two.*نادرست/); assert.doesNotMatch(report,/SecretOpen|SecretDraft/);
+ closed.official_answer=undefined; assert.match(renderCenterReport('prediction_ballots',event,{title:'Football'},p).join('\n'),/در انتظار نتیجه رسمی/);
+ assert.deepEqual(renderCenterReport('prediction_ballots',event,{title:'Football'},{questions:[open,draft],closedBallots:p.closedBallots}),[]);
+ });
+
+test('closed custom ballot uses owner-authorized key',()=>{
+ const custom=q('closed',{id:'custom',is_open:false,spec:{kind:'custom',options:[{id:'one',label:'Option One'},{id:'two',label:'Option Two'}]}});
+ const report=renderCenterReport('prediction_ballots',event,{title:'Cup'},{questions:[custom],closedBallots:[{questionId:'custom',name:'Player',platoId:'Player',answer:'one',officialAnswer:'two'}]}).join('\n');
+ assert.match(report,/Player.*Option One.*نادرست/);
+});
