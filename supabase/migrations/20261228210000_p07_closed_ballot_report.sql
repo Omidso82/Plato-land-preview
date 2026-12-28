@@ -38,7 +38,7 @@ begin
  -- Fail rather than silently truncate a report.
  if (select count(*) from private.p07_answer a join private.p07_question q on q.id=a.question_id
  where q.tournament_id=event_id and (q.status='closed' or (q.status='published' and q.closes_at<=clock_timestamp())))>5000 then raise program_limit_exceeded; end if;
- select coalesce(jsonb_agg(jsonb_build_object('questionId',q.id,'name',btrim(f.display_name),'platoId',btrim(f.plato_id),'answer',a.answer) order by q.closes_at,q.id,lower(f.plato_id)),'[]'::jsonb)
+ select coalesce(jsonb_agg(jsonb_build_object('questionId',q.id,'name',btrim(f.display_name),'platoId',btrim(f.plato_id),'answer',a.answer,'officialAnswer',case when q.spec->>'kind'='custom' then (select to_jsonb(c.answer) from private.p07_custom_key c where c.question_id=q.id order by c.revision desc limit 1) else null end) order by q.closes_at,q.id,lower(f.plato_id)),'[]'::jsonb)
  into result from private.p07_answer a join private.p07_question q on q.id=a.question_id join public.profiles f on f.id=a.user_id
  where q.tournament_id=event_id and (q.status='closed' or (q.status='published' and q.closes_at<=clock_timestamp()))
  and nullif(btrim(f.display_name),'') is not null and btrim(f.plato_id) ~ '^[a-zA-Z0-9_.-]{1,80}$'
