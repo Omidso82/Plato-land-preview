@@ -120,3 +120,40 @@ do $$begin
  if (select count(*) from private.p07_answer)<>4 then raise exception 'answer deleted';end if;
  if (select count(*) from private.p07_test_exclusion)<>1 then raise exception 'audit missing';end if;
 end$$;
+
+-- Final results publication is a distinct, revocable, exact-version approval.
+do $$begin
+ if has_function_privilege('authenticated','private.p07_set_final_publication(uuid,jsonb,text,boolean)','EXECUTE') or has_table_privilege('p08_ir_service','private.p07_final_publication','INSERT') then raise exception 'publication ACL unsafe';end if;
+end$$;
+set role p08_ir_service;
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+do $$begin
+ if private.p07_set_final_publication('22222222-2222-2222-2222-222222222222','{}',repeat('a',64),true) then raise exception 'early publication accepted';end if;
+end$$;
+reset role;
+update public.tournaments set status='completed' where id='22222222-2222-2222-2222-222222222222';
+update private.p07_question set status='closed',closes_at=now()-interval '1 minute' where id='99999999-9999-9999-9999-999999999992';
+set role p08_ir_service;
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+do $$declare d text; official jsonb:='{"99999999-9999-9999-9999-999999999991":"A","99999999-9999-9999-9999-999999999992":"B"}';begin
+ d:=private.p07_prediction_standings('22222222-2222-2222-2222-222222222222',official)->>'finalDigest';
+ if d is null then raise exception 'final fingerprint missing';end if;
+ if private.p07_set_final_publication('22222222-2222-2222-2222-222222222222',official,repeat('a',64),true) then raise exception 'stale approval accepted';end if;
+ if not private.p07_set_final_publication('22222222-2222-2222-2222-222222222222',official,d,true) then raise exception 'valid final publication rejected';end if;
+ if not private.p07_set_final_publication('22222222-2222-2222-2222-222222222222',official,d,true) then raise exception 'idempotency failed';end if;
+end$$;
+select set_config('request.jwt.claim.sub','',false);
+do $$declare official jsonb:='{"99999999-9999-9999-9999-999999999991":"A","99999999-9999-9999-9999-999999999992":"B"}'; r jsonb;begin
+ r:=private.p07_prediction_standings('22222222-2222-2222-2222-222222222222',official);
+ if r->>'finalPublic'<>'true' or jsonb_array_length(r->'rows')<>1 or r->>'finalDigest' is not null or r::text like '%test_fixture%' then raise exception 'public final projection failed';end if;
+ r:=private.p07_prediction_standings('22222222-2222-2222-2222-222222222222',official||'{"99999999-9999-9999-9999-999999999991":"C"}');
+ if r->>'finalPublic'<>'false' or jsonb_array_length(r->'rows')<>0 then raise exception 'stale final still public';end if;
+ begin perform private.p07_set_final_publication('22222222-2222-2222-2222-222222222222',official,null,false);raise exception 'non-owner revoke accepted';exception when insufficient_privilege then null;end;
+end$$;
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+select private.p07_set_final_publication('22222222-2222-2222-2222-222222222222','{}',null,false);
+reset role;
+do $$begin
+ if (select count(*) from private.p07_final_publication)<>2 then raise exception 'publication audit or idempotency failed';end if;
+ if (select settings->>'showLeaderboard' from private.p07_prediction_rewards limit 1)<>'false' then raise exception 'locked rules changed';end if;
+end$$;
