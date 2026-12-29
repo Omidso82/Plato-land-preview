@@ -1,14 +1,15 @@
 """Isolated UI acceptance: real React, actual styles, synthetic RPC only."""
-import json, os
+import json, os, io
 from pathlib import Path
 from urllib.parse import urlparse
+from PIL import Image
 from playwright.sync_api import sync_playwright
 
 base='http://127.0.0.1:4179'
 html=Path('cm154-browser-fixture.html')
 jsx=Path('src/cm154-browser-fixture.tsx')
 html.write_text('<!doctype html><html lang="fa" dir="rtl"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="/src/cm154-browser-fixture.tsx"></script></html>')
-jsx.write_text("""import React from 'react';import {createRoot} from 'react-dom/client';import './styles.css';import './admin-dashboard.css';import {RewardsClubCommunity,RewardsOwnerReferrals} from './RewardsClubCommunity';createRoot(document.getElementById('root')!).render(<main style={{maxWidth:900,margin:'auto',padding:12,boxSizing:'border-box',width:'100%'}}>{location.search.includes('owner')?<RewardsOwnerReferrals/>:<RewardsClubCommunity active member/>}</main>);""")
+jsx.write_text("""import React from 'react';import {createRoot} from 'react-dom/client';import './styles.css';import './admin-dashboard.css';import {RewardsClubCommunity,RewardsOwnerReferrals} from './RewardsClubCommunity';import {supabase} from './supabase';if(location.origin==='https://platoland.ir'&&supabase)(supabase.auth as any).getSession=async()=>({data:{session:{access_token:'fixture-avatar-token'}},error:null});createRoot(document.getElementById('root')!).render(<main style={{maxWidth:900,margin:'auto',padding:12,boxSizing:'border-box',width:'100%'}}>{location.search.includes('owner')?<RewardsOwnerReferrals/>:<RewardsClubCommunity active member/>}</main>);""")
 try:
  with sync_playwright() as pw:
   browser=pw.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -98,6 +99,75 @@ try:
    assert any(r=='rewards_owner_decide_referral' and v['p_approve'] for r,v in calls)
    assert not errors,errors
    print(f'CM154_BROWSER_PASS width={width}',flush=True)
+   ctxt.close()
+  # Intercept the exact IR origin entirely inside this disposable browser.
+  # No request is sent to production, including the authenticated avatar route.
+  for width in (320,390,1366):
+   ctxt=browser.new_context(viewport={'width':width,'height':844},locale='fa-IR',service_workers='block')
+   requests={}
+   fixture_players=[
+    {'display_name':'Portrait','plato_id':'portrait','points':5,'has_photo':True},
+    {'display_name':'Landscape','plato_id':'landscape','points':4,'has_photo':True},
+    {'display_name':'Square','plato_id':'square','points':3,'has_photo':True},
+    {'display_name':'Unavailable','plato_id':'missing','points':2,'has_photo':True},
+    {'display_name':'No photo','plato_id':'none','points':1,'has_photo':False}]
+   def avatar_response(route):
+    req=route.request;u=urlparse(req.url)
+    if u.hostname=='platoland.ir':
+     if u.path=='/api/ir-profile-avatar':
+      from urllib.parse import parse_qs
+      member=parse_qs(u.query)['member'][0]
+      assert req.headers.get('authorization')=='Bearer fixture-avatar-token'
+      requests[member]=requests.get(member,0)+1
+      if member=='missing':return route.fulfill(status=404,body='')
+      assert member!='none'
+      if member=='portrait' and requests[member]==1:return route.fulfill(status=503,body='')
+      size={'portrait':(115,256),'landscape':(256,115),'square':(256,256)}[member]
+      image=Image.new('RGB',size,(requests[member]*20%255,150,80))
+      data=io.BytesIO();image.save(data,format='JPEG')
+      return route.fulfill(status=200,headers={'content-type':'image/jpeg; charset=binary','cache-control':'no-store'},body=data.getvalue())
+     assert req.method=='GET',req.url
+     return route.fulfill(response=route.fetch(url=base+u.path+('?' + u.query if u.query else '')))
+    if u.hostname=='cm154-synthetic.invalid':
+     headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,OPTIONS','content-type':'application/json'}
+     if req.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
+     rpc=u.path.rsplit('/',1)[-1];body=req.post_data_json
+     if rpc=='rewards_club_directory_sorted':
+      data=[p for p in fixture_players if body['p_search'].lower() in p['plato_id']]
+     elif rpc=='rewards_club_member_profile':
+      data={**next(p for p in fixture_players if p['plato_id']==body['p_plato_id']),'categories':[],'honors':[]}
+     else:raise AssertionError(rpc)
+     return route.fulfill(status=200,headers=headers,body=json.dumps(data))
+    return route.abort()
+   ctxt.route('**/*',avatar_response)
+   page=ctxt.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.goto('https://platoland.ir/'+html.name)
+   page.get_by_role('button',name='بازیکنان باشگاه').click()
+   def row(member): return page.locator('.cc-member').filter(has_text=member)
+   for label in ('Portrait','Landscape','Square'):
+    row(label).scroll_into_view_if_needed()
+    row(label).locator('img').wait_for()
+    page.wait_for_function("label=>[...document.querySelectorAll('.cc-member')].some(el=>el.innerText.includes(label)&&el.querySelector('img')?.complete&&el.querySelector('img')?.naturalWidth>0)",arg=label)
+   crop="""el=>{const img=el.querySelector('img');if(!img||!img.complete||!img.naturalWidth)return false;const a=el.getBoundingClientRect(),b=img.getBoundingClientRect(),s=getComputedStyle(img);return Math.abs(a.width-a.height)<1&&Math.abs(a.width-b.width)<1&&Math.abs(a.height-b.height)<1&&Math.abs(a.top-b.top)<1&&Math.abs(a.left-b.left)<1&&s.objectFit==='cover'&&s.objectPosition==='50% 50%'}"""
+   for label in ('Portrait','Landscape','Square'):
+    assert row(label).locator('.cc-portrait-small').evaluate(crop),f'bad list crop {label} {width}'
+   row('Unavailable').scroll_into_view_if_needed()
+   page.wait_for_function("()=>document.querySelectorAll('.cc-member').length===5")
+   assert row('Unavailable').locator('img').count()==0
+   assert row('No photo').locator('img').count()==0
+   assert requests.get('portrait')==2,requests
+   assert 'none' not in requests
+   for label in ('Portrait','Landscape','Square'):
+    row(label).click()
+    photo=page.locator('.cc-profile-head .cc-portrait')
+    photo.locator('img').wait_for()
+    page.wait_for_function("()=>{const i=document.querySelector('.cc-profile-head .cc-portrait img');return i?.complete&&i.naturalWidth>0}")
+    assert photo.evaluate(crop),f'bad detail crop {label} {width}'
+    page.get_by_role('button',name='بازگشت به بازیکنان').click()
+    row(label).wait_for()
+   assert requests['portrait']>=3,requests
+   assert not errors,errors
+   print(f'CLUB_AVATAR_BROWSER_PASS width={width}',flush=True)
    ctxt.close()
   browser.close()
 finally:
