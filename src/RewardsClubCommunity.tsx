@@ -23,19 +23,70 @@ const friendly=(e:unknown)=>{let m=e instanceof Error?e.message:'';if(/already a
 function Pager({page,more,busy,onPage}:{page:number;more:boolean;busy:boolean;onPage:(p:number)=>void}){
  return (page>0||more)?<nav className="cc-pager" aria-label="صفحه‌بندی"><button className="cc-secondary" type="button" disabled={busy||page===0} onClick={()=>onPage(page-1)}><ChevronRight size={16}/> قبلی</button><span>صفحه {n(page+1)}</span><button className="cc-secondary" type="button" disabled={busy||!more} onClick={()=>onPage(page+1)}>بعدی <ChevronLeft size={16}/></button></nav>:null;
 }
-function Portrait({id,hasPhoto}:{id:string;hasPhoto:boolean}){
+// No persistent cache: each mount resolves the currently authorized thumbnail.
+// Lazy list loading and a shared queue protect the existing IR avatar service.
+const portraitQueue:Array<()=>void>=[];
+let portraitActive=0;
+function drainPortraitQueue(){
+ while(portraitActive<3&&portraitQueue.length){portraitActive++;portraitQueue.shift()!();}
+}
+function queuePortrait(run:()=>Promise<void>){
+ portraitQueue.push(()=>{void run().catch(()=>{}).finally(()=>{portraitActive--;drainPortraitQueue();});});
+ drainPortraitQueue();
+}
+async function requestPortrait(id:string,signal:AbortSignal):Promise<Blob|null>{
+ for(let attempt=0;attempt<2&&!signal.aborted;attempt++){
+  const request=new AbortController();
+  const cancel=()=>request.abort();
+  signal.addEventListener('abort',cancel,{once:true});
+  const timer=window.setTimeout(cancel,8000);
+  try{
+   const session=await supabase?.auth.getSession();
+   const token=session?.data.session?.access_token;
+   if(signal.aborted)return null;
+   if(token){
+    const res=await fetch('/api/ir-profile-avatar?member='+encodeURIComponent(id),{headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error',signal:request.signal});
+    if(res.ok){
+     if(res.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='image/jpeg')return null;
+     const image=await res.blob();
+     return image.size>0&&image.size<=500*1024?image:null;
+    }
+    // Never retry authorization or missing-object denials, or request originals.
+    if(![408,429,500,502,503,504].includes(res.status))return null;
+   }
+  }catch{/* Retry transient errors once, then show the normal placeholder. */}
+  finally{window.clearTimeout(timer);signal.removeEventListener('abort',cancel);}
+  if(attempt===0&&!signal.aborted)await new Promise<void>(resolve=>window.setTimeout(resolve,350));
+ }
+ return null;
+}
+function Portrait({id,hasPhoto,small=false}:{id:string;hasPhoto:boolean;small?:boolean}){
  const [src,setSrc]=useState('');
- useEffect(()=>{let mounted=true;let url='';setSrc('');const c=new AbortController();
-  if(hasPhoto&&window.location.origin==='https://platoland.ir')void(async()=>{try{
-   const session=await supabase?.auth.getSession();const token=session?.data.session?.access_token;if(!token||!mounted)return;
-   const res=await fetch('/api/ir-profile-avatar?member='+encodeURIComponent(id),{headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error',signal:c.signal});
-   if(!res.ok||res.headers.get('Content-Type')!=='image/jpeg')return;
-   const image=await res.blob();if(!mounted||image.size<1||image.size>500*1024)return;
-   url=URL.createObjectURL(image);setSrc(url);
-  }catch{/* valid fallback for unavailable image */}})();
-  return()=>{mounted=false;c.abort();if(url)URL.revokeObjectURL(url);};
- },[id,hasPhoto]);
- return <span className="cc-portrait">{src?<img src={src} alt="عکس پروفایل" onError={()=>setSrc('')}/>:<UserRound size={29} aria-hidden="true"/>}</span>;
+ const ref=useRef<HTMLSpanElement>(null);
+ useEffect(()=>{
+  let url='';let started=false;const controller=new AbortController();
+  setSrc('');
+  if(!hasPhoto||!id||window.location.origin!=='https://platoland.ir')return;
+  const start=()=>{
+   if(started||controller.signal.aborted)return;
+   started=true;
+   queuePortrait(async()=>{
+    if(controller.signal.aborted)return;
+    const image=await requestPortrait(id,controller.signal);
+    if(!image||controller.signal.aborted)return;
+    url=URL.createObjectURL(image);setSrc(url);
+   });
+  };
+  let observer:IntersectionObserver|undefined;
+  if(small&&ref.current&&typeof IntersectionObserver!=='undefined'){
+   observer=new IntersectionObserver(entries=>{
+    if(entries.some(entry=>entry.isIntersecting)){observer?.disconnect();start();}
+   },{rootMargin:'120px'});
+   observer.observe(ref.current);
+  }else start();
+  return()=>{observer?.disconnect();controller.abort();if(url)URL.revokeObjectURL(url);};
+ },[id,hasPhoto,small]);
+ return <span ref={ref} className={small?'cc-initial cc-portrait-small':'cc-portrait'} aria-hidden={small||undefined}>{hasPhoto&&src?<img src={src} alt={small?'':'عکس پروفایل'} onError={()=>setSrc('')}/>:<UserRound size={small?22:29} aria-hidden="true"/>}</span>;
 }
 function MemberDirectory(){
  const [sort,setSort]=useState<DirectorySort>('points_desc');
@@ -51,12 +102,12 @@ function MemberDirectory(){
  },[selected]);
  return <section className="cc-panel" aria-label="بازیکنان باشگاه">
   {selected?<><button type="button" className="cc-secondary" onClick={()=>{setSelected('');setProfile(null);}}><ArrowRight size={16}/> بازگشت به بازیکنان</button>
-  {profile&&<><div className="cc-profile-head"><Portrait id={str(profile.plato_id)} hasPhoto={profile.has_photo===true}/><div><h2>{str(profile.display_name)}</h2><bdi dir="ltr">{str(profile.plato_id)}</bdi></div><div className="cc-points"><strong>{n(profile.points)}</strong><small>امتیاز خالص باشگاه</small></div></div>
+  {profile&&<><div className="cc-profile-head"><Portrait key={str(profile.plato_id)} id={str(profile.plato_id)} hasPhoto={profile.has_photo===true}/><div><h2>{str(profile.display_name)}</h2><bdi dir="ltr">{str(profile.plato_id)}</bdi></div><div className="cc-points"><strong>{n(profile.points)}</strong><small>امتیاز خالص باشگاه</small></div></div>
     <h3>امتیازها از کجا آمده‌اند؟</h3><div className="cc-categories">{rows(profile.categories).length?rows(profile.categories).map(r=><div key={str(r.kind)}><span>{category[str(r.kind)]||'سایر امتیازها'}</span><bdi>{n(r.points)}</bdi></div>):<p>هنوز امتیازی ثبت نشده است.</p>}</div>
     <h3><Trophy size={18}/> افتخارات مسابقات</h3>{rows(profile.honors).length?<div className="cc-honors">{rows(profile.honors).map((r,i)=><article key={i}><Trophy size={22}/><div><strong>{str(r.title)}</strong><small>{date(r.date)}</small></div><span>{({1:'قهرمان',2:'مقام دوم',3:'مقام سوم'} as Record<number,string>)[Number(r.placement)]}</span></article>)}</div>:<p className="cc-muted">افتخار رسمی ثبت‌شده‌ای وجود ندارد.</p>}</>}
   </>:<><form className="cc-search" onSubmit={e=>{e.preventDefault();setPage(0);setCommitted(search.trim());}}><label htmlFor="cc-search">جستجوی نام یا Plato ID</label><div><input id="cc-search" value={search} maxLength={80} onChange={e=>setSearch(e.target.value)} placeholder="نام یا Plato ID"/><button type="submit" className="cc-primary"><Search size={17}/> جستجو</button></div></form>
     <div className="cc-sort"><label htmlFor="cc-directory-sort">مرتب‌سازی</label><select id="cc-directory-sort" value={sort} onChange={e=>{setPage(0);setSort(e.target.value as DirectorySort);}}><option value="points_desc">بیشترین امتیاز</option><option value="points_asc">کمترین امتیاز</option><option value="name_asc">نام (الف تا ی / A تا Z)</option><option value="name_desc">نام (ی تا الف / Z تا A)</option><option value="id_asc">Plato ID (A تا Z)</option></select></div>
-    <div className="cc-member-list">{list.slice(0,20).map(r=><button type="button" className="cc-member" key={str(r.plato_id)} onClick={()=>setSelected(str(r.plato_id))}><span className="cc-initial" aria-hidden="true"><UserRound size={22}/></span><span className="cc-member-name"><strong>{str(r.display_name)}</strong><bdi dir="ltr">{str(r.plato_id)}</bdi></span><span className="cc-member-score"><strong>{n(r.points)}</strong><small>امتیاز</small></span><ChevronLeft size={19}/></button>)}</div>
+    <div className="cc-member-list">{list.slice(0,20).map(r=><button type="button" className="cc-member" key={str(r.plato_id)} onClick={()=>setSelected(str(r.plato_id))}><Portrait id={str(r.plato_id)} hasPhoto={r.has_photo===true} small/><span className="cc-member-name"><strong>{str(r.display_name)}</strong><bdi dir="ltr">{str(r.plato_id)}</bdi></span><span className="cc-member-score"><strong>{n(r.points)}</strong><small>امتیاز</small></span><ChevronLeft size={19}/></button>)}</div>
     {!busy&&!error&&!list.length&&<p className="cc-muted">بازیکنی پیدا نشد.</p>}<Pager page={page} more={list.length>20} busy={busy} onPage={setPage}/></>}
   {busy&&<p role="status">در حال دریافت…</p>}{error&&<p role="alert" className="cc-error">{error}</p>}
  </section>;
