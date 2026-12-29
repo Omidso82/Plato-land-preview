@@ -21,6 +21,11 @@ def verify(browser, width, mode):
    if u.path=='/auth/v1/user':result=user
    elif u.path=='/rest/v1/profiles':result=[{'id':uid,'display_name':'Fixture Admin','plato_id':'TEST_1','avatar_url':None}]
    elif u.path=='/rest/v1/rpc/current_user_role':result={'owner':'owner','manager':'tournament_admin','player':'player'}.get(mode)
+   # The homepage now mounts AdminChallengePlayer. Its JSON RPCs return objects,
+   # never the generic empty array used for unrelated list endpoints.
+   elif u.path=='/rest/v1/rpc/rewards_challenge_public':result={'enabled':True,'day':'2026-12-29','slots':[1,2]}
+   elif u.path=='/rest/v1/rpc/rewards_challenge_state':result={'enabled':True,'day':'2026-12-29','is_admin':mode=='owner','slots':[1,2],'available':10,'today_match':None,'member_matches':[],'admin_matches':[],'streaks':[],'prizes':[]}
+   elif u.path=='/rest/v1/rpc/rewards_challenge_results_access':result=False
    else:result=[]
    r.fulfill(json=result,headers=headers);return
   if u.hostname=='127.0.0.1':r.continue_()
@@ -28,6 +33,8 @@ def verify(browser, width, mode):
  context.route('**/*',route)
  if mode!='guest':context.add_init_script("localStorage.setItem('sb-fixture-auth-token',"+json.dumps(json.dumps(session))+");")
  page=context.new_page()
+ page_errors=[]
+ page.on('pageerror',lambda error:page_errors.append(str(error)))
  permitted=mode in ('owner','manager')
  def box(l):return l.bounding_box()
  def check(path,internal=False):
@@ -83,6 +90,7 @@ def verify(browser, width, mode):
   check('/account/?page=profile')
  else:check('/')
  assert not writes,writes
+ assert not page_errors,page_errors
  context.close()
 with sync_playwright() as p:
  for engine in (p.chromium,p.webkit):
