@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory(prefix='ac-browser-') as tmp:
         shutil.copy(ROOT/'src'/name,src/name)
     (t/'node_modules').symlink_to(ROOT/'node_modules',target_is_directory=True)
     (t/'index.html').write_text('''<!doctype html><html dir="rtl" lang="fa"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#101112;color:#f0e5c7;font-family:Arial,sans-serif"><main style="padding:12px"><div id="root"></div></main><script type="module" src="/src/main.tsx"></script></body></html>''')
-    (src/'main.tsx').write_text("""import React from 'react';import {createRoot} from 'react-dom/client';import {AdminChallengePlayer,AdminChallengeOwner} from './AdminChallenge';createRoot(document.getElementById('root')!).render(location.search.includes('owner=1')?<AdminChallengeOwner/>:<AdminChallengePlayer home/>);""")
+    (src/'main.tsx').write_text("""import React from 'react';import {createRoot} from 'react-dom/client';import {AdminChallengePlayer,AdminChallengeOwner} from './AdminChallenge';createRoot(document.getElementById('root')!).render(location.search.includes('owner=1')?<AdminChallengeOwner/>:<><AdminChallengePlayer home={!location.search.includes('standalone=1')}/><section id='fixture-competitions' style={{minHeight:'1400px'}}><h2>مسابقات فعال</h2><button type='button'>مشاهده مسابقه</button></section></>);""")
     (src/'AuthProfileContext.ts').write_text("""export function useAuthProfile(){return {userId:'fake',sessionStatus:'signed-in',authenticated:true,role:location.search.includes('owner=1')?'مالک کل':'مدیر مسابقات',roleLoading:false}}; export const useOptionalAuthProfile=useAuthProfile;""")
     (src/'supabase.ts').write_text("""const scenario=new URLSearchParams(location.search).get('reroll');let attempt=scenario?1:0,st=scenario==='started'?'started':scenario==='settled'?'settled':scenario==='expired'?'expired':'reserved',resultState='reserved',graceState='started',granted=false;
 const match=()=>({id:'m'+attempt,day:'2026-12-28',attempt,slot:attempt===1?2:4,game:attempt===1?'تانک':'دومینو',rules:'سه برد',state:st,member_name:'بازیکن نمونه',member_plato:'fixture1',admin_name:'ادمین نمونه',admin_plato:'fixture2',winner:null,score:null,points:0});
@@ -30,22 +30,54 @@ export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name===
                 page.on('pageerror',lambda e: errors.append(str(e)))
                 page.route('**/*',lambda route: route.continue_() if route.request.url.startswith('http://127.0.0.1:4389/') else route.abort())
                 page.goto('http://127.0.0.1:4389/')
-                def assert_rewards_and_circles():
-                    rewards=page.locator('.ac-streak-rewards')
+                def assert_rewards_and_circles(scope):
+                    rewards=scope.locator('.ac-streak-rewards')
                     rewards.wait_for()
                     for text in ('۳ روز','۵ روز','۷ روز','۱ پیپ','مجموع ۲ پیپ','مجموع ۵ پیپ'):
                         assert rewards.get_by_text(text,exact=True).is_visible(), (width,text)
                     for selector in ('.ac-wheel-frame','.ac-wheel-viewport','.ac-wheel','.ac-wheel-hub'):
-                        box=page.locator(selector).bounding_box()
+                        box=scope.locator(selector).bounding_box()
                         assert box and abs(box['width']-box['height'])<=1, (width,selector,box)
                     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),width
                 page.locator('.ac-wheel-number').nth(4).wait_for()
                 assert page.get_by_text('مسئول ثبت نتایج گردونه',exact=True).count()==0
-                assert_rewards_and_circles()
+                home=page.locator('#admin-challenge-home')
+                dialog=page.get_by_role('dialog',name='چالش ادمین‌ها')
+                entry=home.get_by_role('button',name='ورود به چالش')
+                assert_rewards_and_circles(home)
                 if width==390: page.screenshot(path='/tmp/admin-challenge-home-mobile.png',full_page=True)
-                page.get_by_role('button',name='ورود به چالش').click()
-                page.get_by_role('button',name='چرخش رایگان امروز').wait_for()
-                assert_rewards_and_circles()
+                entry.scroll_into_view_if_needed()
+                before=page.evaluate("({y:window.scrollY,top:document.getElementById('fixture-competitions').getBoundingClientRect().top,height:document.getElementById('admin-challenge-home').getBoundingClientRect().height})")
+                entry.click()
+                dialog.wait_for()
+                dialog.get_by_role('button',name='چرخش رایگان امروز').wait_for()
+                close=dialog.get_by_role('button',name='بستن پنجره چالش')
+                assert close.is_visible()
+                assert close.evaluate('(el) => document.activeElement===el')
+                assert dialog.evaluate('(el) => el.open && el.matches(\':modal\')')
+                assert abs(page.locator('#fixture-competitions').bounding_box()['y']-before['top'])<=2,width
+                assert abs(home.bounding_box()['height']-before['height'])<=1,width
+                assert page.evaluate("document.body.style.position==='fixed' && document.documentElement.style.overflow==='hidden'")
+                assert_rewards_and_circles(dialog)
+                for _ in range(7):
+                    page.keyboard.press('Tab')
+                    assert dialog.evaluate('(el) => el.contains(document.activeElement) || document.activeElement===document.body')
+                close.click()
+                dialog.wait_for(state='hidden')
+                assert entry.evaluate('(el) => document.activeElement===el')
+                assert abs(page.evaluate('window.scrollY')-before['y'])<=2,width
+                assert abs(page.locator('#fixture-competitions').bounding_box()['y']-before['top'])<=2,width
+                assert page.evaluate("document.body.style.position === '' && document.documentElement.style.overflow === ''")
+                entry.click()
+                dialog.wait_for()
+                page.keyboard.press('Escape')
+                dialog.wait_for(state='hidden')
+                assert entry.evaluate('(el) => document.activeElement===el')
+                entry.click()
+                dialog.wait_for()
+                dialog.get_by_role('button',name='چرخش رایگان امروز').wait_for()
+                assert_rewards_and_circles(dialog)
+                print(f'PASS {width}px: native modal close/Escape, focus restoration, stable homepage and scroll lock')
                 print(f'PASS {width}px: five-slot round home and expanded wheel, three cumulative prize tiers')
                 page.get_by_role('button',name='چرخش رایگان امروز').click()
                 page.get_by_text('تانک · شماره',exact=False).wait_for(timeout=6000)
@@ -55,6 +87,14 @@ export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name===
                 reroll.click()
                 assert page.get_by_text('با تأیید چرخش مجدد، ۲ امتیاز از موجودی شما کم می‌شود',exact=False).is_visible()
                 assert page.get_by_role('button',name='تأیید و کسر ۲ امتیاز').is_visible()
+                close.click()
+                dialog.wait_for(state='hidden')
+                entry.click()
+                dialog.wait_for()
+                assert page.get_by_role('button',name='تأیید و کسر ۲ امتیاز').count()==0
+                reroll.wait_for()
+                assert reroll.is_enabled()
+                reroll.click()
                 page.get_by_role('button',name='انصراف').click()
                 assert reroll.is_enabled()
                 assert page.get_by_text('تانک · شماره',exact=False).is_visible()
@@ -67,7 +107,17 @@ export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name===
                 assert page.locator('.ac-row').filter(has_text='امتیاز قابل‌استفاده').get_by_text('۸',exact=True).is_visible()
                 assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),width
                 assert page.get_by_text('۷ دی ۱۴۰۵',exact=False).count() or page.get_by_text('۸ دی ۱۴۰۵',exact=False).count(), 'Persian date missing'
-                if width==390: page.screenshot(path='/tmp/admin-challenge-mobile.png',full_page=True)
+                body=dialog.locator('.ac-dialog-body')
+                body.evaluate('(el) => {el.scrollTop=el.scrollHeight}')
+                assert close.is_visible() and close.bounding_box()['y']>=0
+                if width==390: page.screenshot(path='/tmp/admin-challenge-mobile.png',full_page=False)
+                close.click()
+                dialog.wait_for(state='hidden')
+                assert abs(page.locator('#fixture-competitions').bounding_box()['y']-before['top'])<=2,width
+                entry.click()
+                dialog.wait_for()
+                assert page.get_by_text('دومینو · شماره',exact=False).is_visible()
+                assert reroll.is_disabled()
                 page.get_by_text('برای هماهنگی بازی، به ادمین بالا',exact=False).first.wait_for()
                 assert page.get_by_role('button',name='شروع بازی و قفل چرخش').count()==0
                 assert page.get_by_role('button',name='تأیید نتیجه',exact=True).count()==0
@@ -96,6 +146,10 @@ export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name===
                 assert page.get_by_role('button',name='چرخش مجدد گردونه (هزینه: ۲ امتیاز)').count()==0
                 assert not errors,errors
                 print(f'PASS {width}px: visible reroll reasons, cancel, sufficient balance and admin exclusion')
+                page.goto('http://127.0.0.1:4389/?standalone=1')
+                page.locator('#admin-challenge').get_by_role('button',name='چرخش رایگان امروز').wait_for()
+                assert page.locator('dialog').count()==0
+                print(f'PASS {width}px: standalone club player view stays inline')
                 page.goto('http://127.0.0.1:4389/?owner=1')
                 page.get_by_role('button',name='تنظیمات',exact=True).click()
                 page.get_by_text('قانون امتیاز ادمین',exact=True).wait_for()
@@ -113,6 +167,7 @@ export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name===
                 page.get_by_role('button',name='تأیید لغو دسترسی').click()
                 page.get_by_text('هنوز مسئول ثبت نتایج تعیین نشده است.').wait_for()
                 page.goto('http://127.0.0.1:4389/?operator=1')
+                page.get_by_role('button',name='ورود به چالش').click()
                 page.get_by_text('مسئول ثبت نتایج گردونه',exact=True).click()
                 panel=page.locator('details.ac-match').filter(has_text='ثبت نتایج تمام بازی‌های گردونه')
                 panel.get_by_role('button',name='ثبت نتیجه',exact=True).click()
