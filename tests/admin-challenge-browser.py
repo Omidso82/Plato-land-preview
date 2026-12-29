@@ -50,15 +50,17 @@ export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name===
                 page.get_by_role('button',name='چرخش رایگان امروز').click()
                 page.get_by_text('تانک · شماره',exact=False).wait_for(timeout=6000)
                 assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),width
-                reroll=page.get_by_role('button',name='چرخش مجدد گردونه · ۲ امتیاز')
+                reroll=page.get_by_role('button',name='چرخش مجدد گردونه (هزینه: ۲ امتیاز)')
                 assert reroll.is_enabled()
                 reroll.click()
+                assert page.get_by_text('با تأیید چرخش مجدد، ۲ امتیاز از موجودی شما کم می‌شود',exact=False).is_visible()
+                assert page.get_by_role('button',name='تأیید و کسر ۲ امتیاز').is_visible()
                 page.get_by_role('button',name='انصراف').click()
                 assert reroll.is_enabled()
                 assert page.get_by_text('تانک · شماره',exact=False).is_visible()
                 assert page.locator('.ac-row').filter(has_text='امتیاز قابل‌استفاده').get_by_text('۱۰',exact=True).is_visible()
                 reroll.click()
-                page.get_by_role('button',name='تأیید چرخش دوم').click()
+                page.get_by_role('button',name='تأیید و کسر ۲ امتیاز').click()
                 page.get_by_text('دومینو · شماره',exact=False).wait_for(timeout=6000)
                 assert reroll.is_visible() and reroll.is_disabled()
                 page.get_by_text('فرصت چرخش مجدد امروز مصرف شده است.',exact=True).wait_for()
@@ -76,22 +78,22 @@ export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name===
                 for scenario, reason in [('zero','برای چرخش مجدد حداقل ۲ امتیاز قابل‌استفاده لازم است.'),('low','برای چرخش مجدد حداقل ۲ امتیاز قابل‌استفاده لازم است.'),('capacity','ظرفیت حریف جایگزین تکمیل شده است.'),('started','شروع بازی ثبت شده است و دیگر نمی‌توانید حریف را تغییر دهید.'),('settled','نتیجه بازی ثبت شده است و حریف قابل تغییر نیست.'),('expired','مهلت تعویض این بازی پایان یافته است.'),('closed','چالش فعلاً بسته است.')]:
                     page.goto('http://127.0.0.1:4389/?reroll='+scenario)
                     page.get_by_role('button',name='ورود به چالش').click()
-                    button=page.get_by_role('button',name='چرخش مجدد گردونه · ۲ امتیاز')
+                    button=page.get_by_role('button',name='چرخش مجدد گردونه (هزینه: ۲ امتیاز)')
                     button.wait_for()
                     assert button.is_disabled(), (width,scenario)
                     assert page.get_by_text(reason,exact=True).is_visible(), (width,scenario)
                     assert button.get_attribute('aria-describedby')=='ac-home-reroll-reason'
                     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), (width,scenario)
-                    assert page.get_by_role('button',name='تأیید چرخش دوم').count()==0
+                    assert page.get_by_role('button',name='تأیید و کسر ۲ امتیاز').count()==0
                 page.goto('http://127.0.0.1:4389/?reroll=two')
                 page.get_by_role('button',name='ورود به چالش').click()
-                button=page.get_by_role('button',name='چرخش مجدد گردونه · ۲ امتیاز')
+                button=page.get_by_role('button',name='چرخش مجدد گردونه (هزینه: ۲ امتیاز)')
                 button.wait_for()
                 assert button.is_enabled()
                 page.goto('http://127.0.0.1:4389/?reroll=admin')
                 page.get_by_role('button',name='ورود به چالش').click()
                 page.get_by_text('بازی‌های من به‌عنوان ادمین').wait_for()
-                assert page.get_by_role('button',name='چرخش مجدد گردونه · ۲ امتیاز').count()==0
+                assert page.get_by_role('button',name='چرخش مجدد گردونه (هزینه: ۲ امتیاز)').count()==0
                 assert not errors,errors
                 print(f'PASS {width}px: visible reroll reasons, cancel, sufficient balance and admin exclusion')
                 page.goto('http://127.0.0.1:4389/?owner=1')
