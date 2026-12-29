@@ -218,4 +218,56 @@ SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub',:'pendingadmin
 SELECT public.ac_assert(public.rewards_challenge_action(:'pending','submit','member','3-1')='settled','assigned admin finalizes legacy same-day pending');
 RESET ROLE;
 SELECT public.ac_assert((SELECT award_tx IS NOT NULL FROM rewards.admin_challenge_matches WHERE id=:'pending'),'legacy pending now awarded');
+-- R124 applies after the full R123 regression fixture.
+\ir ../supabase/migrations/20261229230000_admin_challenge_late_result.sql
+INSERT INTO rewards.fixture_profiles SELECT ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,'Fixture '||i,'fixture_'||i FROM generate_series(12,16) i;
+INSERT INTO rewards.players SELECT id,'active',id FROM rewards.fixture_profiles WHERE plato_id IN ('fixture_12','fixture_13','fixture_14','fixture_15','fixture_16');
+INSERT INTO rewards.wallets(player_id,lifetime_earned,available,reserved,spent) SELECT id,10,10,0,0 FROM rewards.fixture_profiles WHERE plato_id IN ('fixture_12','fixture_13','fixture_14','fixture_15','fixture_16');
+CREATE OR REPLACE FUNCTION rewards.ac_result_now() RETURNS timestamptz LANGUAGE sql STABLE SET search_path='pg_catalog' AS $$ SELECT (rewards.ac_day()::timestamp+interval '1 hour 59 minutes') AT TIME ZONE 'Asia/Tehran' $$;
+INSERT INTO rewards.admin_challenge_matches(token,day,member_id,admin_id,attempt,admin_win_mode,slot,game,rules,member_name,member_plato,admin_name,admin_plato,state,started_at,created_at)
+SELECT gen_random_uuid(),rewards.ac_day()-1,format('00000000-0000-0000-0000-%s',lpad(n::text,12,'0'))::uuid,'00000000-0000-0000-0000-000000000003',1,'daily_win',4,'Fixture','Rules','Member','fixture_'||n,'Admin 3','fixture_3',CASE WHEN n=13 THEN 'reserved' ELSE 'started' END,CASE WHEN n<>13 THEN ((rewards.ac_day()-1)::timestamp+interval '23 hours 50 minutes') AT TIME ZONE 'Asia/Tehran' END,((rewards.ac_day()-1)::timestamp+interval '23 hours') AT TIME ZONE 'Asia/Tehran' FROM generate_series(12,16) n;
+SELECT id AS grace_admin FROM rewards.admin_challenge_matches WHERE member_plato='fixture_12' \gset
+SELECT id AS grace_operator FROM rewards.admin_challenge_matches WHERE member_plato='fixture_14' \gset
+SELECT id AS grace_expiry FROM rewards.admin_challenge_matches WHERE member_plato='fixture_15' \gset
+SELECT public.ac_assert((SELECT rewards.ac_result_open(m) FROM rewards.admin_challenge_matches m WHERE id=:'grace_admin'),'previous day started is open at 01:59 Tehran');
+SELECT rewards.ac_expire();
+SELECT public.ac_assert((SELECT state='expired' FROM rewards.admin_challenge_matches WHERE member_plato='fixture_13'),'unstarted game expires at midnight');
+SELECT public.ac_assert((SELECT state='started' FROM rewards.admin_challenge_matches WHERE id=:'grace_admin'),'expiration preserves grace');
+SELECT set_config('fixture.grace',:'grace_admin',false);
+SET ROLE authenticated; SELECT public.fixture_actor(12);
+DO $$BEGIN BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.grace')::uuid,'submit','member','3-1');RAISE EXCEPTION 'member submit accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$$;
+SELECT public.fixture_actor(3);
+SELECT public.ac_assert(public.rewards_challenge_action(:'grace_admin','submit','member','3-1')='settled','assigned admin can finalize previous day before 02');
+SELECT public.fixture_actor(8);
+SELECT public.rewards_challenge_owner_result_grant('fixture_6');
+SELECT public.fixture_actor(6);
+SELECT public.ac_assert(EXISTS(SELECT 1 FROM jsonb_array_elements(public.rewards_challenge_results_state((now() AT TIME ZONE 'Asia/Tehran')::date-1,0,'awaiting')->'matches') j WHERE j->>'id'=:'grace_operator' AND (j->>'can_submit')::boolean),'delegate sees previous day in awaiting filter');
+SELECT public.ac_assert(public.rewards_challenge_results_submit(:'grace_operator','member','3-1')='settled','delegate can finalize previous day without confirmation');
+RESET ROLE;
+SELECT public.ac_assert((SELECT count(*)=2 FROM rewards.activity_events WHERE player_id IN ('00000000-0000-0000-0000-000000000012','00000000-0000-0000-0000-000000000014') AND activity_date=rewards.ac_day()-1 AND event_type='challenge_award'),'both awards use original day');
+SELECT public.ac_assert((SELECT count(*)=2 FROM rewards.wallets WHERE player_id IN ('00000000-0000-0000-0000-000000000012','00000000-0000-0000-0000-000000000014') AND available=15),'both members receive exactly 5');
+CREATE OR REPLACE FUNCTION rewards.ac_result_now() RETURNS timestamptz LANGUAGE sql STABLE SET search_path='pg_catalog' AS $$ SELECT (rewards.ac_day()::timestamp+interval '2 hours') AT TIME ZONE 'Asia/Tehran' $$;
+SELECT public.ac_assert(NOT (SELECT rewards.ac_result_open(m) FROM rewards.admin_challenge_matches m WHERE id=:'grace_expiry'),'cutoff exact 02:00');
+SELECT rewards.ac_expire();
+SELECT rewards.ac_streak('00000000-0000-0000-0000-000000000015','member');
+SELECT public.ac_assert((SELECT state='expired' FROM rewards.admin_challenge_matches WHERE id=:'grace_expiry'),'started expires at cutoff');
+SELECT set_config('fixture.expiry',:'grace_expiry',false);
+SET ROLE authenticated; SELECT public.fixture_actor(6);
+DO $$BEGIN BEGIN PERFORM public.rewards_challenge_results_submit(current_setting('fixture.expiry')::uuid,'member','3-1');RAISE EXCEPTION 'delegate after cutoff accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'invalid_state' THEN RAISE;END IF;END;END$$;
+DO $$BEGIN BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.expiry')::uuid,'late_resolve','member','3-1','fixture');RAISE EXCEPTION 'delegate owner override accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$$;
+SELECT public.fixture_actor(8);
+SELECT public.ac_assert(public.rewards_challenge_action(:'grace_expiry','late_resolve','member','3-1','fixture started before midnight')='settled','owner resolves eligible expired game');
+DO $$BEGIN BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.expiry')::uuid,'late_resolve','member','3-1','duplicate');RAISE EXCEPTION 'duplicate recovery accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'invalid_state' THEN RAISE;END IF;END;END$$;
+RESET ROLE;
+SELECT public.ac_assert((SELECT length=1 AND last_day=rewards.ac_day()-1 FROM rewards.admin_challenge_streaks WHERE player_id='00000000-0000-0000-0000-000000000015' AND role='member'),'owner late recovery replays original day streak');
+SELECT public.ac_assert((SELECT available=15 FROM rewards.wallets WHERE player_id='00000000-0000-0000-0000-000000000015'),'owner award only once');
+SELECT public.ac_assert(NOT has_function_privilege('authenticated','rewards.ac_result_now()','EXECUTE'),'clock helper inaccessible');
+CREATE OR REPLACE FUNCTION rewards.ac_result_now() RETURNS timestamptz LANGUAGE sql STABLE SET search_path='pg_catalog' AS $$ SELECT now() $$;
+\ir ../ops/rewards/admin-challenge-late-result-rollback.sql
+SELECT public.ac_assert(to_regprocedure('rewards.ac_result_now()') IS NULL,'rollback removes helper');
+\ir ../supabase/migrations/20261229230000_admin_challenge_late_result.sql
+SELECT public.ac_assert((SELECT available=15 FROM rewards.wallets WHERE player_id='00000000-0000-0000-0000-000000000015'),'rollback/reapply preserves settled points');
+SELECT 'R124_LATE_RESULT_DB_PASS';
+
 SELECT 'ADMIN_CHALLENGE_DB_PASS';
+
