@@ -29,6 +29,7 @@ CREATE FUNCTION rewards.post_delta(p_player uuid,p_key text,p_earned bigint,p_av
 \ir ../ops/rewards/admin-challenge-daily-win-rollback.sql
 \ir ../supabase/migrations/20261229103000_admin_challenge_daily_win.sql
 \ir ../supabase/migrations/20261229190000_admin_challenge_result_operators.sql
+\ir ../supabase/migrations/20261229220000_admin_challenge_admin_finalization.sql
 CREATE FUNCTION public.ac_assert(ok boolean,msg text) RETURNS void LANGUAGE plpgsql AS $$BEGIN IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION 'FAIL: %',msg;END IF;END$$;
 CREATE FUNCTION public.fixture_actor(n int) RETURNS text LANGUAGE sql AS $$SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-'||lpad(n::text,12,'0'),false)$$;
 -- PostgREST POST chooses read-write only for VOLATILE RPCs.
@@ -61,7 +62,10 @@ SET ROLE authenticated;SELECT public.fixture_actor(4);
 DO $$DECLARE m uuid;BEGIN SELECT public.rewards_challenge_spin('10000000-0000-0000-0000-000000000004',1) INTO m;BEGIN PERFORM public.rewards_challenge_spin(gen_random_uuid(),2);RAISE EXCEPTION 'reroll accepted despite full capacity';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'no_capacity' THEN RAISE;END IF;END;END$$;
 SELECT public.ac_assert(jsonb_array_length(public.rewards_challenge_public()->'slots')=0,'all capacity filled');
 SELECT public.fixture_actor(1);
-SELECT public.ac_assert(public.rewards_challenge_action(:'match2','start')='started','start locks reroll');
+SELECT set_config('fixture.match',:'match2',false);
+DO $BEGIN BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.match')::uuid,'start');RAISE EXCEPTION 'member starts game';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$;
+SELECT set_config('request.jwt.claim.sub',:'chosen',false);
+SELECT public.ac_assert(public.rewards_challenge_action(:'match2','start')='started','assigned admin starts and locks reroll');
 SELECT public.fixture_actor(6);
 SELECT public.ac_assert(jsonb_array_length(public.rewards_challenge_state()->'member_matches')=0 AND jsonb_array_length(public.rewards_challenge_state()->'admin_matches')=0,'no other matches visible');
 RESET ROLE;
@@ -90,10 +94,10 @@ DO $$BEGIN
  BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.match')::uuid,'void',NULL,NULL,'fixture');RAISE EXCEPTION 'delegate void accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  BEGIN PERFORM public.rewards_challenge_results_submit(current_setting('fixture.match')::uuid,'draw','0-0');RAISE EXCEPTION 'invalid winner accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'invalid_action' THEN RAISE;END IF;END;
 END$$;
-SELECT public.ac_assert(public.rewards_challenge_results_submit(:'match2','member','3-1')='submitted','delegate submit');
+SELECT public.ac_assert(public.rewards_challenge_results_submit(:'match2','member','3-1')='settled','delegate finalizes immediately');
 DO $$BEGIN BEGIN PERFORM public.rewards_challenge_results_submit(current_setting('fixture.match')::uuid,'admin','3-0');RAISE EXCEPTION 'overwrote submitted result';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'invalid_state' THEN RAISE;END IF;END;END$$;
 RESET ROLE;
-SELECT public.ac_assert((SELECT count(*) FROM rewards.point_transactions WHERE operation_key LIKE 'admin-challenge:%')=1,'no points awarded by delegate');
+SELECT public.ac_assert((SELECT count(*) FROM rewards.point_transactions WHERE operation_key LIKE 'admin-challenge:%')=2,'delegate finalizes and awards immediately');
 SELECT public.ac_assert(EXISTS(SELECT 1 FROM rewards.audit_logs WHERE action='admin_challenge.delegate_submit' AND actor_id='00000000-0000-0000-0000-000000000006' AND entity_id=:'match2'),'delegate actor recorded');
 SET ROLE authenticated; SELECT public.fixture_actor(8);
 SELECT public.ac_assert(public.rewards_challenge_owner_result_revoke((SELECT (x->>'id')::uuid FROM jsonb_array_elements(public.rewards_challenge_owner_result_operators()) x WHERE x->>'plato_id'='fixture_6')),'owner revokes delegate');
@@ -102,9 +106,13 @@ SELECT public.ac_assert(NOT public.rewards_challenge_results_access(),'revoked a
 DO $$BEGIN BEGIN PERFORM public.rewards_challenge_results_state();RAISE EXCEPTION 'revoked reader accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
 BEGIN PERFORM public.rewards_challenge_results_submit(current_setting('fixture.match')::uuid,'member','3-1');RAISE EXCEPTION 'revoked writer accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$$;
 SELECT public.fixture_actor(1);
-SELECT public.ac_assert(public.rewards_challenge_action(:'match2','confirm')='settled','confirm');
+DO $BEGIN
+ BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.match')::uuid,'confirm');RAISE EXCEPTION 'member confirmation accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+ BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.match')::uuid,'dispute',NULL,NULL,'fixture');RAISE EXCEPTION 'member dispute accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+ BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.match')::uuid,'submit','member','3-1');RAISE EXCEPTION 'member submit accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+END$;
 SELECT public.ac_assert((public.rewards_challenge_state()->>'available')::int=13,'five points awarded exactly');
-DO $$BEGIN BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.match')::uuid,'confirm');RAISE EXCEPTION 'duplicate accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'invalid_state' THEN RAISE;END IF;END;END$$;
+
 RESET ROLE;
 SELECT public.ac_assert((SELECT count(*) FROM rewards.point_transactions WHERE operation_key LIKE 'admin-challenge:%')=2,'two transactions only');
 -- Synthetic seven prior days from same participant; independent of live clock and real data.
@@ -195,4 +203,19 @@ SELECT public.ac_assert((private.telegram_center_challenge_source('challenge_dai
 SELECT public.fixture_actor(1);
 DO $$BEGIN BEGIN PERFORM private.telegram_center_challenge_source('challenge_daily');RAISE EXCEPTION 'Telegram unauthorized';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$$;
 RESET ROLE;
+-- Assigned admin directly finalizes reserved and previously submitted same-day results.
+SELECT admin_id AS match5admin FROM rewards.admin_challenge_matches WHERE id=:'match5' \gset
+SELECT set_config('fixture.direct',:'match5',false);
+SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub',:'match5admin',false);
+SELECT public.ac_assert(public.rewards_challenge_action(:'match5','submit','member','3-1')='settled','assigned admin direct finalization');
+DO $BEGIN BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.direct')::uuid,'submit','admin','3-0');RAISE EXCEPTION 'duplicate assigned submit accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'invalid_state' THEN RAISE;END IF;END;END$;
+RESET ROLE;
+SELECT public.ac_assert((SELECT available=5 FROM rewards.wallets WHERE player_id='00000000-0000-0000-0000-000000000005'),'assigned admin awards member once');
+SELECT id AS pending,admin_id AS pendingadmin FROM rewards.admin_challenge_matches WHERE member_id='00000000-0000-0000-0000-000000000004' AND day=rewards.ac_day() AND state='reserved' \gset
+UPDATE rewards.admin_challenge_matches SET state='submitted',winner='member',score='3-1',submitted_at=clock_timestamp() WHERE id=:'pending';
+SELECT public.ac_assert((SELECT award_tx IS NULL FROM rewards.admin_challenge_matches WHERE id=:'pending'),'old pending has no automatic award');
+SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub',:'pendingadmin',false);
+SELECT public.ac_assert(public.rewards_challenge_action(:'pending','submit','member','3-1')='settled','assigned admin finalizes legacy same-day pending');
+RESET ROLE;
+SELECT public.ac_assert((SELECT award_tx IS NOT NULL FROM rewards.admin_challenge_matches WHERE id=:'pending'),'legacy pending now awarded');
 SELECT 'ADMIN_CHALLENGE_DB_PASS';
