@@ -6,3 +6,15 @@
 .ac-panel .outline-button{background:#1b1916;color:#e8cf91}
 .ac-panel .ac-wheel-number{transition:transform 1.5s cubic-bezier(.12,.75,.22,1);min-width:28px;height:28px;display:grid;place-items:center;border-radius:50%;background:#151516e0;color:#ffe7a4;text-shadow:none;font-size:clamp(14px,4vw,20px)}
 @media(prefers-reduced-motion:reduce){.ac-panel .ac-wheel-number{transition:none}}
+
+/* Home challenge: a persistent compact card, independent native modal and scroll area. */
+.ac-panel.ac-challenge-dialog{position:fixed;inset:0;width:min(calc(100% - 24px),640px);max-width:640px;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));height:auto;min-height:0;margin:auto;padding:0;gap:0;overflow:hidden;border:1px solid #806638;border-radius:20px;box-shadow:0 20px 70px #000b;color:#f5efe2;text-align:right;overscroll-behavior:contain}
+.ac-panel.ac-challenge-dialog:not([open]){display:none}
+.ac-panel.ac-challenge-dialog[open]{display:flex;flex-direction:column}
+.ac-challenge-dialog::backdrop{background:rgba(8,9,11,.78)}
+.ac-dialog-header{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px clamp(14px,4vw,24px);background:#201c15;border-bottom:1px solid #695735}
+.ac-dialog-heading{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.ac-dialog-header h2{font-size:clamp(20px,4.7vw,26px)}
+.ac-dialog-header .ac-dialog-close{flex:0 0 44px;width:44px;height:44px;padding:0;display:grid;place-items:center;background:#171616;border:1px solid #806638;border-radius:11px;color:#f3d37e;font:400 29px/1 system-ui,sans-serif;cursor:pointer}
+.ac-dialog-body{flex:1 1 auto;min-height:0;min-width:0;display:grid;gap:14px;padding:clamp(14px,4vw,24px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+@media (max-width:480px){.ac-panel.ac-challenge-dialog{width:calc(100% - 16px);max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border-radius:16px}.ac-dialog-header{padding:10px 12px}.ac-dialog-body{gap:12px}}
