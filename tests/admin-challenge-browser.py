@@ -59,6 +59,9 @@ export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name===
                 assert abs(home.bounding_box()['height']-before['height'])<=1,width
                 assert page.evaluate("document.body.style.position==='fixed' && document.documentElement.style.overflow==='hidden'")
                 assert_rewards_and_circles(dialog)
+                wheel_rect=dialog.locator('.ac-wheel-frame').bounding_box()
+                spin_rect=dialog.get_by_role('button',name='چرخش رایگان امروز').bounding_box()
+                assert wheel_rect['y']+wheel_rect['height']<=spin_rect['y'], (width,wheel_rect,spin_rect)
                 for _ in range(7):
                     page.keyboard.press('Tab')
                     assert dialog.evaluate('(el) => el.contains(document.activeElement) || document.activeElement===document.body')
