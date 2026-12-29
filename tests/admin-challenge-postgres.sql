@@ -14,7 +14,7 @@ CREATE TABLE rewards.audit_logs(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),ac
 CREATE TABLE rewards.system_settings(id int PRIMARY KEY,mode text); INSERT INTO rewards.system_settings VALUES(1,'active');
 CREATE TABLE rewards.persian_calendar(archive_date text,gregorian_date date); INSERT INTO rewards.persian_calendar SELECT to_char(x,'YYYY-MM-DD'),x::date FROM generate_series(now()-interval '400 days',now()+interval '400 days',interval '1 day') x;
 CREATE TABLE rewards.fixture_profiles(id uuid PRIMARY KEY,display_name text,plato_id text);
-INSERT INTO rewards.fixture_profiles SELECT ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,'Fixture '||i,'fixture_'||i FROM generate_series(1,8) i;
+INSERT INTO rewards.fixture_profiles SELECT ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,'Fixture '||i,'fixture_'||i FROM generate_series(1,11) i;
 INSERT INTO rewards.players SELECT id,'active',id FROM rewards.fixture_profiles;
 INSERT INTO rewards.wallets(player_id,lifetime_earned,available,reserved,spent) SELECT id,CASE WHEN plato_id='fixture_5' THEN 0 ELSE 10 END,CASE WHEN plato_id='fixture_5' THEN 0 ELSE 10 END,0,0 FROM rewards.fixture_profiles;
 CREATE FUNCTION rewards.current_actor() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
@@ -25,21 +25,25 @@ CREATE FUNCTION rewards.report_mode_is_active() RETURNS boolean LANGUAGE plpgsql
 CREATE FUNCTION rewards.post_delta(p_player uuid,p_key text,p_earned bigint,p_available bigint,p_reserved bigint,p_spent bigint,p_reason text,p_actor uuid,p_event uuid,p_version uuid) RETURNS uuid LANGUAGE plpgsql AS $$DECLARE old_row rewards.point_transactions%ROWTYPE;result_id uuid;BEGIN PERFORM 1 FROM rewards.wallets WHERE player_id=p_player FOR UPDATE;IF NOT FOUND THEN RAISE EXCEPTION 'Wallet not found';END IF;SELECT * INTO old_row FROM rewards.point_transactions WHERE operation_key=p_key;IF FOUND THEN IF ROW(old_row.player_id,old_row.delta_earned,old_row.delta_available,old_row.delta_reserved,old_row.delta_spent,old_row.reason,old_row.actor_id,old_row.event_id,old_row.rule_version_id) IS DISTINCT FROM ROW(p_player,p_earned,p_available,p_reserved,p_spent,p_reason,p_actor,p_event,p_version) THEN RAISE EXCEPTION 'Operation key conflict';END IF;RETURN old_row.id;END IF;INSERT INTO rewards.point_transactions(player_id,operation_key,delta_earned,delta_available,delta_reserved,delta_spent,reason,actor_id,event_id,rule_version_id) VALUES(p_player,p_key,p_earned,p_available,p_reserved,p_spent,p_reason,p_actor,p_event,p_version) RETURNING id INTO result_id;UPDATE rewards.wallets SET lifetime_earned=lifetime_earned+p_earned,available=available+p_available,reserved=reserved+p_reserved,spent=spent+p_spent,updated_at=now() WHERE player_id=p_player;RETURN result_id;END$$;
 \ir ../supabase/migrations/20261228230000_admin_challenge.sql
 \ir ../supabase/migrations/20261229001500_admin_challenge_owner_rpc.sql
+\ir ../supabase/migrations/20261229103000_admin_challenge_daily_win.sql
+\ir ../ops/rewards/admin-challenge-daily-win-rollback.sql
+\ir ../supabase/migrations/20261229103000_admin_challenge_daily_win.sql
 CREATE FUNCTION public.ac_assert(ok boolean,msg text) RETURNS void LANGUAGE plpgsql AS $$BEGIN IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION 'FAIL: %',msg;END IF;END$$;
 CREATE FUNCTION public.fixture_actor(n int) RETURNS text LANGUAGE sql AS $$SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-'||lpad(n::text,12,'0'),false)$$;
 -- PostgREST POST chooses read-write only for VOLATILE RPCs.
 SELECT public.ac_assert((SELECT provolatile='v' AND prosecdef FROM pg_proc WHERE oid='public.rewards_challenge_owner_state(date,integer)'::regprocedure),'owner RPC must allow permission row locking in a POST');
+SELECT public.ac_assert((SELECT admin_win_mode='daily_win' AND monthly_prize_pip=10 AND NOT enabled FROM rewards.admin_challenge_settings WHERE id),'migration sets approved rules but stays disabled');
 SET ROLE anon;
 DO $$BEGIN BEGIN PERFORM public.rewards_challenge_owner_state();RAISE EXCEPTION 'anonymous owner state accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$$;
 SELECT public.ac_assert((public.rewards_challenge_public()->>'enabled')::boolean=false,'disabled by default');
 DO $$BEGIN BEGIN PERFORM public.rewards_challenge_spin(gen_random_uuid(),1);RAISE EXCEPTION 'anonymous spin accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$$;
 RESET ROLE;SET ROLE authenticated;SELECT public.fixture_actor(1);
 DO $$BEGIN BEGIN PERFORM public.rewards_challenge_owner_state();RAISE EXCEPTION 'nonowner state accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$$;
-DO $$BEGIN BEGIN PERFORM public.rewards_challenge_owner_config(true,'every_win',8);RAISE EXCEPTION 'owner accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;BEGIN PERFORM count(*) FROM rewards.admin_challenge_matches;RAISE EXCEPTION 'table leak';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$$;
+DO $$BEGIN BEGIN PERFORM public.rewards_challenge_owner_config(true,'daily_win',10);RAISE EXCEPTION 'owner accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;BEGIN PERFORM count(*) FROM rewards.admin_challenge_matches;RAISE EXCEPTION 'table leak';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$$;
 SELECT public.fixture_actor(8);
 SELECT public.rewards_challenge_owner_admin('fixture_2',2,1,'[{"name":"Tank","rules":"Best of 3"}]',true);
 SELECT public.rewards_challenge_owner_admin('fixture_3',4,1,'[{"name":"Domino","rules":"5 points"},{"name":"Football","rules":"3 goals"}]',true);
-SELECT public.rewards_challenge_owner_config(true,'every_win',8);
+SELECT public.rewards_challenge_owner_config(true,'daily_win',10);
 SELECT public.ac_assert(jsonb_array_length(public.rewards_challenge_public()->'slots')=2,'two slots');
 SELECT public.fixture_actor(1);
 SELECT public.rewards_challenge_spin('10000000-0000-0000-0000-000000000001',1) match1 \gset
@@ -72,47 +76,89 @@ RESET ROLE;
 SELECT public.ac_assert((SELECT count(*) FROM rewards.point_transactions WHERE operation_key LIKE 'admin-challenge:%')=2,'two transactions only');
 -- Synthetic seven prior days from same participant; independent of live clock and real data.
 INSERT INTO rewards.admin_challenge_matches(token,day,member_id,admin_id,attempt,admin_win_mode,slot,game,rules,member_name,member_plato,admin_name,admin_plato,state,winner,settled_at)
-SELECT gen_random_uuid(),rewards.ac_day()-n,'00000000-0000-0000-0000-000000000007','00000000-0000-0000-0000-000000000002',1,'every_win',2,'Fixture','Rules','Member','fixture_7','Admin','fixture_2','settled','member',now() FROM generate_series(1,7) n;
+SELECT gen_random_uuid(),rewards.ac_day()-n,'00000000-0000-0000-0000-000000000007','00000000-0000-0000-0000-000000000002',1,'daily_win',2,'Fixture','Rules','Member','fixture_7','Admin','fixture_2','settled','member',now() FROM generate_series(1,7) n;
 SELECT rewards.ac_streak('00000000-0000-0000-0000-000000000007','member');
 SELECT rewards.ac_streak('00000000-0000-0000-0000-000000000007','member');
 SELECT public.ac_assert((SELECT count(*)=3 AND sum(pip)=5 FROM rewards.admin_challenge_prizes WHERE player_id='00000000-0000-0000-0000-000000000007'),'3/5/7 tiers cumulative exactly 5');
 SET ROLE authenticated;SELECT public.fixture_actor(8);
 SELECT public.ac_assert(jsonb_array_length(public.rewards_challenge_owner_state()->'admins')=2,'owner state');
-SELECT public.rewards_challenge_owner_config(false,'every_win',8);
+SELECT public.rewards_challenge_owner_config(false,'daily_win',10);
 RESET ROLE;
 SELECT public.ac_assert((SELECT enabled=false FROM rewards.admin_challenge_settings),'owner can stop');
 -- Insufficient points must leave the first reservation and wallet unchanged.
 SET ROLE authenticated; SELECT public.fixture_actor(8);
 SELECT public.rewards_challenge_owner_admin('fixture_2',2,10,'[{"name":"Tank","rules":"Best of 3"}]',true);
 SELECT public.rewards_challenge_owner_admin('fixture_3',4,10,'[{"name":"Domino","rules":"5 points"}]',true);
-SELECT public.rewards_challenge_owner_config(true,'first_match',0);
+SELECT public.rewards_challenge_owner_config(true,'daily_win',10);
 SELECT public.fixture_actor(5);
 SELECT public.rewards_challenge_spin('10000000-0000-0000-0000-000000000005',1) match5 \gset
 DO $$BEGIN BEGIN PERFORM public.rewards_challenge_spin(gen_random_uuid(),2);RAISE EXCEPTION 'insufficient funds accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'insufficient_points' THEN RAISE;END IF;END;END$$;
 SELECT public.ac_assert((public.rewards_challenge_state()->>'available')::int=0,'balance never negative');
 RESET ROLE;
 SELECT public.ac_assert((SELECT state='reserved' FROM rewards.admin_challenge_matches WHERE id=:'match5'),'failed reroll leaves reservation');
--- Complete a later match first: admin's first-match-mode award must wait for
--- the chronological first match, and only that match may increase the streak.
+-- Confirm a later match first: daily award must not depend on chronological first match.
 INSERT INTO rewards.admin_challenge_matches(token,day,member_id,admin_id,attempt,admin_win_mode,slot,game,rules,member_name,member_plato,admin_name,admin_plato,state,winner,submitted_at,created_at)
 VALUES
-(gen_random_uuid(),rewards.ac_day()-1,'00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000006',1,'first_match',6,'Fixture','Rules','Member 1','fixture_1','Admin 6','fixture_6','submitted','admin',now(),now()-interval '2 hours'),
-(gen_random_uuid(),rewards.ac_day()-1,'00000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000006',1,'first_match',6,'Fixture','Rules','Member 4','fixture_4','Admin 6','fixture_6','submitted','admin',now(),now()-interval '1 hour');
+(gen_random_uuid(),rewards.ac_day()-1,'00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000006',1,'daily_win',6,'Fixture','Rules','Member 1','fixture_1','Admin 6','fixture_6','submitted','admin',now(),now()-interval '2 hours'),
+(gen_random_uuid(),rewards.ac_day()-1,'00000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000006',1,'daily_win',6,'Fixture','Rules','Member 4','fixture_4','Admin 6','fixture_6','submitted','admin',now(),now()-interval '1 hour');
 SELECT id AS later FROM rewards.admin_challenge_matches WHERE admin_id='00000000-0000-0000-0000-000000000006' AND member_id='00000000-0000-0000-0000-000000000004' \gset
 SELECT id AS earlier FROM rewards.admin_challenge_matches WHERE admin_id='00000000-0000-0000-0000-000000000006' AND member_id='00000000-0000-0000-0000-000000000001' \gset
 SET ROLE authenticated; SELECT public.fixture_actor(8);
 SELECT public.rewards_challenge_action(:'later','resolve','admin','3-1','fixture late result');
 RESET ROLE;
-SELECT public.ac_assert((SELECT available=10 FROM rewards.wallets WHERE player_id='00000000-0000-0000-0000-000000000006'),'later match does not award first-match points');
+SELECT public.ac_assert((SELECT available=15 FROM rewards.wallets WHERE player_id='00000000-0000-0000-0000-000000000006'),'first confirmed win awards daily points even when later match');
 SET ROLE authenticated;
 SELECT public.rewards_challenge_action(:'earlier','resolve','admin','3-0','fixture first result');
 RESET ROLE;
-SELECT public.ac_assert((SELECT available=15 FROM rewards.wallets WHERE player_id='00000000-0000-0000-0000-000000000006'),'first match only awards five points');
+SELECT public.ac_assert((SELECT available=15 FROM rewards.wallets WHERE player_id='00000000-0000-0000-0000-000000000006'),'second win same day adds no extra points');
 SELECT public.ac_assert((SELECT length=1 FROM rewards.admin_challenge_streaks WHERE player_id='00000000-0000-0000-0000-000000000006' AND role='admin'),'one streak day only');
-SET ROLE authenticated;SELECT public.fixture_actor(8);SELECT public.rewards_challenge_owner_config(false,'first_match',0);RESET ROLE;
+-- Today: first loss cannot prematurely reset the admin's streak; later win awards once.
+INSERT INTO rewards.admin_challenge_matches(token,day,member_id,admin_id,attempt,admin_win_mode,slot,game,rules,member_name,member_plato,admin_name,admin_plato,state,winner,submitted_at,created_at)
+SELECT gen_random_uuid(),rewards.ac_day(),format('00000000-0000-0000-0000-%s',lpad(n::text,12,'0'))::uuid,'00000000-0000-0000-0000-000000000006',1,'daily_win',6,'Fixture','Rules','Member','fixture_'||n,'Admin 6','fixture_6','submitted',CASE WHEN n=9 THEN 'member' ELSE 'admin' END,now(),now()+n*interval '1 second' FROM generate_series(9,11) n;
+SELECT id AS lost FROM rewards.admin_challenge_matches WHERE day=rewards.ac_day() AND member_plato='fixture_9' \gset
+SELECT id AS won FROM rewards.admin_challenge_matches WHERE day=rewards.ac_day() AND member_plato='fixture_10' \gset
+SELECT id AS extra FROM rewards.admin_challenge_matches WHERE day=rewards.ac_day() AND member_plato='fixture_11' \gset
+SET ROLE authenticated; SELECT public.fixture_actor(8);
+SELECT public.rewards_challenge_action(:'lost','resolve','member','3-1','fixture first loss');
+RESET ROLE;
+SELECT public.ac_assert((SELECT last_day=rewards.ac_day()-1 AND length=1 FROM rewards.admin_challenge_streaks WHERE player_id='00000000-0000-0000-0000-000000000006' AND role='admin'),'loss today does not finalize date');
+SET ROLE authenticated;
+SELECT public.rewards_challenge_action(:'won','resolve','admin','3-1','fixture later win');
+SELECT public.rewards_challenge_action(:'extra','resolve','admin','3-0','fixture extra win');
+RESET ROLE;
+SELECT public.ac_assert((SELECT available=20 FROM rewards.wallets WHERE player_id='00000000-0000-0000-0000-000000000006'),'five points per winning date only');
+SELECT public.ac_assert((SELECT length=2 FROM rewards.admin_challenge_streaks WHERE player_id='00000000-0000-0000-0000-000000000006' AND role='admin'),'later win extends streak even after loss');
+SELECT public.ac_assert((SELECT count(*)=2 FROM rewards.point_transactions WHERE player_id='00000000-0000-0000-0000-000000000006' AND operation_key LIKE 'admin-challenge:admin-day:%'),'exactly two daily transactions');
+SELECT public.ac_assert((SELECT count(*)=4 FROM rewards.admin_challenge_matches WHERE admin_id='00000000-0000-0000-0000-000000000006' AND state='settled' AND winner='admin'),'all four wins retained for ranking');
+-- Seven dates with wins AND losses generate precisely 1+1+3 pip. No duplicate prizes on sync.
+INSERT INTO rewards.admin_challenge_matches(token,day,member_id,admin_id,attempt,admin_win_mode,slot,game,rules,member_name,member_plato,admin_name,admin_plato,state,winner,settled_at)
+SELECT gen_random_uuid(),rewards.ac_day()-n,format('00000000-0000-0000-0000-%s',lpad(k::text,12,'0'))::uuid,'00000000-0000-0000-0000-000000000003',1,'daily_win',4,'Fixture','Rules','Member','fixture_'||k,'Admin 3','fixture_3','settled',CASE WHEN k=9 THEN 'member' ELSE 'admin' END,now() FROM generate_series(1,7) n CROSS JOIN generate_series(9,10) k;
+SELECT rewards.ac_streak('00000000-0000-0000-0000-000000000003','admin');
+SELECT rewards.ac_streak('00000000-0000-0000-0000-000000000003','admin');
+SELECT public.ac_assert((SELECT count(*)=3 AND sum(pip)=5 FROM rewards.admin_challenge_prizes WHERE player_id='00000000-0000-0000-0000-000000000003' AND role='admin'),'admin 3/5/7 tiers cumulative exactly 5');
+-- A missing date resets the admin streak; winning today's date is still only one day.
+INSERT INTO rewards.admin_challenge_matches(token,day,member_id,admin_id,attempt,admin_win_mode,slot,game,rules,member_name,member_plato,admin_name,admin_plato,state,winner,settled_at)
+SELECT gen_random_uuid(),rewards.ac_day()-n,'00000000-0000-0000-0000-000000000008','00000000-0000-0000-0000-000000000011',1,'daily_win',11,'Fixture','Rules','Member','fixture_8','Admin 11','fixture_11','settled','admin',now() FROM unnest(ARRAY[3,1]) n;
+SELECT rewards.ac_streak('00000000-0000-0000-0000-000000000011','admin');
+SELECT public.ac_assert((SELECT length=1 FROM rewards.admin_challenge_streaks WHERE player_id='00000000-0000-0000-0000-000000000011' AND role='admin'),'gap resets winning streak');
+
+-- Monthly award: older closed fixture month, two wins, never a real payment.
+INSERT INTO rewards.admin_challenge_matches(token,day,member_id,admin_id,attempt,admin_win_mode,slot,game,rules,member_name,member_plato,admin_name,admin_plato,state,winner,settled_at)
+SELECT gen_random_uuid(),(date_trunc('month',rewards.ac_day())-interval '2 months')::date+n,'00000000-0000-0000-0000-000000000009','00000000-0000-0000-0000-000000000011',1,'daily_win',11,'Fixture','Rules','Member 9','fixture_9','Admin 11','fixture_11','settled','admin',now() FROM generate_series(1,2) n;
+SELECT set_config('fixture.month',(date_trunc('month',rewards.ac_day())-interval '2 months')::date::text,false);
+SET ROLE authenticated; SELECT public.fixture_actor(8);
+SELECT public.rewards_challenge_owner_monthly(current_setting('fixture.month')::date,'fixture_11','fixture monthly winner');
+RESET ROLE;
+SELECT public.ac_assert((SELECT count(*)=1 AND sum(pip)=10 FROM rewards.admin_challenge_prizes WHERE kind='monthly' AND player_id='00000000-0000-0000-0000-000000000011'),'monthly winner receives 10 pip entitlement');
+SET ROLE authenticated; SELECT public.fixture_actor(8);
+DO $$BEGIN BEGIN PERFORM public.rewards_challenge_owner_monthly(current_setting('fixture.month')::date,'fixture_11','duplicate');RAISE EXCEPTION 'duplicate monthly accepted';EXCEPTION WHEN unique_violation THEN NULL;END;END$$;
+DO $$BEGIN BEGIN PERFORM public.rewards_challenge_owner_config(true,'every_win',10);RAISE EXCEPTION 'legacy scoring accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'invalid_config' THEN RAISE;END IF;END;END$$;
+RESET ROLE;
+
+SET ROLE authenticated;SELECT public.fixture_actor(8);SELECT public.rewards_challenge_owner_config(false,'daily_win',10);RESET ROLE;
 
 SET ROLE p08_ir_service; SELECT public.fixture_actor(8);
-SELECT public.ac_assert((private.telegram_center_challenge_source('challenge_daily')#>>'{challenge,played}')::int=1,'Telegram final results');
+SELECT public.ac_assert((private.telegram_center_challenge_source('challenge_daily') #>>'{challenge,played}')::int=4,'Telegram final results');
 SELECT public.fixture_actor(1);
 DO $$BEGIN BEGIN PERFORM private.telegram_center_challenge_source('challenge_daily');RAISE EXCEPTION 'Telegram unauthorized';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$$;
 RESET ROLE;
