@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory(prefix='ac-browser-') as tmp:
     (src/'AuthProfileContext.ts').write_text("""export function useAuthProfile(){return {userId:'fake',sessionStatus:'signed-in',authenticated:true,role:location.search.includes('owner=1')?'مالک کل':'مدیر مسابقات',roleLoading:false}}; export const useOptionalAuthProfile=useAuthProfile;""")
     (src/'supabase.ts').write_text("""let attempt=0,st='reserved';
 const match=()=>({id:'m'+attempt,day:'2026-12-28',attempt,slot:attempt===1?2:4,game:attempt===1?'تانک':'دومینو',rules:'سه برد',state:st,member_name:'بازیکن نمونه',member_plato:'fixture1',admin_name:'ادمین نمونه',admin_plato:'fixture2',winner:null,score:null,points:0});
-export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name==='rewards_challenge_owner_state')data={settings:{enabled:false,admin_win_mode:'daily_win',monthly_prize_pip:10},day:'2026-12-29',month_start:'2026-12-22',month_end:'2027-01-20',admins:[],matches:[],unresolved:[],admin_rank:[],member_rank:[],prizes:[]};else if(name.endsWith('_public'))data={enabled:true,day:'2026-12-28',slots:[2,4,6]};else if(name.endsWith('_state'))data={enabled:true,day:'2026-12-28',is_admin:false,slots:attempt===1?[4,6]:[2,4,6],available:attempt===2?8:10,today_match:attempt?match():null,member_matches:attempt?[match()]:[],admin_matches:[],streaks:[],prizes:[]};else if(name.endsWith('_spin')){attempt=args.p_expected_attempt;data='m'+attempt}else if(name.endsWith('_action')){st='started';data=st};return {data,error:null}}};""")
+export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name==='rewards_challenge_owner_state')data={settings:{enabled:false,admin_win_mode:'daily_win',monthly_prize_pip:10},day:'2026-12-29',month_start:'2026-12-22',month_end:'2027-01-20',admins:[],matches:[],unresolved:[],admin_rank:[],member_rank:[],prizes:[]};else if(name.endsWith('_public'))data={enabled:true,day:'2026-12-28',slots:[1,2,3,4,5]};else if(name.endsWith('_state'))data={enabled:true,day:'2026-12-28',is_admin:false,slots:attempt===1?[1,3,4,5]:[1,2,3,4,5],available:attempt===2?8:10,today_match:attempt?match():null,member_matches:attempt?[match()]:[],admin_matches:[],streaks:[],prizes:[]};else if(name.endsWith('_spin')){attempt=args.p_expected_attempt;data='m'+attempt}else if(name.endsWith('_action')){st='started';data=st};return {data,error:null}}};""")
     proc=subprocess.Popen([str(ROOT/'node_modules/.bin/vite'),'--host','127.0.0.1','--port','4389','--strictPort'],cwd=t)
     try:
         for i in range(30):
@@ -30,7 +30,22 @@ export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name===
                 page.on('pageerror',lambda e: errors.append(str(e)))
                 page.route('**/*',lambda route: route.continue_() if route.request.url.startswith('http://127.0.0.1:4389/') else route.abort())
                 page.goto('http://127.0.0.1:4389/')
+                def assert_rewards_and_circles():
+                    rewards=page.locator('.ac-streak-rewards')
+                    rewards.wait_for()
+                    for text in ('۳ روز','۵ روز','۷ روز','۱ پیپ','مجموع ۲ پیپ','مجموع ۵ پیپ'):
+                        assert rewards.get_by_text(text,exact=True).is_visible(), (width,text)
+                    for selector in ('.ac-wheel-frame','.ac-wheel-viewport','.ac-wheel','.ac-wheel-hub'):
+                        box=page.locator(selector).bounding_box()
+                        assert box and abs(box['width']-box['height'])<=1, (width,selector,box)
+                    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),width
+                page.locator('.ac-wheel-number').nth(4).wait_for()
+                assert_rewards_and_circles()
+                if width==390: page.screenshot(path='/tmp/admin-challenge-home-mobile.png',full_page=True)
                 page.get_by_role('button',name='ورود به چالش').click()
+                page.get_by_role('button',name='چرخش رایگان امروز').wait_for()
+                assert_rewards_and_circles()
+                print(f'PASS {width}px: five-slot round home and expanded wheel, three cumulative prize tiers')
                 page.get_by_role('button',name='چرخش رایگان امروز').click()
                 page.get_by_text('تانک · شماره',exact=False).wait_for(timeout=6000)
                 assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),width
