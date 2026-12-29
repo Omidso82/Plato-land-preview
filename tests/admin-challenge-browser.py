@@ -35,7 +35,7 @@ export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name===
                     rewards.wait_for()
                     for text in ('۳ روز','۵ روز','۷ روز','۱ پیپ','مجموع ۲ پیپ','مجموع ۵ پیپ'):
                         assert rewards.get_by_text(text,exact=True).is_visible(), (width,text)
-                    for selector in ('.ac-wheel-frame','.ac-wheel','.ac-wheel-hub'):
+                    for selector in ('.ac-wheel-frame','.ac-wheel-viewport','.ac-wheel','.ac-wheel-hub'):
                         box=page.locator(selector).bounding_box()
                         assert box and abs(box['width']-box['height'])<=1, (width,selector,box)
                     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),width
