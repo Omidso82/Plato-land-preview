@@ -26,6 +26,8 @@ CREATE FUNCTION rewards.post_delta(p_player uuid,p_key text,p_earned bigint,p_av
 \ir ../supabase/migrations/20261228230000_admin_challenge.sql
 \ir ../supabase/migrations/20261229001500_admin_challenge_owner_rpc.sql
 \ir ../supabase/migrations/20261229103000_admin_challenge_daily_win.sql
+\ir ../ops/rewards/admin-challenge-daily-win-rollback.sql
+\ir ../supabase/migrations/20261229103000_admin_challenge_daily_win.sql
 CREATE FUNCTION public.ac_assert(ok boolean,msg text) RETURNS void LANGUAGE plpgsql AS $$BEGIN IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION 'FAIL: %',msg;END IF;END$$;
 CREATE FUNCTION public.fixture_actor(n int) RETURNS text LANGUAGE sql AS $$SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-'||lpad(n::text,12,'0'),false)$$;
 -- PostgREST POST chooses read-write only for VOLATILE RPCs.
@@ -143,12 +145,13 @@ SELECT public.ac_assert((SELECT length=1 FROM rewards.admin_challenge_streaks WH
 -- Monthly award: older closed fixture month, two wins, never a real payment.
 INSERT INTO rewards.admin_challenge_matches(token,day,member_id,admin_id,attempt,admin_win_mode,slot,game,rules,member_name,member_plato,admin_name,admin_plato,state,winner,settled_at)
 SELECT gen_random_uuid(),(date_trunc('month',rewards.ac_day())-interval '2 months')::date+n,'00000000-0000-0000-0000-000000000009','00000000-0000-0000-0000-000000000011',1,'daily_win',11,'Fixture','Rules','Member 9','fixture_9','Admin 11','fixture_11','settled','admin',now() FROM generate_series(1,2) n;
+SELECT set_config('fixture.month',(date_trunc('month',rewards.ac_day())-interval '2 months')::date::text,false);
 SET ROLE authenticated; SELECT public.fixture_actor(8);
-SELECT public.rewards_challenge_owner_monthly((date_trunc('month',rewards.ac_day())-interval '2 months')::date,'fixture_11','fixture monthly winner');
+SELECT public.rewards_challenge_owner_monthly(current_setting('fixture.month')::date,'fixture_11','fixture monthly winner');
 RESET ROLE;
 SELECT public.ac_assert((SELECT count(*)=1 AND sum(pip)=10 FROM rewards.admin_challenge_prizes WHERE kind='monthly' AND player_id='00000000-0000-0000-0000-000000000011'),'monthly winner receives 10 pip entitlement');
 SET ROLE authenticated; SELECT public.fixture_actor(8);
-DO $$BEGIN BEGIN PERFORM public.rewards_challenge_owner_monthly((date_trunc('month',rewards.ac_day())-interval '2 months')::date,'fixture_11','duplicate');RAISE EXCEPTION 'duplicate monthly accepted';EXCEPTION WHEN unique_violation THEN NULL;END;END$$;
+DO $$BEGIN BEGIN PERFORM public.rewards_challenge_owner_monthly(current_setting('fixture.month')::date,'fixture_11','duplicate');RAISE EXCEPTION 'duplicate monthly accepted';EXCEPTION WHEN unique_violation THEN NULL;END;END$$;
 DO $$BEGIN BEGIN PERFORM public.rewards_challenge_owner_config(true,'every_win',10);RAISE EXCEPTION 'legacy scoring accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'invalid_config' THEN RAISE;END IF;END;END$$;
 RESET ROLE;
 
