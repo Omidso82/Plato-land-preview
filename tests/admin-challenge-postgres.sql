@@ -69,29 +69,29 @@ SELECT set_config('fixture.match',:'match2',false); SET ROLE authenticated;
 DO $$BEGIN BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.match')::uuid,'confirm');RAISE EXCEPTION 'IDOR accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$$;
 -- Narrow permission: no self-grant, no direct rows, no other-match submit before grant.
 SELECT public.ac_assert(NOT public.rewards_challenge_results_access(),'ordinary member cannot access delegate results');
-DO $BEGIN
+DO $$BEGIN
  BEGIN PERFORM public.rewards_challenge_owner_result_grant('fixture_6');RAISE EXCEPTION 'self grant accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  BEGIN PERFORM public.rewards_challenge_results_state();RAISE EXCEPTION 'state leak';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  BEGIN PERFORM public.rewards_challenge_results_submit(current_setting('fixture.match')::uuid,'member','3-1');RAISE EXCEPTION 'unauthorized submission';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  BEGIN PERFORM count(*) FROM rewards.admin_challenge_result_operators;RAISE EXCEPTION 'operator table leak';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
-END$;
+END$$;
 SELECT public.fixture_actor(8);
 SELECT public.ac_assert(public.rewards_challenge_owner_result_grant('fixture_6'),'owner grants operator');
 SELECT public.ac_assert(NOT public.rewards_challenge_owner_result_grant('fixture_6'),'duplicate grant idempotent');
 SELECT public.ac_assert(public.rewards_challenge_owner_result_grant('fixture_1'),'own-member boundary fixture');
 SELECT public.fixture_actor(1);
-DO $BEGIN BEGIN PERFORM public.rewards_challenge_results_submit(current_setting('fixture.match')::uuid,'member','3-1');RAISE EXCEPTION 'own member result accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$;
+DO $$BEGIN BEGIN PERFORM public.rewards_challenge_results_submit(current_setting('fixture.match')::uuid,'member','3-1');RAISE EXCEPTION 'own member result accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$$;
 SELECT public.fixture_actor(6);
 SELECT public.ac_assert(public.rewards_challenge_results_access(),'delegate access');
 SELECT public.ac_assert(jsonb_array_length(public.rewards_challenge_results_state(NULL,0,'awaiting')->'matches')=2,'delegate sees all pending games');
-DO $BEGIN
+DO $$BEGIN
  BEGIN PERFORM public.rewards_challenge_owner_state();RAISE EXCEPTION 'owner privilege escalated';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.match')::uuid,'resolve','member','3-1','fixture');RAISE EXCEPTION 'delegate resolution accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.match')::uuid,'void',NULL,NULL,'fixture');RAISE EXCEPTION 'delegate void accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  BEGIN PERFORM public.rewards_challenge_results_submit(current_setting('fixture.match')::uuid,'draw','0-0');RAISE EXCEPTION 'invalid winner accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'invalid_action' THEN RAISE;END IF;END;
-END$;
+END$$;
 SELECT public.ac_assert(public.rewards_challenge_results_submit(:'match2','member','3-1')='submitted','delegate submit');
-DO $BEGIN BEGIN PERFORM public.rewards_challenge_results_submit(current_setting('fixture.match')::uuid,'admin','3-0');RAISE EXCEPTION 'overwrote submitted result';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'invalid_state' THEN RAISE;END IF;END;END$;
+DO $$BEGIN BEGIN PERFORM public.rewards_challenge_results_submit(current_setting('fixture.match')::uuid,'admin','3-0');RAISE EXCEPTION 'overwrote submitted result';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'invalid_state' THEN RAISE;END IF;END;END$$;
 RESET ROLE;
 SELECT public.ac_assert((SELECT count(*) FROM rewards.point_transactions WHERE operation_key LIKE 'admin-challenge:%')=1,'no points awarded by delegate');
 SELECT public.ac_assert(EXISTS(SELECT 1 FROM rewards.audit_logs WHERE action='admin_challenge.delegate_submit' AND actor_id='00000000-0000-0000-0000-000000000006' AND entity_id=:'match2'),'delegate actor recorded');
@@ -99,8 +99,8 @@ SET ROLE authenticated; SELECT public.fixture_actor(8);
 SELECT public.ac_assert(public.rewards_challenge_owner_result_revoke((SELECT (x->>'id')::uuid FROM jsonb_array_elements(public.rewards_challenge_owner_result_operators()) x WHERE x->>'plato_id'='fixture_6')),'owner revokes delegate');
 SELECT public.fixture_actor(6);
 SELECT public.ac_assert(NOT public.rewards_challenge_results_access(),'revoked access');
-DO $BEGIN BEGIN PERFORM public.rewards_challenge_results_state();RAISE EXCEPTION 'revoked reader accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
-BEGIN PERFORM public.rewards_challenge_results_submit(current_setting('fixture.match')::uuid,'member','3-1');RAISE EXCEPTION 'revoked writer accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$;
+DO $$BEGIN BEGIN PERFORM public.rewards_challenge_results_state();RAISE EXCEPTION 'revoked reader accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+BEGIN PERFORM public.rewards_challenge_results_submit(current_setting('fixture.match')::uuid,'member','3-1');RAISE EXCEPTION 'revoked writer accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$$;
 SELECT public.fixture_actor(1);
 SELECT public.ac_assert(public.rewards_challenge_action(:'match2','confirm')='settled','confirm');
 SELECT public.ac_assert((public.rewards_challenge_state()->>'available')::int=13,'five points awarded exactly');
