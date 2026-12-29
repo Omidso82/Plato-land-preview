@@ -63,7 +63,7 @@ DO $$DECLARE m uuid;BEGIN SELECT public.rewards_challenge_spin('10000000-0000-00
 SELECT public.ac_assert(jsonb_array_length(public.rewards_challenge_public()->'slots')=0,'all capacity filled');
 SELECT public.fixture_actor(1);
 SELECT set_config('fixture.match',:'match2',false);
-DO $BEGIN BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.match')::uuid,'start');RAISE EXCEPTION 'member starts game';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$;
+DO $$BEGIN BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.match')::uuid,'start');RAISE EXCEPTION 'member starts game';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$$;
 SELECT set_config('request.jwt.claim.sub',:'chosen',false);
 SELECT public.ac_assert(public.rewards_challenge_action(:'match2','start')='started','assigned admin starts and locks reroll');
 SELECT public.fixture_actor(6);
@@ -106,11 +106,11 @@ SELECT public.ac_assert(NOT public.rewards_challenge_results_access(),'revoked a
 DO $$BEGIN BEGIN PERFORM public.rewards_challenge_results_state();RAISE EXCEPTION 'revoked reader accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
 BEGIN PERFORM public.rewards_challenge_results_submit(current_setting('fixture.match')::uuid,'member','3-1');RAISE EXCEPTION 'revoked writer accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$$;
 SELECT public.fixture_actor(1);
-DO $BEGIN
+DO $$BEGIN
  BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.match')::uuid,'confirm');RAISE EXCEPTION 'member confirmation accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.match')::uuid,'dispute',NULL,NULL,'fixture');RAISE EXCEPTION 'member dispute accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.match')::uuid,'submit','member','3-1');RAISE EXCEPTION 'member submit accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
-END$;
+END$$;
 SELECT public.ac_assert((public.rewards_challenge_state()->>'available')::int=13,'five points awarded exactly');
 
 RESET ROLE;
@@ -208,7 +208,7 @@ SELECT admin_id AS match5admin FROM rewards.admin_challenge_matches WHERE id=:'m
 SELECT set_config('fixture.direct',:'match5',false);
 SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub',:'match5admin',false);
 SELECT public.ac_assert(public.rewards_challenge_action(:'match5','submit','member','3-1')='settled','assigned admin direct finalization');
-DO $BEGIN BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.direct')::uuid,'submit','admin','3-0');RAISE EXCEPTION 'duplicate assigned submit accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'invalid_state' THEN RAISE;END IF;END;END$;
+DO $$BEGIN BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.direct')::uuid,'submit','admin','3-0');RAISE EXCEPTION 'duplicate assigned submit accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'invalid_state' THEN RAISE;END IF;END;END$$;
 RESET ROLE;
 SELECT public.ac_assert((SELECT available=5 FROM rewards.wallets WHERE player_id='00000000-0000-0000-0000-000000000005'),'assigned admin awards member once');
 SELECT id AS pending,admin_id AS pendingadmin FROM rewards.admin_challenge_matches WHERE member_id='00000000-0000-0000-0000-000000000004' AND day=rewards.ac_day() AND state='reserved' \gset
