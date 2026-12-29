@@ -12,9 +12,9 @@ with tempfile.TemporaryDirectory(prefix='ac-browser-') as tmp:
     (t/'index.html').write_text('''<!doctype html><html dir="rtl" lang="fa"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#101112;color:#f0e5c7;font-family:Arial,sans-serif"><main style="padding:12px"><div id="root"></div></main><script type="module" src="/src/main.tsx"></script></body></html>''')
     (src/'main.tsx').write_text("""import React from 'react';import {createRoot} from 'react-dom/client';import {AdminChallengePlayer,AdminChallengeOwner} from './AdminChallenge';createRoot(document.getElementById('root')!).render(location.search.includes('owner=1')?<AdminChallengeOwner/>:<AdminChallengePlayer home/>);""")
     (src/'AuthProfileContext.ts').write_text("""export function useAuthProfile(){return {userId:'fake',sessionStatus:'signed-in',authenticated:true,role:location.search.includes('owner=1')?'مالک کل':'مدیر مسابقات',roleLoading:false}}; export const useOptionalAuthProfile=useAuthProfile;""")
-    (src/'supabase.ts').write_text("""let attempt=0,st='reserved',resultState='reserved',graceState='started',granted=false;
+    (src/'supabase.ts').write_text("""const scenario=new URLSearchParams(location.search).get('reroll');let attempt=scenario?1:0,st=scenario==='started'?'started':scenario==='settled'?'settled':scenario==='expired'?'expired':'reserved',resultState='reserved',graceState='started',granted=false;
 const match=()=>({id:'m'+attempt,day:'2026-12-28',attempt,slot:attempt===1?2:4,game:attempt===1?'تانک':'دومینو',rules:'سه برد',state:st,member_name:'بازیکن نمونه',member_plato:'fixture1',admin_name:'ادمین نمونه',admin_plato:'fixture2',winner:null,score:null,points:0});
-export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name==='rewards_challenge_results_access')data=location.search.includes('operator=1');else if(name==='rewards_challenge_owner_result_operators')data=granted?[{id:'g1',plato_id:'fixture2',name:'ادمین نمونه',active:true}]:[];else if(name==='rewards_challenge_owner_result_grant'){granted=true;data=true}else if(name==='rewards_challenge_owner_result_revoke'){granted=false;data=true}else if(name==='rewards_challenge_results_state')data={day:'2026-12-29',selected_day:args.p_day||'2026-12-29',matches:args.p_day==='2026-12-28'?[{...match(),id:'grace',day:'2026-12-28',state:graceState,can_submit:graceState==='started',grace_active:graceState==='started',score:graceState==='settled'?'3-1':null,winner:graceState==='settled'?'member':null}]:[{...match(),id:'other',day:'2026-12-29',state:resultState,can_submit:resultState==='reserved',score:resultState==='settled'?'3-1':null,winner:resultState==='settled'?'member':null}]};else if(name==='rewards_challenge_results_submit'){if(args.p_match==='grace')graceState='settled';else resultState='settled';data='settled'}else if(name==='rewards_challenge_owner_state')data={settings:{enabled:false,admin_win_mode:'daily_win',monthly_prize_pip:10},day:'2026-12-29',month_start:'2026-12-22',month_end:'2027-01-20',admins:[],matches:[],unresolved:[],admin_rank:[],member_rank:[],prizes:[]};else if(name.endsWith('_public'))data={enabled:true,day:'2026-12-28',slots:[1,2,3,4,5]};else if(name.endsWith('_state'))data={enabled:true,day:'2026-12-28',is_admin:false,slots:attempt===1?[1,3,4,5]:[1,2,3,4,5],available:attempt===2?8:10,today_match:attempt?match():null,member_matches:attempt?[match()]:[],admin_matches:[],streaks:[],prizes:[]};else if(name.endsWith('_spin')){attempt=args.p_expected_attempt;data='m'+attempt}else if(name.endsWith('_action')){st='started';data=st};return {data,error:null}}};""")
+export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name==='rewards_challenge_results_access')data=location.search.includes('operator=1');else if(name==='rewards_challenge_owner_result_operators')data=granted?[{id:'g1',plato_id:'fixture2',name:'ادمین نمونه',active:true}]:[];else if(name==='rewards_challenge_owner_result_grant'){granted=true;data=true}else if(name==='rewards_challenge_owner_result_revoke'){granted=false;data=true}else if(name==='rewards_challenge_results_state')data={day:'2026-12-29',selected_day:args.p_day||'2026-12-29',matches:args.p_day==='2026-12-28'?[{...match(),id:'grace',day:'2026-12-28',state:graceState,can_submit:graceState==='started',grace_active:graceState==='started',score:graceState==='settled'?'3-1':null,winner:graceState==='settled'?'member':null}]:[{...match(),id:'other',day:'2026-12-29',state:resultState,can_submit:resultState==='reserved',score:resultState==='settled'?'3-1':null,winner:resultState==='settled'?'member':null}]};else if(name==='rewards_challenge_results_submit'){if(args.p_match==='grace')graceState='settled';else resultState='settled';data='settled'}else if(name==='rewards_challenge_owner_state')data={settings:{enabled:false,admin_win_mode:'daily_win',monthly_prize_pip:10},day:'2026-12-29',month_start:'2026-12-22',month_end:'2027-01-20',admins:[],matches:[],unresolved:[],admin_rank:[],member_rank:[],prizes:[]};else if(name.endsWith('_public'))data={enabled:scenario!=='closed',day:'2026-12-28',slots:[1,2,3,4,5]};else if(name.endsWith('_state'))data={enabled:scenario!=='closed',day:'2026-12-28',is_admin:scenario==='admin',slots:scenario==='capacity'?[]:attempt===1?[1,3,4,5]:[1,2,3,4,5],available:scenario==='zero'?0:scenario==='low'?1:scenario==='two'?2:attempt===2?8:10,today_match:attempt?match():null,member_matches:attempt?[match()]:[],admin_matches:[],streaks:[],prizes:[]};else if(name.endsWith('_spin')){attempt=args.p_expected_attempt;data='m'+attempt}else if(name.endsWith('_action')){st='started';data=st};return {data,error:null}}};""")
     proc=subprocess.Popen([str(ROOT/'node_modules/.bin/vite'),'--host','127.0.0.1','--port','4389','--strictPort'],cwd=t)
     try:
         for i in range(30):
@@ -50,9 +50,19 @@ export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name===
                 page.get_by_role('button',name='چرخش رایگان امروز').click()
                 page.get_by_text('تانک · شماره',exact=False).wait_for(timeout=6000)
                 assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),width
-                page.get_by_role('button',name='چرخش دوباره · ۲ امتیاز').click()
+                reroll=page.get_by_role('button',name='چرخش مجدد گردونه · ۲ امتیاز')
+                assert reroll.is_enabled()
+                reroll.click()
+                page.get_by_role('button',name='انصراف').click()
+                assert reroll.is_enabled()
+                assert page.get_by_text('تانک · شماره',exact=False).is_visible()
+                assert page.locator('.ac-row').filter(has_text='امتیاز قابل‌استفاده').get_by_text('۱۰',exact=True).is_visible()
+                reroll.click()
                 page.get_by_role('button',name='تأیید چرخش دوم').click()
                 page.get_by_text('دومینو · شماره',exact=False).wait_for(timeout=6000)
+                assert reroll.is_visible() and reroll.is_disabled()
+                page.get_by_text('فرصت چرخش مجدد امروز مصرف شده است.',exact=True).wait_for()
+                assert page.locator('.ac-row').filter(has_text='امتیاز قابل‌استفاده').get_by_text('۸',exact=True).is_visible()
                 assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),width
                 assert page.get_by_text('۷ دی ۱۴۰۵',exact=False).count() or page.get_by_text('۸ دی ۱۴۰۵',exact=False).count(), 'Persian date missing'
                 if width==390: page.screenshot(path='/tmp/admin-challenge-mobile.png',full_page=True)
@@ -63,6 +73,27 @@ export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name===
                 assert page.get_by_role('button',name='ثبت نتیجه',exact=True).count()==0
                 assert not errors,errors
                 print(f'PASS {width}px: spin, reroll, contact admin, no member result actions')
+                for scenario, reason in [('zero','برای چرخش مجدد حداقل ۲ امتیاز قابل‌استفاده لازم است.'),('low','برای چرخش مجدد حداقل ۲ امتیاز قابل‌استفاده لازم است.'),('capacity','ظرفیت حریف جایگزین تکمیل شده است.'),('started','شروع بازی ثبت شده است و دیگر نمی‌توانید حریف را تغییر دهید.'),('settled','نتیجه بازی ثبت شده است و حریف قابل تغییر نیست.'),('expired','مهلت تعویض این بازی پایان یافته است.'),('closed','چالش فعلاً بسته است.')]:
+                    page.goto('http://127.0.0.1:4389/?reroll='+scenario)
+                    page.get_by_role('button',name='ورود به چالش').click()
+                    button=page.get_by_role('button',name='چرخش مجدد گردونه · ۲ امتیاز')
+                    button.wait_for()
+                    assert button.is_disabled(), (width,scenario)
+                    assert page.get_by_text(reason,exact=True).is_visible(), (width,scenario)
+                    assert button.get_attribute('aria-describedby')=='ac-home-reroll-reason'
+                    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), (width,scenario)
+                    assert page.get_by_role('button',name='تأیید چرخش دوم').count()==0
+                page.goto('http://127.0.0.1:4389/?reroll=two')
+                page.get_by_role('button',name='ورود به چالش').click()
+                button=page.get_by_role('button',name='چرخش مجدد گردونه · ۲ امتیاز')
+                button.wait_for()
+                assert button.is_enabled()
+                page.goto('http://127.0.0.1:4389/?reroll=admin')
+                page.get_by_role('button',name='ورود به چالش').click()
+                page.get_by_text('بازی‌های من به‌عنوان ادمین').wait_for()
+                assert page.get_by_role('button',name='چرخش مجدد گردونه · ۲ امتیاز').count()==0
+                assert not errors,errors
+                print(f'PASS {width}px: visible reroll reasons, cancel, sufficient balance and admin exclusion')
                 page.goto('http://127.0.0.1:4389/?owner=1')
                 page.get_by_role('button',name='تنظیمات',exact=True).click()
                 page.get_by_text('قانون امتیاز ادمین',exact=True).wait_for()
