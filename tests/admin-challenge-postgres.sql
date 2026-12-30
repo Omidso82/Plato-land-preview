@@ -269,5 +269,54 @@ SELECT public.ac_assert(to_regprocedure('rewards.ac_result_now()') IS NULL,'roll
 SELECT public.ac_assert((SELECT available=15 FROM rewards.wallets WHERE player_id='00000000-0000-0000-0000-000000000015'),'rollback/reapply preserves settled points');
 SELECT 'R124_LATE_RESULT_DB_PASS';
 
+
+-- R136: reservation-only and legacy-expired grace; no state rewrite or fake start.
+\ir ../supabase/migrations/20261230212000_admin_challenge_reservation_grace.sql
+INSERT INTO rewards.fixture_profiles SELECT ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,'Fixture '||i,'fixture_'||i FROM generate_series(17,24) i;
+INSERT INTO rewards.players SELECT id,'active',id FROM rewards.fixture_profiles WHERE plato_id IN ('fixture_17','fixture_18','fixture_19','fixture_20','fixture_21','fixture_22','fixture_23','fixture_24');
+INSERT INTO rewards.wallets(player_id,lifetime_earned,available,reserved,spent) SELECT id,10,10,0,0 FROM rewards.fixture_profiles WHERE plato_id IN ('fixture_17','fixture_18','fixture_19','fixture_20','fixture_21','fixture_22','fixture_23','fixture_24');
+CREATE OR REPLACE FUNCTION rewards.ac_result_now() RETURNS timestamptz LANGUAGE sql STABLE SET search_path='pg_catalog' AS $r136$ SELECT (rewards.ac_day()::timestamp+interval '1 hour 59 minutes') AT TIME ZONE 'Asia/Tehran' $r136$;
+INSERT INTO rewards.admin_challenge_matches(token,day,member_id,admin_id,attempt,admin_win_mode,slot,game,rules,member_name,member_plato,admin_name,admin_plato,state,created_at)
+SELECT gen_random_uuid(),rewards.ac_day()-CASE WHEN n=20 THEN 2 ELSE 1 END,format('00000000-0000-0000-0000-%s',lpad(n::text,12,'0'))::uuid,'00000000-0000-0000-0000-000000000021',1,'daily_win',4,'Fixture','Rules','Member','fixture_'||n,'Admin 21','fixture_21',CASE WHEN n IN (18,20,22) THEN 'expired' WHEN n=24 THEN 'void' ELSE 'reserved' END,((rewards.ac_day()-CASE WHEN n=20 THEN 2 ELSE 1 END)::timestamp+interval '23 hours') AT TIME ZONE 'Asia/Tehran' FROM generate_series(17,24) n WHERE n<>21;
+SELECT id AS grace_reserved FROM rewards.admin_challenge_matches WHERE member_plato='fixture_17' \gset
+SELECT id AS grace_legacy FROM rewards.admin_challenge_matches WHERE member_plato='fixture_18' \gset
+SELECT id AS grace_cut FROM rewards.admin_challenge_matches WHERE member_plato='fixture_19' \gset
+SELECT id AS grace_replay FROM rewards.admin_challenge_matches WHERE member_plato='fixture_22' \gset
+SELECT public.ac_assert((SELECT rewards.ac_result_open(m) AND (rewards.ac_match_json(m)->>'state')='reserved' FROM rewards.admin_challenge_matches m WHERE id=:'grace_legacy'),'legacy expired reservation visible in grace, no fabricated start');
+SELECT public.ac_assert((SELECT rewards.ac_result_open(m) FROM rewards.admin_challenge_matches m WHERE id=:'grace_reserved'),'unstarted reservation open at 01:59');
+SELECT public.ac_assert(NOT (SELECT rewards.ac_result_open(m) FROM rewards.admin_challenge_matches m WHERE member_plato='fixture_20'),'older expired denied');
+SELECT public.ac_assert(NOT (SELECT rewards.ac_result_open(m) FROM rewards.admin_challenge_matches m WHERE member_plato='fixture_24'),'void denied');
+SELECT rewards.ac_expire();
+SELECT public.ac_assert((SELECT state='reserved' FROM rewards.admin_challenge_matches WHERE id=:'grace_reserved'),'expiry preserves unstarted grace');
+SELECT set_config('fixture.grace_reserved',:'grace_reserved',false);
+SET ROLE authenticated; SELECT public.fixture_actor(17);
+DO $r136$BEGIN BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.grace_reserved')::uuid,'submit','member','3-1');RAISE EXCEPTION 'member submit accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;END$r136$;
+SELECT public.fixture_actor(21);
+SELECT public.ac_assert(public.rewards_challenge_action(:'grace_reserved','submit','member','3-1')='settled','assigned admin can submit without start');
+DO $r136$BEGIN BEGIN PERFORM public.rewards_challenge_action(current_setting('fixture.grace_reserved')::uuid,'submit','member','3-1');RAISE EXCEPTION 'duplicate accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'invalid_state' THEN RAISE;END IF;END;END$r136$;
+SELECT public.fixture_actor(6);
+SELECT public.ac_assert(EXISTS(SELECT 1 FROM jsonb_array_elements(public.rewards_challenge_results_state((now() AT TIME ZONE 'Asia/Tehran')::date-1,0,'awaiting')->'matches') j WHERE j->>'id'=:'grace_legacy' AND j->>'state'='reserved' AND (j->>'can_submit')::boolean),'delegate sees legacy expired reservation as awaiting');
+SELECT public.ac_assert(NOT EXISTS(SELECT 1 FROM jsonb_array_elements(public.rewards_challenge_results_state((now() AT TIME ZONE 'Asia/Tehran')::date-1,0,'other')->'matches') j WHERE j->>'id'=:'grace_legacy'),'legacy grace not other');
+SELECT public.ac_assert(public.rewards_challenge_results_submit(:'grace_legacy','member','3-1')='settled','delegate can finalize legacy expired reservation');
+RESET ROLE;
+SELECT public.ac_assert((SELECT count(*)=2 FROM rewards.activity_events WHERE player_id IN ('00000000-0000-0000-0000-000000000017','00000000-0000-0000-0000-000000000018') AND activity_date=rewards.ac_day()-1 AND event_type='challenge_award'),'both awards original day');
+SELECT public.ac_assert((SELECT count(*)=2 FROM rewards.admin_challenge_matches WHERE id IN (:'grace_reserved',:'grace_legacy') AND state='settled' AND started_at IS NULL),'no fake start timestamps');
+INSERT INTO rewards.admin_challenge_streaks(player_id,role,last_day,cycle_start,length,best) VALUES('00000000-0000-0000-0000-000000000021','admin',rewards.ac_day()-1,NULL,0,0) ON CONFLICT(player_id,role) DO UPDATE SET last_day=excluded.last_day,cycle_start=NULL,length=0,best=0;
+SET ROLE authenticated; SELECT public.fixture_actor(21);
+SELECT public.ac_assert(public.rewards_challenge_action(:'grace_replay','submit','admin','1-3')='settled','late admin win replays prematurely advanced streak');
+RESET ROLE;
+SELECT public.ac_assert((SELECT length=1 AND last_day=rewards.ac_day()-1 FROM rewards.admin_challenge_streaks WHERE player_id='00000000-0000-0000-0000-000000000021' AND role='admin'),'admin streak corrected');
+SELECT public.ac_assert((SELECT available=15 FROM rewards.wallets WHERE player_id='00000000-0000-0000-0000-000000000021'),'admin once-only award');
+CREATE OR REPLACE FUNCTION rewards.ac_result_now() RETURNS timestamptz LANGUAGE sql STABLE SET search_path='pg_catalog' AS $r136$ SELECT (rewards.ac_day()::timestamp+interval '2 hours') AT TIME ZONE 'Asia/Tehran' $r136$;
+SELECT public.ac_assert(NOT (SELECT rewards.ac_result_open(m) FROM rewards.admin_challenge_matches m WHERE id=:'grace_cut'),'reservation closes exactly at 02:00');
+SELECT rewards.ac_expire();
+SELECT public.ac_assert((SELECT state='expired' AND NOT rewards.ac_owner_late_recoverable(m) FROM rewards.admin_challenge_matches m WHERE id=:'grace_cut'),'unstarted after cutoff not owner-recoverable under existing rule');
+\ir ../ops/rewards/admin-challenge-reservation-grace-rollback.sql
+SELECT public.ac_assert((SELECT state='settled' AND started_at IS NULL FROM rewards.admin_challenge_matches WHERE id=:'grace_legacy'),'rollback preserves settled match');
+\ir ../supabase/migrations/20261230212000_admin_challenge_reservation_grace.sql
+SELECT public.ac_assert((SELECT available=15 FROM rewards.wallets WHERE player_id='00000000-0000-0000-0000-000000000021'),'rollback/reapply preserves once-only award');
+CREATE OR REPLACE FUNCTION rewards.ac_result_now() RETURNS timestamptz LANGUAGE sql STABLE SET search_path='pg_catalog' AS $r136$ SELECT now() $r136$;
+SELECT 'R136_RESERVATION_GRACE_DB_PASS';
+
 SELECT 'ADMIN_CHALLENGE_DB_PASS';
 
