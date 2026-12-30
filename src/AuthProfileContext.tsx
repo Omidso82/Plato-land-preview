@@ -80,7 +80,7 @@ export function AuthProfileProvider({children}:{children:React.ReactNode}){
     if(error)throw error;
     if(!row&&user.user_metadata?.display_name&&user.user_metadata?.plato_id){
      const saved=await supabase.from('profiles').upsert({id:user.id,display_name:user.user_metadata.display_name,plato_id:user.user_metadata.plato_id,avatar_url:null,updated_at:new Date().toISOString()},{onConflict:'id'}).select('display_name,plato_id,avatar_url').single();
-     if(!current(version))return;if(saved.error)throw saved.error;row=saved.data;
+     if(!current(version))return;if(saved.error)throw saved.error;row=saved.data;roleRequest=readRole();
     }
     if(!row){setAuthNotice('حساب وارد شده است، اما پروفایل ذخیره‌شده‌ای برای آن پیدا نشد. اطلاعات نمایشی از متادیتای ثبت‌نام نشان داده می‌شود؛ تا زمان ذخیرهٔ پروفایل، ثبت‌نام مسابقه غیرفعال است.');setRoleLoading(false);setSessionResolved(true);return}
     avatarSource.current=typeof row.avatar_url==='string'?row.avatar_url:'';
@@ -94,7 +94,7 @@ export function AuthProfileProvider({children}:{children:React.ReactNode}){
       setProfile(old=>old.loggedIn?{...old,avatar:url}:old);
       }).catch(()=>{if(current(version)&&avatarSource.current===source)setProfile(old=>old.loggedIn?{...old,avatar:''}:old)});
     }
-    void supabase.rpc('current_user_role').then(({data,error:roleError}:any)=>{
+    void roleRequest.then(({data,error:roleError}:any)=>{
      if(!current(version))return;
      if(roleError){setRole('مدیر مسابقات');setAuthenticated(false);setAuthNotice('پروفایل بارگذاری شد، اما خواندن نقش مدیریت از دیتابیس ناموفق بود.');}
      else if(data==='owner'||data==='مالک کل'){setRole('مالک کل');setAuthenticated(true)}
