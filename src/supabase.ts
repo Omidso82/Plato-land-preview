@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import {createBoundedSupabaseFetch} from './readPerformance';
 
 // Preview builds can target an isolated Supabase project via VITE_SUPABASE_*.
 // Production builds keep the reviewed main-project defaults below.
@@ -20,5 +21,6 @@ export const supabaseConfigured =
 export const supabase = supabaseConfigured
   ? createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+      global: {fetch:createBoundedSupabaseFetch(SUPABASE_URL,(input,init)=>globalThis.fetch(input,init))},
     })
   : null;

@@ -61,7 +61,7 @@ export default function RewardsPlayerPanel({playerStatus,wallet,catalog,requests
             <summary><span className={'rp-history-icon rp-history-'+movement}>{movement==='gain'?<ArrowDownLeft size={17} aria-hidden="true"/>:movement==='loss'?<ArrowUpRight size={17} aria-hidden="true"/>:<History size={17} aria-hidden="true"/>}</span><span className="rp-history-main"><strong>{title}</strong><span className="rp-history-meta">{day||created}{source&&<> · {source}</>}{note&&note!==title&&<> · {note}</>}</span></span><bdi className={'rp-history-delta rp-history-'+movement} aria-label={'تغییر قابل‌استفاده: '+signed(r.available_change)}>{signed(r.available_change)}</bdi><ChevronDown className="rp-history-chevron" size={16} aria-hidden="true"/></summary>
             <div className="rp-history-detail"><p>زمان ثبت: {date(r.created_at)}</p>{day&&<p>تاریخ رویداد: {day}</p>}{note&&<p className="rp-description">{note}</p>}{prose(r.event_note)&&<p className="rp-description">{prose(r.event_note)}</p>}<dl className="rp-record-details">{([['earned','کسب‌شده'],['available_change','تغییر قابل‌استفاده'],['reserved_change','تغییر رزروشده'],['spent_change','تغییر مصرف‌شده']] as const).map(([k,t])=><div key={k}><dt>{t}</dt><dd><bdi>{signed(r[k])}</bdi></dd></div>)}</dl></div>
           </details>;
-        })}</div>:<p className="rp-empty">هنوز تراکنش امتیازی ثبت نشده است.</p>}
+        })}</div>:<p className="rp-empty">{error?'اطلاعات کامل دریافت نشد.':'هنوز تراکنش امتیازی ثبت نشده است.'}</p>}
         {(historyHasMore||historyPage>0)&&<nav className="rp-history-pagination" aria-label="صفحه‌بندی تاریخچه امتیاز"><button type="button" className="rp-refresh" disabled={historyBusy||historyPage===0} onClick={()=>onHistoryPage?.(historyPage-1)}><ChevronRight size={17} aria-hidden="true"/> قبلی</button><span role="status">{historyBusy?'در حال دریافت…':'صفحه '+fa.format(historyPage+1)}</span><button type="button" className="rp-refresh" disabled={historyBusy||!historyHasMore} onClick={()=>onHistoryPage?.(historyPage+1)}>بعدی <ChevronLeft size={17} aria-hidden="true"/></button></nav>}
       </section>
       <section className="rp-section rp-identity" aria-labelledby="rp-identity-title">
@@ -80,18 +80,18 @@ export default function RewardsPlayerPanel({playerStatus,wallet,catalog,requests
           const out=stock===0n;
           const known=stock!==null&&available!==null&&required!==null;
           const insufficient=available!==null&&required!==null&&available<required;
-          const canRequest=!busy&&!status&&active&&member&&verified&&known&&!out&&!insufficient&&!!id;
+          const canRequest=!busy&&!status&&!error&&active&&member&&verified&&known&&!out&&!insufficient&&!!id;
           return <article className="rp-reward" key={id||i}>
             <div className="rp-reward-title"><div className="rp-reward-icon"><Gift size={22} aria-hidden="true"/></div><h3>{name}</h3></div>
             {description&&description!==name&&<p className="rp-description">{description}</p>}
             <dl className="rp-reward-details"><div><dt>امتیاز لازم</dt><dd className="rp-cost">{amount(r.points_required)}</dd></div><div><dt>موجودی</dt><dd>{amount(r.stock_remaining)}</dd></div></dl>
             <button type="button" className="rp-primary" disabled={!canRequest} onClick={()=>{if(canRequest)onReward(id);}}>{out?'ناموجود':insufficient?'امتیاز ناکافی':!known?'اطلاعات در دسترس نیست':'درخواست جایزه'}</button>
           </article>;
-        })}</div>:<p className="rp-empty">در حال حاضر جایزه‌ای برای نمایش وجود ندارد.</p>}
+        })}</div>:<p className="rp-empty">{error?'فهرست جوایز در دسترس نیست.':'در حال حاضر جایزه‌ای برای نمایش وجود ندارد.'}</p>}
       </section>
       <section className="rp-section" aria-labelledby="rp-requests-title">
         <h2 id="rp-requests-title">درخواست‌های من</h2>
-        {requests.length?<div className="rp-records">{requests.map((r,i)=><article className="rp-record" key={typeof r.request_id==='string'?r.request_id:i}><div className="rp-record-head"><h3>{prose(r.reward_name)||'جایزه'}</h3><span className="rp-chip">{state(r.status)}</span></div><dl className="rp-record-details"><div><dt>امتیاز</dt><dd>{amount(r.points)}</dd></div><div><dt>زمان درخواست</dt><dd>{date(r.created_at)}</dd></div>{r.delivered_at!=null&&<div><dt>زمان تحویل</dt><dd>{date(r.delivered_at)}</dd></div>}</dl></article>)}</div>:<p className="rp-empty">هنوز درخواست جایزه‌ای ثبت نکرده‌اید.</p>}
+        {requests.length?<div className="rp-records">{requests.map((r,i)=><article className="rp-record" key={typeof r.request_id==='string'?r.request_id:i}><div className="rp-record-head"><h3>{prose(r.reward_name)||'جایزه'}</h3><span className="rp-chip">{state(r.status)}</span></div><dl className="rp-record-details"><div><dt>امتیاز</dt><dd>{amount(r.points)}</dd></div><div><dt>زمان درخواست</dt><dd>{date(r.created_at)}</dd></div>{r.delivered_at!=null&&<div><dt>زمان تحویل</dt><dd>{date(r.delivered_at)}</dd></div>}</dl></article>)}</div>:<p className="rp-empty">{error?'فهرست درخواست‌ها در دسترس نیست.':'هنوز درخواست جایزه‌ای ثبت نکرده‌اید.'}</p>}
       </section>
 
     </>}

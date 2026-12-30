@@ -5,6 +5,18 @@ on:
   push:
     branches: [main, rewards/h19-integration]
 jobs:
+  r135-load-recovery-browser:
+    if: startsWith(github.head_ref, 'r135/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: node --test tests/r135-load-recovery.test.mjs
+      - run: node tests/r135-load-recovery-e2e.mjs
   r132-performance-browser:
     if: startsWith(github.head_ref, 'r132/')
     runs-on: ubuntu-latest
@@ -206,6 +218,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Test bounded read timeout, recovery and write isolation
+        run: node --test tests/r132-read-performance.test.mjs tests/r135-load-recovery.test.mjs
       - name: Test CM134 Telegram identities and delivery safeguards
         run: node --experimental-transform-types --test tests/cm134-telegram-identities.test.mjs tests/cm134-server-mock.mjs
       - name: Test CM103 contextual return navigation

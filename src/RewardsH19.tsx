@@ -9,6 +9,7 @@ import {RewardsOwnerReferrals} from './RewardsClubCommunity';
 import RewardsMemberLedger from './RewardsMemberLedger';
 import RewardsOwnerManual from './RewardsOwnerManual';
 import {syncClubPhoto} from './syncClubPhoto';
+import {isReadRpc,readWithDeadline} from './readPerformance';
 import RewardsPhotoBackfill from './RewardsPhotoBackfill';
 import RewardsPenaltyQueue from './RewardsPenaltyQueue';
 
@@ -103,30 +104,38 @@ function Field({label,name,type='text',required=true,step}:{label:string;name:st
 export default function RewardsH19({userId,mode='admin'}:{userId:string;mode?:'admin'|'player'}){
  const challengeAuth=useOptionalAuthProfile();
  const [active,setActive]=useState<AdminTab>('overview'),[caps,setCaps]=useState<string[]>([]),[rows,setRows]=useState<Row[]>([]),[failedJobs,setFailedJobs]=useState<Row[]>([]),[status,setStatus]=useState('در حال بررسی نشست…'),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0),[wallet,setWallet]=useState<Row|null>(null),[playerStatus,setPlayerStatus]=useState<Row|null>(null),[catalog,setCatalog]=useState<Row[]>([]),[history,setHistory]=useState<Row[]>([]),[requests,setRequests]=useState<Row[]>([]);
- const tokenMap=useRef(new Map<string,string>()),epoch=useRef(0),historyRequest=useRef(0);
+ const tokenMap=useRef(new Map<string,string>()),epoch=useRef(0),historyRequest=useRef(0),photoSync=useRef(false);
  const [historyPage,setHistoryPage]=useState(0),[historyHasMore,setHistoryHasMore]=useState(false),[historyBusy,setHistoryBusy]=useState(false),[historyError,setHistoryError]=useState('');
  const [cm113Queue,setCm113Queue]=useState<Row[]|null>(null);
  const [expandedMember,setExpandedMember]=useState<string|null>(null);
- const rpc=useCallback(async(name:string,args:Record<string,unknown>={})=>{if(!supabase)throw new Error('اتصال سایت پیکربندی نشده است.');const {data,error}=await supabase.rpc(name,args as never);if(error)throw new Error(error.message||'درخواست ناموفق بود.');return data;},[]);
- const loadHistory=useCallback(async(page=0)=>{if(!supabase)throw new Error('اتصال سایت پیکربندی نشده است.');const args={p_limit:HISTORY_PAGE_SIZE+1,p_offset:page*HISTORY_PAGE_SIZE};const {data,error}=await supabase.rpc('rewards_my_history_v2',args as never);if(error?.code==='PGRST202'||error?.code==='42883')return rpc('rewards_my_history',args);if(error)throw new Error(error.message||'دریافت تاریخچه ناموفق بود.');return data;},[rpc]);
+ const rpc=useCallback(async(name:string,args:Record<string,unknown>={})=>{if(!supabase)throw new Error('اتصال سایت پیکربندی نشده است.');const query=supabase.rpc(name,args as never);const {data,error}=await ((isReadRpc(name)||(name==='rewards_cm113_registration_queue'&&args.p_retry===false))?readWithDeadline(signal=>query.abortSignal(signal)):query);if(error)throw new Error(error.message||'درخواست ناموفق بود.');return data;},[]);
+ const loadHistory=useCallback(async(page=0)=>{if(!supabase)throw new Error('اتصال سایت پیکربندی نشده است.');const args={p_limit:HISTORY_PAGE_SIZE+1,p_offset:page*HISTORY_PAGE_SIZE};const {data,error}=await readWithDeadline(signal=>supabase!.rpc('rewards_my_history_v2',args as never).abortSignal(signal));if(error?.code==='PGRST202'||error?.code==='42883')return rpc('rewards_my_history',args);if(error)throw new Error(error.message||'دریافت تاریخچه ناموفق بود.');return data;},[rpc]);
  const loadPlayer=useCallback(async()=>{
   const id=++epoch.current;setError('');setNotice('');setStatus('در حال دریافت اطلاعات باشگاه…');setWallet(null);setPlayerStatus(null);setCatalog([]);setHistory([]);setHistoryPage(0);setHistoryHasMore(false);setHistoryBusy(false);setHistoryError('');historyRequest.current++;setRequests([]);
-  let auth;try{auth=await supabase?.auth.getUser();}catch(e){if(id===epoch.current){setStatus('');setError(e instanceof Error?e.message:'بررسی نشست ناموفق بود.');}return;}if(id!==epoch.current)return;if(!auth?.data.user||auth.data.user.id!==userId){setStatus('نشست حساب معتبر نیست.');return;}
-  try{await syncClubPhoto();}catch{/* independently retry on next refresh, never block the club */}
+  let auth;try{auth=await readWithDeadline(()=>supabase?.auth.getUser());}catch(e){if(id===epoch.current){setStatus('');setError(e instanceof Error?e.message:'بررسی نشست ناموفق بود.');}return;}if(id!==epoch.current)return;if(auth?.error||!auth?.data.user||auth.data.user.id!==userId){setStatus('');setError('نشست حساب بررسی نشد. دوباره تلاش کنید.');return;}
+  // Photo reconciliation can award an existing eligible photo; never retry it concurrently or hold primary reads for it.
+  let photo:ReturnType<typeof syncClubPhoto>|undefined;
+  if(!photoSync.current){photoSync.current=true;photo=syncClubPhoto().catch(()=>null).finally(()=>{photoSync.current=false});}
   if(id!==epoch.current)return;
   const calls=await Promise.allSettled([rpc('rewards_my_status_h38'),rpc('rewards_my_wallet'),rpc('rewards_catalog_list'),rpc('rewards_my_requests',{p_limit:50,p_offset:0}),loadHistory()]);
   if(id!==epoch.current)return;
   const failed=calls.find(x=>x.status==='rejected') as PromiseRejectedResult|undefined;
-  if(failed){setError(failed.reason instanceof Error?failed.reason.message:'دریافت اطلاعات ناموفق بود.');setStatus('');return;}
-  const values=calls.map(x=>(x as PromiseFulfilledResult<unknown>).value);
-  setPlayerStatus(rowsOf(values[0])[0]||null);setWallet(rowsOf(values[1])[0]||null);setCatalog(rowsOf(values[2]));setRequests(rowsOf(values[3]));const fetched=rowsOf(values[4]);setHistory(fetched.slice(0,HISTORY_PAGE_SIZE));setHistoryHasMore(fetched.length>HISTORY_PAGE_SIZE);setStatus('');
+  if(failed)setError(failed.reason instanceof Error?failed.reason.message:'دریافت بخشی از اطلاعات ناموفق بود. دوباره تلاش کنید.');
+  if(calls[0].status==='fulfilled')setPlayerStatus(rowsOf(calls[0].value)[0]||null);
+  if(calls[1].status==='fulfilled')setWallet(rowsOf(calls[1].value)[0]||null);
+  if(calls[2].status==='fulfilled')setCatalog(rowsOf(calls[2].value));
+  if(calls[3].status==='fulfilled')setRequests(rowsOf(calls[3].value));
+  if(calls[4].status==='fulfilled'){const fetched=rowsOf(calls[4].value);setHistory(fetched.slice(0,HISTORY_PAGE_SIZE));setHistoryHasMore(fetched.length>HISTORY_PAGE_SIZE)}
+  setStatus('');
+  // Refresh only the wallet if the background reconciliation actually credited a photo.
+  void photo?.then(result=>{if(result&&result.credited>0&&id===epoch.current)return rpc('rewards_my_wallet').then(value=>{if(id===epoch.current)setWallet(rowsOf(value)[0]||null)});}).catch(()=>{});
  },[rpc,userId,loadHistory]);
  const changeHistoryPage=async(page:number)=>{
   if(mode!=='player'||historyBusy||status||busy||!Number.isInteger(page)||page<0||page*HISTORY_PAGE_SIZE>HISTORY_MAX_OFFSET||page===historyPage||page>historyPage&&!historyHasMore)return;
   const id=epoch.current,request=++historyRequest.current;setHistoryBusy(true);setHistoryError('');
   try{
-   const auth=await supabase?.auth.getUser();if(id!==epoch.current||request!==historyRequest.current)return;
-   if(!auth?.data.user||auth.data.user.id!==userId)throw new Error('نشست حساب معتبر نیست.');
+   const auth=await readWithDeadline(()=>supabase?.auth.getUser());if(id!==epoch.current||request!==historyRequest.current)return;
+   if(auth?.error||!auth?.data.user||auth.data.user.id!==userId)throw new Error('نشست حساب معتبر نیست.');
    const fetched=rowsOf(await loadHistory(page));if(id!==epoch.current||request!==historyRequest.current)return;
    if(!fetched.length&&page>0){setHistoryHasMore(false);setHistoryError('صفحه بعدی در دسترس نیست؛ باشگاه را به‌روزرسانی کنید.');return;}
    setHistory(fetched.slice(0,HISTORY_PAGE_SIZE));setHistoryPage(page);setHistoryHasMore(fetched.length>HISTORY_PAGE_SIZE&&(page+1)*HISTORY_PAGE_SIZE<=HISTORY_MAX_OFFSET);
@@ -137,7 +146,7 @@ export default function RewardsH19({userId,mode='admin'}:{userId:string;mode?:'a
   const id=++epoch.current;setError('');setNotice('');setRows([]);setCaps([]);setPlayerStatus(null);setCm113Queue(null);setExpandedMember(null);setStatus('در حال دریافت اطلاعات مدیریت…');
   const loadRows=async(name:string,args?:Record<string,unknown>)=>{const result=rowsOf(await rpc(name,args));if(id===epoch.current)setRows(result);};
   try{
-   const auth=await supabase?.auth.getUser();if(id!==epoch.current)return;if(!auth?.data.user||auth.data.user.id!==userId){setCaps([]);setPlayerStatus(null);setStatus('نشست حساب معتبر نیست.');return;}
+   const auth=await readWithDeadline(()=>supabase?.auth.getUser());if(id!==epoch.current)return;if(auth?.error||!auth?.data.user||auth.data.user.id!==userId){setCaps([]);setPlayerStatus(null);setStatus('');setError('نشست حساب بررسی نشد. دوباره تلاش کنید.');return;}
    const permissionRows=rowsOf(await rpc('rewards_manager_capabilities'));if(id!==epoch.current)return;const permissionList=permissionRows.map(x=>String(x.permission_key||''));setCaps(permissionList);
    let managerJobs:Row[]=[];if(permissionList.includes('activity.review')){try{managerJobs=rowsOf(await rpc('rewards_manager_jobs',{p_limit:100,p_offset:0}));if(id!==epoch.current)return;setFailedJobs(managerJobs.filter(x=>x.status==='failed'&&Number(x.attempts)>=4));}catch{if(id===epoch.current)setFailedJobs([]);}}else setFailedJobs([]);
    const required=adminTabs.find(t=>t.id===active)?.permission;if(required&&!permissionList.includes(required)){setActive('overview');setStatus('');return;}

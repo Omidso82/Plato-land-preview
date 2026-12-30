@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ArrowRight,ChevronLeft,ChevronRight,Gift,Search,Trophy,UserRound,Users} from 'lucide-react';
 import {supabase} from './supabase';
+import {isReadRpc,readWithDeadline} from './readPerformance';
 import {formatIranDate} from './iranDate';
 import './rewardsClubCommunity.css';
 
@@ -15,7 +16,7 @@ const category:Record<string,string>={daily_activity:'فعالیت روزانه'
 const date=(v:unknown)=>typeof v==='string'&&Number.isFinite(Date.parse(v))?formatIranDate(v):'—';
 async function rpc(name:string,args:Record<string,unknown>={}):Promise<unknown>{
  if(!supabase)throw new Error('Connection unavailable');
- const {data,error}=await supabase.rpc(name,args as never);
+ const query=supabase.rpc(name,args as never);const {data,error}=await (isReadRpc(name)?readWithDeadline(signal=>query.abortSignal(signal)):query);
  if(error)throw new Error(error.message||'Request failed');
  return data;
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
+import {readWithDeadline} from './readPerformance';
 import { browserVoteToken, normalizePoll, votePercent } from './weeklyGamePollModel.mjs';
 import './weekly-game-poll.css';
 
@@ -32,7 +33,7 @@ export default function WeeklyGamePoll() {
       if (submitting.current || document.visibilityState === 'hidden') return;
       const request = ++epoch.current;
       try {
-        const { data, error } = await client.rpc('weekly_game_poll_get', { p_browser_token: token });
+        const { data, error } = await readWithDeadline(signal=>client.rpc('weekly_game_poll_get', { p_browser_token: token }).abortSignal(signal));
         if (live && request===epoch.current && !submitting.current && !error) {
           setPoll(normalizePoll(data) as Poll | null);
         }
@@ -59,7 +60,7 @@ export default function WeeklyGamePoll() {
         setPoll(confirmed);
         setMessage(confirmed.own_option===selected ? 'رأی شما ثبت شد.' : 'رأی قبلی این مرورگر قبلاً ثبت شده است.');
       } else {
-        const result = await supabase.rpc('weekly_game_poll_get', { p_browser_token: token });
+        const result = await readWithDeadline(signal=>supabase!.rpc('weekly_game_poll_get', { p_browser_token: token }).abortSignal(signal));
         const current = !result.error ? normalizePoll(result.data) as Poll | null : null;
         if(current) setPoll(current);
         setMessage(current?.own_option ? 'رأی شما ثبت شده است.' : current && !current.is_open ? 'مهلت رأی‌گیری پایان یافته است.' : 'رأی تأیید نشد. دوباره تلاش کنید.');

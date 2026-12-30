@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import Series3Gallery from './Series3Gallery';
 import {supabase} from './supabase';
+import {readWithDeadline} from './readPerformance';
 import type {PublicTournamentEntry} from './PublicTournamentDirectory';
 import {tournamentLifecycleState} from './engineNavigation';
 
@@ -40,27 +41,28 @@ export default function Series3Home() {
  const [series4Active,setSeries4Active]=useState<boolean|null>(null);
  const [lifecycleEntries,setLifecycleEntries]=useState<PublicTournamentEntry[]>([]);
  const [tournamentEntriesPending,setTournamentEntriesPending]=useState(true);
+ const [entriesError,setEntriesError]=useState(false),[seriesError,setSeriesError]=useState(false),[retry,setRetry]=useState(0);
 
  useEffect(()=>{
   const client=supabase;
-  if(!client)return;
+  if(!client){setTournamentEntriesPending(false);return;}
   let active=true;
   let latestRequest=0;
   async function refresh(){
    const request=++latestRequest;
    try{
-    const {data,error}=await client.from('tournaments')
+    const {data,error}=await readWithDeadline(signal=>client.from('tournaments')
      .select('id,title,game_type,series_name,description,rules,prize_details,status,registration_open,registration_starts_at,registration_ends_at,starts_at,capacity')
      .in('status',['published','ongoing','completed','cancelled'])
-     .order('starts_at',{ascending:true,nullsFirst:false});
+     .order('starts_at',{ascending:true,nullsFirst:false}).abortSignal(signal));
     if(error)throw error;
     if(active&&request===latestRequest){
      const now=Date.now();
      setLifecycleEntries(((data||[]) as TournamentRow[]).map(row=>lifecycleEntry(row,now)).filter((entry):entry is PublicTournamentEntry=>entry!==null));
-     setTournamentEntriesPending(false);
+     setTournamentEntriesPending(false);setEntriesError(false);
     }
    }catch{
-    if(active&&request===latestRequest){setTournamentEntriesPending(false);}
+    if(active&&request===latestRequest){setTournamentEntriesPending(false);setEntriesError(true);}
    }
   }
   void refresh();
@@ -71,20 +73,21 @@ export default function Series3Home() {
    window.removeEventListener('focus',refresh);
    window.clearInterval(interval);
   };
- },[]);
+ },[retry]);
 
  useEffect(()=>{
   const client=supabase;
-  if(!client)return;
+  if(!client){setSeries4Active(false);return;}
   let active=true;
   let latestRequest=0;
   async function refresh(){
    const request=++latestRequest;
    try{
-    const {data,error}=await client.rpc('plato_public_prediction_series_status',{p_event_key:'series4'});
-    if(active&&request===latestRequest)setSeries4Active(!error&&data?.lifecycle_status==='started');
+    const {data,error}=await readWithDeadline(signal=>client.rpc('plato_public_prediction_series_status',{p_event_key:'series4'}).abortSignal(signal));
+    if(error)throw error;
+    if(active&&request===latestRequest){setSeries4Active(data?.lifecycle_status==='started');setSeriesError(false);}
    }catch{
-    if(active&&request===latestRequest)setSeries4Active(false);
+    if(active&&request===latestRequest){setSeries4Active(old=>old??false);setSeriesError(true);}
    }
   }
   void refresh();
@@ -95,11 +98,11 @@ export default function Series3Home() {
    window.removeEventListener('focus',refresh);
    window.clearInterval(interval);
   };
- },[]);
+ },[retry]);
 
  const tournamentEntries=[
   ...lifecycleEntries.filter(entry=>!['series4','tournament-series4'].includes(entry.id)),
   ...(series4Active?[{id:'series4',title:'سری چهارم تخته‌نرد',game:'تخته‌نرد',state:'active' as const,href:'/series4/'}]:[])
  ];
- return <Series3Gallery showTournamentEntry tournamentEntriesPending={series4Active===null||tournamentEntriesPending} tournamentEntries={tournamentEntries}/>;
+ return <>{(entriesError||seriesError)&&<div className="info-note" role="alert">دریافت بخشی از اطلاعات مسابقات ناموفق بود. <button type="button" className="text-button" onClick={()=>setRetry(x=>x+1)}>تلاش مجدد</button></div>}<Series3Gallery showTournamentEntry tournamentEntriesPending={series4Active===null||tournamentEntriesPending} tournamentEntries={tournamentEntries}/></>;
 }
