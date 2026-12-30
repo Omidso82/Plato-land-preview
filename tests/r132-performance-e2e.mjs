@@ -64,7 +64,8 @@ try{
  await cdp('Page.enable',{},session);await cdp('Runtime.enable',{},session);
  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true,screenWidth:390,screenHeight:844},session);
  await cdp('Page.navigate',{url:'http://127.0.0.1:4192/'+html+'?page=admin-users'},session);
- await waitFor('window.calls?.includes("profiles")&&window.calls?.includes("current_user_role")');
+ await waitFor('window.calls?.includes("profiles")');
+ assert.equal(await ev('window.calls.includes("current_user_role")'),false,'preserve ordered Auth/Profile role resolution');
  assert.equal(await ev('!!document.querySelector(".site-users-panel")'),false,'role must not become visible before profile verification');
  await ev('completeProfile()');
  await waitFor('window.calls.includes("admin_list_site_users")&&!!document.querySelector(".site-users-panel")');
@@ -94,7 +95,7 @@ try{
  await waitFor('window.calls.filter(x=>x==="current_user_role").length===2');
  assert.equal(await ev('document.body.textContent.includes("member@example.invalid")'),false);
  assert.equal(await ev('window.calls.includes("EXTERNAL")'),false);
- console.log('R132_BROWSER_PASS: role/profile parallel but fail closed, zero catalog and duplicate auth calls on users route, real loading/error/retry/cancellation, no private data across account switch, no real writes.');
+ console.log('R132_BROWSER_PASS: preserved role/profile ordering and fail closed, zero catalog and duplicate auth calls on users route, real loading/error/retry/cancellation, no private data across account switch, no real writes.');
 }finally{
  chrome?.kill();await server?.close();if(createdHtml)await rm(html,{force:true});if(createdFixture)await rm(fixture,{force:true});await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});
 }
