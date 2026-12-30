@@ -1,0 +1,22 @@
+name: Scanner identity warning checks
+on:
+  pull_request:
+    paths:
+      - 'src/PlatoIdScannerApp.tsx'
+      - 'src/plato-id-scanner-identity-warnings.ts'
+      - 'tests/scanner-identity-warnings.test.mjs'
+      - '.github/workflows/scanner-identity-warnings.yml'
+permissions:
+  contents: read
+jobs:
+  warning-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/scanner-identity-warnings.test.mjs
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
