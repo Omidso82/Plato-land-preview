@@ -5,6 +5,18 @@ on:
   push:
     branches: [main, rewards/h19-integration]
 jobs:
+  r132-performance-browser:
+    if: startsWith(github.head_ref, 'r132/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: node --test tests/r132-read-performance.test.mjs
+      - run: node tests/r132-performance-e2e.mjs
   cm136-weekly-game-poll:
     if: startsWith(github.head_ref, 'cm136/')
     runs-on: ubuntu-latest
