@@ -23,15 +23,21 @@ def verify(browser,mode):
     seen.append(mode)
     if mode=='error':r.fulfill(status=503,json={'message':'fixture role unavailable'},headers=headers);return
     result={'owner':'owner','manager':'tournament_admin','player':'player'}.get(mode)
+   # Challenge was added after the original CM158 fixture; its RPCs return JSON objects, not row arrays.
+   elif u.path=='/rest/v1/rpc/rewards_challenge_public':result={'enabled':False,'day':'2026-12-30','slots':[]}
+   elif u.path=='/rest/v1/rpc/rewards_challenge_state':result={'enabled':False,'day':'2026-12-30','is_admin':False,'slots':[],'available':0,'today_match':None,'member_matches':[],'admin_matches':[],'streaks':[],'prizes':[]}
+   elif u.path=='/rest/v1/rpc/rewards_challenge_results_access':result=False
    else:result=[]
    r.fulfill(json=result,headers=headers);return
   if u.hostname=='127.0.0.1':r.continue_()
   else:r.abort()
  context.route('**/*',route)
- if mode!='guest':context.add_init_script("localStorage.setItem('sb-fixture-auth-token',"+json.dumps(json.dumps(session))+");")
+ if mode!='guest':context.add_init_script("if(location.origin==="+json.dumps(base)+"){localStorage.setItem('sb-fixture-auth-token',"+json.dumps(json.dumps(session))+");}")
  page=context.new_page()
+ page.on('pageerror', lambda e: print('Fixture page error:',str(e)[:250],flush=True))
  permitted=mode in ('owner','manager')
  for path in paths+(['/account/'] if mode!='guest' else []):
+  print('START',browser.browser_type.name,mode,path,flush=True)
   page.goto('about:blank')
   seen.clear()
   page.goto(base+path,wait_until='domcontentloaded')
@@ -53,7 +59,7 @@ def verify(browser,mode):
   else:
    page.wait_for_timeout(700)
    assert link.count()==0,(mode,path,'unexpected management link')
-  print('PASS',browser.browser_type.name,mode,path)
+  print('PASS',browser.browser_type.name,mode,path,flush=True)
  context.close()
 with sync_playwright() as p:
  for engine in (p.chromium,p.webkit):
