@@ -50,10 +50,9 @@ export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name===
                 amount=intro.locator('strong bdi')
                 assert amount.inner_text()=='+۵' and amount.get_attribute('dir')=='ltr'
                 assert amount.evaluate("""el => {
-                    const text=el.firstChild, sign=document.createRange(), digit=document.createRange();
-                    sign.setStart(text,0);sign.setEnd(text,1);
-                    digit.setStart(text,1);digit.setEnd(text,2);
-                    return sign.getBoundingClientRect().right<=digit.getBoundingClientRect().left+0.5;
+                    const [sign,digit]=el.children;
+                    return sign.textContent==='+' && digit.textContent==='۵' &&
+                      sign.getBoundingClientRect().right<=digit.getBoundingClientRect().left+0.5;
                 }"""), (width,'plus must render left of digit')
                 if width==390: page.screenshot(path='/tmp/admin-challenge-home-mobile.png',full_page=True)
                 entry.scroll_into_view_if_needed()
