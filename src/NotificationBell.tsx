@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { supabase } from './supabase';
-import { startBoundedRead } from './readPerformance';
+import { startBoundedRead,isFreshRead } from './readPerformance';
 import { formatIranDateTime } from './iranDate';
 import { Bell, CheckCheck, ExternalLink } from 'lucide-react';
 
@@ -19,17 +19,19 @@ function NotificationBellAccount({onOpenRegistrations,userId}:BellProps){
  const [accountId,setAccountId]=useState<string|null>(userId??null);
  const pending=useRef<null|{cancel:()=>void}>(null);
  const queued=useRef(false);
+ const lastRead=useRef(0);
  const mounted=useRef(false);
  const readNotifications=useRef<()=>void>(()=>{});
  const load=useCallback((fromRealtime=false)=>{
   if(!supabase||!accountId)return;
   if(pending.current){if(fromRealtime)queued.current=true;return}
+  if(!fromRealtime&&isFreshRead(lastRead.current,Date.now(),10_000))return;
   const read=startBoundedRead(signal=>supabase!.from('user_notifications').select('id,user_id,tournament_id,notification_type,title,body,read_at,created_at').eq('user_id',accountId).order('created_at',{ascending:false}).limit(30).abortSignal(signal));
   pending.current=read;
   void read.promise.then(({data,error:queryError})=>{
    if(!mounted.current||pending.current!==read)return;
    if(queryError)throw queryError;
-   setItems((data||[]) as Notification[]);setError('');
+   setItems((data||[]) as Notification[]);setError('');lastRead.current=Date.now();
   }).catch((e:any)=>{if(mounted.current&&pending.current===read)setError(e?.message||'دریافت اعلان‌ها ناموفق بود.')})
   .finally(()=>{
    if(pending.current!==read)return;
@@ -51,7 +53,7 @@ function NotificationBellAccount({onOpenRegistrations,userId}:BellProps){
  },[userId]);
  useEffect(()=>{
   if(!supabase||!accountId){if(userId!==undefined)setLoading(false);return}
-  mounted.current=true;readNotifications.current=()=>load();
+  mounted.current=true;readNotifications.current=()=>load(true);
   const channel=supabase.channel('player-notifications-'+accountId).on('postgres_changes',{event:'*',schema:'public',table:'user_notifications',filter:'user_id=eq.'+accountId},()=>{if(mounted.current)load(true)}).subscribe();
   load();
   return()=>{mounted.current=false;queued.current=false;const read=pending.current;pending.current=null;read?.cancel();void supabase?.removeChannel(channel)};
