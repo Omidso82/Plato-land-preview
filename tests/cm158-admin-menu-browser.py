@@ -30,8 +30,10 @@ def verify(browser,mode):
  context.route('**/*',route)
  if mode!='guest':context.add_init_script("localStorage.setItem('sb-fixture-auth-token',"+json.dumps(json.dumps(session))+");")
  page=context.new_page()
+ page.on('pageerror', lambda e: print('Fixture page error:',str(e)[:250],flush=True))
  permitted=mode in ('owner','manager')
  for path in paths+(['/account/'] if mode!='guest' else []):
+  print('START',browser.browser_type.name,mode,path,flush=True)
   page.goto('about:blank')
   seen.clear()
   page.goto(base+path,wait_until='domcontentloaded')
@@ -53,7 +55,7 @@ def verify(browser,mode):
   else:
    page.wait_for_timeout(700)
    assert link.count()==0,(mode,path,'unexpected management link')
-  print('PASS',browser.browser_type.name,mode,path)
+  print('PASS',browser.browser_type.name,mode,path,flush=True)
  context.close()
 with sync_playwright() as p:
  for engine in (p.chromium,p.webkit):
