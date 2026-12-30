@@ -1,7 +1,7 @@
 import {adaptiveParent,eventFromList} from './engineNavigation';
 import { fetchTournamentApi } from './tournamentApi';
 import { iranJalaliDateTimeToIso, formatIranJalaliDateInput, formatIranClockInput } from './iranDate';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { supabase } from './supabase';
 import RewardsWithdrawalIncident from './RewardsWithdrawalIncident';
 import OwnerIndividualReplacement from './OwnerIndividualReplacement';
@@ -177,12 +177,23 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   const [dominoTarget,setDominoTarget]=useState('');
   const [genericTarget,setGenericTarget]=useState(''),[genericMax,setGenericMax]=useState('');
   const [thirdPlacePrize,setThirdPlacePrize]=useState('');
+  const createPanel=useRef<HTMLDetailsElement>(null), draftPanel=useRef<HTMLDetailsElement>(null);
+  const [openExistingDraft,setOpenExistingDraft]=useState(false);
   const readOnly=listing?.readOnly===true||(import.meta.env.VITE_P08_API_TRANSPORT==='supabase'&&listing?.readOnly!==false);
   const busy=submitting||readOnly;
   const autoSeries=listing?.games!==undefined;
   const gameOptions:(AdminSeries|(AdminGame&{id:string}))[]=listing?.games?.map(game=>({...game,id:game.game_code}))??listing?.series??[];
   const selectedSeries=gameOptions.find(series=>series.id===seriesId);
   const genericGame=Boolean(selectedSeries&&!tournamentRulePreset(selectedSeries.game_code));
+  const selectedDraft=Boolean(data?.event.id===id&&data.event.status==='draft'&&data.owner&&data.details&&!data.registrationOpen);
+  const pendingSameGame=Boolean(autoSeries&&selectedSeries&&data?.event.id===id&&data.rules.game_code===selectedSeries.game_code&&!['ongoing','completed'].includes(data.event.status));
+  function goToExistingDraft() {
+    if(createPanel.current)createPanel.current.open=false;
+    setError('');setDefineError('');setView('overview');setOpenExistingDraft(true);
+  }
+  useEffect(()=>{
+    if(openExistingDraft&&draftPanel.current){draftPanel.current.open=true;draftPanel.current.scrollIntoView({block:'start'});draftPanel.current.querySelector('summary')?.focus({preventScroll:true});setOpenExistingDraft(false);}
+  },[openExistingDraft,view,data?.event.id]);
   async function fetchAdmin<T>(eventId:string, command?:AdminCommand, signal?:AbortSignal):Promise<T> {
     const token=await getToken();
     const response=await fetchTournamentApi('/api/adaptive-tournament'+(eventId?'?id='+encodeURIComponent(eventId):''),{
@@ -215,7 +226,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     if(command.kind==='define'){setDefineError('');setDefineNotice('');}
     try {
       if(command.kind==='define'){
-        const result=await fetchAdmin<{id:string}>('',command);setId(result.id);setView('overview');reload(old=>old+1);setDefineNotice('پیش‌نویس مسابقه ساخته شد.');
+        const result=await fetchAdmin<{id:string}>('',command);if(createPanel.current)createPanel.current.open=false;setId(result.id);setView('overview');reload(old=>old+1);setDefineNotice('پیش‌نویس مسابقه ساخته شد.');
       }else{
         const result=await fetchAdmin<AdaptiveSnapshot>(id,command);
         if(result.event.id===id)setData(result);
@@ -223,11 +234,14 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
         if(command.kind==='archive'){setId('');reload(old=>old+1);}
       }
       setNotice(command.kind==='edit-public-rules'?'متن قوانین و تاریخچه ذخیره شد؛ اعلان برای ثبت‌نام‌کنندگان ثبت شد.':'عملیات ثبت شد.');
-    }catch(e){const message=e instanceof Error?e.message:'درخواست انجام نشد.';setError(message);if(command.kind==='define')setDefineError(message);}
+    }catch(e){const message=e instanceof Error?e.message:'درخواست انجام نشد.';if(command.kind==='define'){
+      setDefineError(message.includes('شمارهٔ سری قابل رد کردن نیست')?'برای این بازی یک مسابقه هنوز به شروع رسمی نرسیده است. از فهرست «انتخاب مسابقه»، پیش‌نویس موجود را باز و ویرایش کنید.':message);
+    }else setError(message);}
     finally{setBusy(false)}
   };
   function define(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();setDefineError('');setDefineNotice('');
+    if(pendingSameGame){setDefineError('مسابقهٔ انتخاب‌شده هنوز به شروع رسمی نرسیده است. همان مسابقه را مدیریت کنید.');return;}
     const fields=new FormData(event.currentTarget);
     try {
       if(!rulesText.trim())throw new Error('قوانین موتور هنوز تکمیل نشده‌اند؛ تنظیمات مسابقه را بررسی کنید.');
@@ -329,16 +343,18 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
     {error&&<p role="alert" className="p05-error">{error}</p>}{notice&&<p role="status">{notice}</p>}
     {listing?.readOnly&&listing.owner&&<p role="status">هویت مالک تأیید شد. این مرحله فقط خواندنی است؛ عملیات ثبت و تغییر مسابقات غیرفعال است.</p>}
     {listing&&<div className="p05-toolbar">
-      <label>انتخاب مسابقه<select value={id} disabled={busy} onChange={event=>{setId(event.target.value);setView(initialView);setError('');}}>
+      <label>انتخاب مسابقه<select value={id} disabled={busy} onChange={event=>{setId(event.target.value);setView(initialView);setError('');setDefineError('');setOpenExistingDraft(false);if(createPanel.current)createPanel.current.open=false;}}>
         <option value="">انتخاب کنید</option>{listing.events.map(event=><option key={event.id} value={event.id}>{event.title}{event.seriesNumber?` · سری ${event.seriesNumber.toLocaleString('fa-IR')}`:''}</option>)}
       </select></label>
       <button type="button" className="outline-button" disabled={submitting} onClick={()=>reload(old=>old+1)}>تازه‌سازی</button>
     </div>}
-    {listing?.owner&&<details className="p05-card"><summary>تعریف مسابقه و قوانین</summary>
+    {selectedDraft&&data&&<section className="p05-card" aria-label="پیش‌نویس موجود"><h2>{data.event.title}</h2><p>پیش‌نویس ذخیره شده است؛ برای تکمیل اطلاعات، همین مسابقه را ویرایش کنید.</p><button type="button" className="gold-button" disabled={busy} onClick={goToExistingDraft}>ویرایش پیش‌نویس موجود</button></section>}
+    {listing?.owner&&<details className="p05-card" ref={createPanel}><summary>ساخت مسابقهٔ جدید و قوانین</summary>
       <form className="p05-form" onSubmit={define} onInvalidCapture={()=>{setDefineError('فیلدهای الزامی و مقادیر فرم را بررسی کنید.');setDefineNotice('');}}>
         <label>عنوان<input name="title" required maxLength={120}/></label>
         <label>{autoSeries?'بازی':'لیگ و سری رسمی'}<select name="series" required value={selectedSeries?.id??''} onChange={event=>selectSeries(event.target.value)}><option value="">انتخاب کنید</option>{gameOptions.map(series=><option key={series.id} value={series.id}>{series.game_label}{'series_number' in series?` · سری ${series.series_number.toLocaleString('fa-IR')}`:''}</option>)}</select></label>
         {autoSeries&&selectedSeries&&<small>شمارهٔ سری هنگام ساخت پیش‌نویس بر اساس بازی و قالب به‌طور خودکار ثبت می‌شود.</small>}
+        {pendingSameGame&&<p role="status">برای این بازی، مسابقهٔ فعلی هنوز به شروع رسمی نرسیده است. {selectedDraft?<button type="button" className="outline-button" onClick={goToExistingDraft}>ویرایش پیش‌نویس موجود</button>:'همان مسابقه را از بخش مدیریت ادامه دهید.'}</p>}
         <div className="p05-fields"><label>قالب<select value={format} onChange={event=>{
           const next=event.target.value;setFormat(next);
           setDraftPreset(next,teamMode);
@@ -374,7 +390,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
         <DraftDetailsFields/>
         <details><summary>تنظیمات پیشرفته قوانین موتور</summary><label>قوانین نسخه‌دار (JSON)<textarea dir="ltr" rows={8} value={rulesText} onChange={event=>editAdvancedRules(event.target.value)}/></label></details>
         {defineError&&<p role="alert" className="p05-error">{defineError}</p>}{defineNotice&&<p role="status">{defineNotice}</p>}
-        <button className="gold-button" disabled={busy||!selectedSeries}>ساخت پیش‌نویس</button>
+        <button className="gold-button" disabled={busy||!selectedSeries||pendingSameGame}>ساخت پیش‌نویس</button>
         {!gameOptions.length&&<small>بازی رسمیِ قابل انتخاب وجود ندارد.</small>}
       </form>
     </details>}
@@ -407,7 +423,7 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
             </form>:<small>مهلت تغییر ظرفیت به پایان رسیده است.</small>)}
           </div>}
         {data.owner&&<>
-          {data.event.status==='draft'&&data.details&&!data.registrationOpen&&<details className="p05-card" key={data.event.id}>
+          {data.event.status==='draft'&&data.details&&!data.registrationOpen&&<details className="p05-card" key={data.event.id} ref={draftPanel}>
             <summary>ویرایش اطلاعات پیش‌نویس</summary>
             <form className="p05-form" onSubmit={event=>{
               event.preventDefault();const fields=new FormData(event.currentTarget);
