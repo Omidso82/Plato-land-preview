@@ -74,16 +74,13 @@ export function AuthProfileProvider({children}:{children:React.ReactNode}){
    // Keep Auth state separate from profile persistence. Metadata is only a display fallback.
    setProfile(profileFromAuthUser(user));setProfileUserId(user.id);setProfileReady(false);
    if(changed){avatarSource.current='';setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(true);setSessionResolved(false)}
-   // Start the server role read in parallel, but publish it only after the profile is validated.
-   const readRole=()=>Promise.resolve().then(()=>supabase!.rpc('current_user_role')).then(result=>result,()=>({data:null,error:{message:'خواندن نقش مدیریت ناموفق بود.'}}));
-   let roleRequest=readRole();
    try{
     let {data:row,error}=await supabase.from('profiles').select('display_name,plato_id,avatar_url').eq('id',user.id).maybeSingle();
     if(!current(version))return;
     if(error)throw error;
     if(!row&&user.user_metadata?.display_name&&user.user_metadata?.plato_id){
      const saved=await supabase.from('profiles').upsert({id:user.id,display_name:user.user_metadata.display_name,plato_id:user.user_metadata.plato_id,avatar_url:null,updated_at:new Date().toISOString()},{onConflict:'id'}).select('display_name,plato_id,avatar_url').single();
-     if(!current(version))return;if(saved.error)throw saved.error;row=saved.data;roleRequest=readRole();
+     if(!current(version))return;if(saved.error)throw saved.error;row=saved.data;
     }
     if(!row){setAuthNotice('حساب وارد شده است، اما پروفایل ذخیره‌شده‌ای برای آن پیدا نشد. اطلاعات نمایشی از متادیتای ثبت‌نام نشان داده می‌شود؛ تا زمان ذخیرهٔ پروفایل، ثبت‌نام مسابقه غیرفعال است.');setRoleLoading(false);setSessionResolved(true);return}
     avatarSource.current=typeof row.avatar_url==='string'?row.avatar_url:'';
@@ -97,7 +94,7 @@ export function AuthProfileProvider({children}:{children:React.ReactNode}){
       setProfile(old=>old.loggedIn?{...old,avatar:url}:old);
       }).catch(()=>{if(current(version)&&avatarSource.current===source)setProfile(old=>old.loggedIn?{...old,avatar:''}:old)});
     }
-    void roleRequest.then(({data,error:roleError}:any)=>{
+    void supabase.rpc('current_user_role').then(({data,error:roleError}:any)=>{
      if(!current(version))return;
      if(roleError){setRole('مدیر مسابقات');setAuthenticated(false);setAuthNotice('پروفایل بارگذاری شد، اما خواندن نقش مدیریت از دیتابیس ناموفق بود.');}
      else if(data==='owner'||data==='مالک کل'){setRole('مالک کل');setAuthenticated(true)}
