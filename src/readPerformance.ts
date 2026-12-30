@@ -2,14 +2,15 @@
 export function startBoundedRead<T>(load:(signal:AbortSignal)=>PromiseLike<T>|T,timeoutMs=15_000){
  const controller=new AbortController();
  let timer:ReturnType<typeof setTimeout>;
+ let settled=false;
  let rejectPending:(reason:Error)=>void=()=>{};
  const limit=new Promise<never>((_,reject)=>{
   rejectPending=reject;
   timer=setTimeout(()=>{reject(new Error('زمان دریافت اطلاعات طولانی شد؛ دوباره تلاش کنید.'));controller.abort()},timeoutMs);
  });
  const request=Promise.resolve().then(()=>{if(controller.signal.aborted)throw new Error('درخواست لغو شد.');return load(controller.signal)});
- const promise=Promise.race([request,limit]).finally(()=>clearTimeout(timer));
- const cancel=()=>{rejectPending(new Error('درخواست لغو شد.'));controller.abort()};
+ const promise=Promise.race([request,limit]).finally(()=>{settled=true;clearTimeout(timer)});
+ const cancel=()=>{if(settled)return;rejectPending(new Error('درخواست لغو شد.'));controller.abort()};
  return {promise,cancel};
 }
 export function needsTournamentCatalog(page:string,section='overview'):boolean{
