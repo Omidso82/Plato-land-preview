@@ -54,7 +54,7 @@ export default function PublicSiteHeader({ current, showSlogan = false, profileA
       <small className="public-site-header__slogan">بازی، رقابت، قهرمانی</small>
     </a>
     <div className="public-site-header__actions">
-      {ready&&account&&<NotificationBell key={account.id} userId={account.id} onOpenRegistrations={()=>navigateInternal('/account/?page=profile')}/>}
+      {ready&&account&&<NotificationBell key={account.id} onOpenRegistrations={()=>navigateInternal('/account/?page=profile')}/>}
       {ready&&<a className="public-site-header__control" href="/account/" aria-label={account?'حساب کاربری':'ورود یا ثبت‌نام'}>
         {(profileAvatar??account?.avatar)?<img className="public-site-header__avatar" src={profileAvatar??account?.avatar} alt="" onError={()=>{if(account)setProfile(old=>old.loggedIn?{...old,avatar:''}:old)}}/>:account?<UserRound size={20} aria-hidden="true"/>:'ورود'}
       </a>}
