@@ -4,6 +4,7 @@ import ScannerOperatorAccess from './ScannerOperatorAccess';
 import './plato-id-scanner.css';
 import { adjacentPersianMonth } from './plato-id-scanner-reports';
 import { parseScannerReviewDraft } from './plato-id-scanner-review';
+import { scannerIdentityWarnings, type ScannerIdentity } from './plato-id-scanner-identity-warnings';
 import { auditScannerBatchDuplicates } from './plato-id-scanner-duplicate-audit';
 import { appendScannerReviewRevision, loadScannerReviewRevisions, scannerReviewText } from './plato-id-scanner-review-store';
 
@@ -509,18 +510,52 @@ function ScannerWorkspaceView({view,setView,onGoArchive,sectionMode='all',archiv
     <button className="scanner-primary" disabled={!files.length||busy||fileChecking}>{fileChecking?'در حال بررسی…':busy?'در حال ذخیره تصاویر…':'ذخیره تصاویر انتخاب‌شده'}</button>
     {uploadSuccessRows.length>0&&<div className="scanner-upload-success" role="status" aria-live="polite"><div className="scanner-upload-success-heading"><span aria-hidden="true">✓</span><strong>{uploadSuccessRows.length===1?'تصویر با موفقیت ذخیره شد':uploadSuccessRows.length+' تصویر با موفقیت ذخیره شدند'}</strong></div><p>{uploadSuccessRows.map((row:ScanRow)=>row.file_name).join('، ')}</p><small>مرحله بعد: وارد «استخراج و بررسی» شوید و برای تصویر ذخیره‌شده، پردازش OCR را شروع کنید. تصویر هنوز فقط ذخیره شده و OCR خودکار اجرا نشده است.</small><button type="button" className="scanner-primary scanner-upload-next-step" onClick={onContinueToOcr}>رفتن به استخراج و بررسی ←</button></div>}
    </form>}
-   {(sectionMode==='all'||sectionMode==='ocr')&&<ScannerOcrQueue rows={uploads.filter((row:ScanRow)=>['uploaded','queued','needs_review'].includes(row.status))} client={client} reviewerId={reviewerId} onDelete={onDelete} onScanUpdated={onScanUpdated} onReviewApproved={onReviewApproved} onGoArchive={onGoArchive}/>}
+   {(sectionMode==='all'||sectionMode==='ocr')&&<ScannerOcrQueue owner={owner} rows={uploads.filter((row:ScanRow)=>['uploaded','queued','needs_review'].includes(row.status))} client={client} reviewerId={reviewerId} onDelete={onDelete} onScanUpdated={onScanUpdated} onReviewApproved={onReviewApproved} onGoArchive={onGoArchive}/>}
   </div>:null}
   {(sectionMode==='archive'||(sectionMode==='all'&&view==='archive'))?<section className="scanner-panel scanner-archive-panel">
    <div className="scanner-section-heading"><span className="scanner-step">▤</span><div><h2>آرشیو اسکن‌ها</h2><p>سوابق را بر اساس روز انتخاب کن و نتیجه هر تصویر را دوباره ببین.</p></div></div>
    <label className="scanner-archive-filter">انتخاب روز<select value={archiveDate} onChange={(e:any)=>setArchiveDate(e.target.value)}><option value="all">همه روزها</option>{archiveDays.map((d:string)=><option value={d} key={d}>{d.replace(/\d/g,n=>'۰۱۲۳۴۵۶۷۸۹'[Number(n)])}</option>)}</select></label>
    <div className="scanner-archive-summary"><strong>{archiveRows.length}</strong><span>تصویر در این فهرست</span></div>
    {owner&&uploads.length>0&&<div className="scanner-archive-cleanup"><button type="button" className="scanner-ghost scanner-delete-button" disabled={busy} onClick={onDeleteAll}>حذف همه تصاویر اسکنر ({uploads.length.toLocaleString('fa-IR')})</button><small>تمام روزها، شامل تصاویر در صف بازبینی؛ امتیازهای باشگاه محفوظ می‌مانند.</small></div>}
-   <ScannerArchiveList rows={archiveRows} client={client} reviewerId={reviewerId} onDelete={onDelete} busy={busy}/>
+   <ScannerArchiveList owner={owner} rows={archiveRows} client={client} reviewerId={reviewerId} onDelete={onDelete} busy={busy}/>
   </section>:null}
  </div>;
 }
-function ScannerOcrQueue({rows,client,reviewerId,onDelete,onScanUpdated,onReviewApproved,onGoArchive}:{rows:ScanRow[];client:any;reviewerId:string;onDelete:(row:ScanRow)=>void;onScanUpdated:(row:ScanRow)=>void;onReviewApproved:(id:string)=>void;onGoArchive:()=>void}){
+function ScannerIdentityWarnings({client,draft}:{client:any;draft:string}){
+ const [records,setRecords]=useState<ScannerIdentity[]|null>(null);
+ const [failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
+ useEffect(()=>{
+  let alive=true;
+  setRecords(null);setFailed(false);
+  (async()=>{
+   try{
+    const rows:ScannerIdentity[]=[];
+    for(let offset=0;offset<=100000;offset+=100){
+     const result=await client.rpc('rewards_manager_members',{p_limit:100,p_offset:offset});
+     if(!alive)return;
+     if(result.error||!Array.isArray(result.data))throw new Error('Membership lookup failed');
+     for(const member of result.data){
+      if(typeof member.plato_id==='string')rows.push({plato_id:member.plato_id,member_status:member.member_status,identity_status:member.identity_status});
+     }
+     if(result.data.length<100){setRecords(rows);return;}
+    }
+    throw new Error('Membership lookup incomplete');
+   }catch{if(alive)setFailed(true);}
+  })();
+  return()=>{alive=false;};
+ },[client,retry]);
+ const warnings=useMemo(()=>records?scannerIdentityWarnings(draft,records):[],[draft,records]);
+ if(failed)return <div className="scanner-empty-state" role="status"><small>تطبیق آیدی‌ها با اعضای باشگاه در دسترس نیست؛ تصویر اصلی را دستی بررسی کن.</small><button type="button" className="scanner-ghost" onClick={()=>setRetry(x=>x+1)}>تلاش مجدد</button></div>;
+ if(!records)return <p className="scanner-report-disclaimer" role="status">در حال بررسی آیدی‌های مشکوک با فهرست اعضای باشگاه…</p>;
+ if(!warnings.length)return null;
+ return <section className="scanner-review-history" role="status">
+  <strong>⚠️ آیدی‌های مشکوک ({warnings.length})</strong>
+  <p>این آیدی‌ها با عضوی از باشگاه شباهت دارند، اما تطبیق قطعی نیست. فقط با مشاهده تصویر اصلی، متن آیدی را دستی اصلاح کن؛ هیچ آیدی یا امتیازی خودکار تغییر نمی‌کند.</p>
+  <div className="scanner-report-id-list" dir="ltr">{warnings.map(w=><div key={w.observed}><strong>{w.observed}</strong><small>↔ {w.suggestions.join(' / ')}</small></div>)}</div>
+ </section>;
+}
+
+function ScannerOcrQueue({owner,rows,client,reviewerId,onDelete,onScanUpdated,onReviewApproved,onGoArchive}:{owner:boolean;rows:ScanRow[];client:any;reviewerId:string;onDelete:(row:ScanRow)=>void;onScanUpdated:(row:ScanRow)=>void;onReviewApproved:(id:string)=>void;onGoArchive:()=>void}){
  const [reviewedIds,setReviewedIds]=useState<Set<string>>(new Set());
  const [checking,setChecking]=useState(true);
  const [loadError,setLoadError]=useState('');
@@ -553,18 +588,18 @@ function ScannerOcrQueue({rows,client,reviewerId,onDelete,onScanUpdated,onReview
    :loadError?<div className="scanner-empty-state" role="alert"><strong>امکان بررسی امن صف وجود ندارد</strong><small>{loadError}</small><button type="button" className="scanner-primary" onClick={()=>setReloadKey(value=>value+1)}>تلاش مجدد برای بارگذاری سوابق</button></div>
    :<><div className="scanner-archive-summary"><strong>{queue.length}</strong><span>تصویر باقی‌مانده در صف</span></div>
     {current?<><div className="scanner-queue-position"><strong>تصویر بعدی برای رسیدگی</strong><small>{current.file_name}</small></div>
-      <ScannerReviewCard key={current.id} row={current} client={client} reviewerId={reviewerId} onDelete={onDelete} onScanUpdated={onScanUpdated} queueMode onReviewApproved={(id)=>{setReviewedIds(prev=>new Set([...prev,id]));onReviewApproved(id);}}/>
+      <ScannerReviewCard owner={owner} key={current.id} row={current} client={client} reviewerId={reviewerId} onDelete={onDelete} onScanUpdated={onScanUpdated} queueMode onReviewApproved={(id)=>{setReviewedIds(prev=>new Set([...prev,id]));onReviewApproved(id);}}/>
       <p className="scanner-report-disclaimer">تصاویر به‌ترتیب رسیدگی می‌شوند؛ پس از تأیید نهایی، تصویر جاری از صف خارج می‌شود و تصویر بعدی نمایش داده خواهد شد.</p>
      </>
     :<div className="scanner-empty-state"><strong>{rows.length?'همه تصاویر این صف تأیید نهایی شده‌اند':'تصویری برای پردازش یا بازبینی وجود ندارد'}</strong><small>{rows.length?'برای مشاهده دوباره تصاویر، دیدن گزارش هر تصویر یا اصلاح مجدد آن، به آرشیو تصاویر مراجعه کن.':'تصویر جدید را از بخش آپلود اضافه کن؛ OCR به‌صورت خودکار اجرا نمی‌شود.'}</small>{rows.length>0&&<button type="button" className="scanner-primary" onClick={onGoArchive}>رفتن به آرشیو تصاویر ←</button>}</div>}
    </>}
  </section>;
 }
-function ScannerArchiveList({rows,client,reviewerId,onDelete,busy}:{rows:ScanRow[];client:any;reviewerId:string;onDelete:(row:ScanRow)=>void;busy:boolean}){
+function ScannerArchiveList({owner,rows,client,reviewerId,onDelete,busy}:{owner:boolean;rows:ScanRow[];client:any;reviewerId:string;onDelete:(row:ScanRow)=>void;busy:boolean}){
  if(!rows.length)return <div className="scanner-empty-state"><strong>تصویری در این بازه وجود ندارد</strong><small>با انتخاب روز دیگر یا «همه روزها» سوابق را بررسی کن.</small></div>;
- return <div className="scanner-archive-grid">{rows.map(row=><ScannerArchiveCard key={row.id} row={row} client={client} reviewerId={reviewerId} onDelete={onDelete} busy={busy}/>)}</div>;
+ return <div className="scanner-archive-grid">{rows.map(row=><ScannerArchiveCard owner={owner} key={row.id} row={row} client={client} reviewerId={reviewerId} onDelete={onDelete} busy={busy}/>)}</div>;
 }
-function ScannerArchiveCard({row,client,reviewerId,onDelete,busy}:{row:ScanRow;client:any;reviewerId:string;onDelete:(row:ScanRow)=>void;busy:boolean}){
+function ScannerArchiveCard({owner,row,client,reviewerId,onDelete,busy}:{owner:boolean;row:ScanRow;client:any;reviewerId:string;onDelete:(row:ScanRow)=>void;busy:boolean}){
  const [history,setHistory]=useState<any[]>([]),[imageUrl,setImageUrl]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const [editing,setEditing]=useState(false),[draft,setDraft]=useState(''),[note,setNote]=useState(''),[saving,setSaving]=useState(false),[message,setMessage]=useState('');
  const [expanded,setExpanded]=useState(false),[retryKey,setRetryKey]=useState(0);
@@ -651,6 +686,7 @@ function ScannerArchiveCard({row,client,reviewerId,onDelete,busy}:{row:ScanRow;c
       :<div className="scanner-archive-editor">
        <strong>ثبت نسخه اصلاح‌شده</strong><small>هر Plato ID را در یک خط وارد کن. نسخه‌های قبلی حذف یا بازنویسی نمی‌شوند؛ این تغییر به‌عنوان نسخه جدید ثبت می‌شود.</small>
        <textarea className="scanner-review-textarea" dir="ltr" spellCheck={false} value={draft} onChange={e=>setDraft(e.target.value)} rows={Math.min(12,Math.max(5,draft.split('\n').length))} placeholder="هر Plato ID در یک خط"/>
+       {owner&&<ScannerIdentityWarnings client={client} draft={draft}/>}
        <input className="scanner-review-note" value={note} onChange={e=>setNote(e.target.value)} placeholder="دلیل یا یادداشت اصلاح (اختیاری)"/>
        <div className="scanner-archive-edit-actions"><button type="button" className="scanner-ghost" disabled={saving} onClick={()=>{setEditing(false);setDraft(scannerReviewText(latest?.canonical_ids??row.ocr_result?.ids??[]));}}>انصراف</button><button type="button" className="scanner-primary" disabled={saving||!draft.trim()} onClick={()=>void saveRevision()}>{saving?'در حال ثبت…':'ثبت نسخه جدید در آرشیو'}</button></div>
       </div>}
@@ -672,7 +708,7 @@ function UploadList({rows,client,reviewerId,onDelete,onScanUpdated}:{rows:ScanRo
    {url&&<a className="scanner-image-link" href={url} target="_blank" rel="noreferrer"><img src={url} alt={'تصویر ذخیره‌شده '+row.file_name}/></a>}
   </article>;
  }
- function ScannerReviewCard({row,client,reviewerId,onDelete,onScanUpdated,queueMode=false,onReviewApproved}:{row:ScanRow;client:any;reviewerId:string;onDelete:(row:ScanRow)=>void;onScanUpdated:(row:ScanRow)=>void;queueMode?:boolean;onReviewApproved?:(id:string)=>void}){
+ function ScannerReviewCard({owner=false,row,client,reviewerId,onDelete,onScanUpdated,queueMode=false,onReviewApproved}:{owner?:boolean;row:ScanRow;client:any;reviewerId:string;onDelete:(row:ScanRow)=>void;onScanUpdated:(row:ScanRow)=>void;queueMode?:boolean;onReviewApproved?:(id:string)=>void}){
  const [scan,setScan]=useState<ScanRow>(row);
  useEffect(()=>{setScan(row);},[row]);
  const [history,setHistory]=useState<any[]>([]),[draft,setDraft]=useState(''),[note,setNote]=useState(''),[imageUrl,setImageUrl]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[loaded,setLoaded]=useState(false);
@@ -765,6 +801,7 @@ function UploadList({rows,client,reviewerId,onDelete,onScanUpdated}:{rows:ScanRo
   {scan.status==='needs_review'&&scan.ocr_result?.outcome==='succeeded'?<>
    <div className="scanner-review-meta"><strong>بازبینی انسانی · تأیید نهایی</strong><small>{latest?'آخرین نسخه ثبت‌شده: '+latest.revision:'نتیجه OCR آماده تطبیق با تصویر اصلی است.'}</small></div>
    <textarea className="scanner-review-textarea" dir="ltr" spellCheck={false} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="شناسه‌ها را با تصویر اصلی تطبیق بده؛ هر Plato ID در یک خط." rows={Math.min(10,Math.max(4,draft.split('\n').length))}/>
+   {owner&&<ScannerIdentityWarnings client={client} draft={draft}/>}
    <input className="scanner-review-note" value={note} onChange={e=>setNote(e.target.value)} placeholder="یادداشت بازبینی (اختیاری)"/>
    <button className="scanner-primary" type="button" disabled={!loaded||busy||!draft.trim()} onClick={()=>void save()}>{busy?'در حال ثبت تأیید…':queueMode?'تأیید نهایی و انتقال به آرشیو':'ثبت نسخهٔ اصلاح‌شده در آرشیو'}</button>
   </>:scan.status==='uploaded'?<div className="scanner-empty-state"><strong>در انتظار شروع OCR</strong><small>برای این تصویر هنوز پردازش اجرا نشده است.</small></div>
