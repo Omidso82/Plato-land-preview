@@ -48,7 +48,7 @@ export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name===
                 intro=home.locator('.ac-intro')
                 assert 'برد اعضا' in intro.inner_text() and 'برد ممبر' not in intro.inner_text()
                 amount=intro.locator('strong bdi')
-                assert amount.inner_text()=='+۵' and amount.get_attribute('dir')=='ltr'
+                assert amount.text_content()=='+۵' and amount.get_attribute('dir')=='ltr'
                 assert amount.evaluate("""el => {
                     const [sign,digit]=el.children;
                     return sign.textContent==='+' && digit.textContent==='۵' &&
