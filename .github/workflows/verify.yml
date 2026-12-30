@@ -1,7 +1,7 @@
 name: Build and typecheck
 on:
   pull_request:
-    branches: [main]
+    branches: [main, release/ir-r132-wheel-hotfix]
   push:
     branches: [main, rewards/h19-integration]
 jobs:
