@@ -12,9 +12,9 @@ with tempfile.TemporaryDirectory(prefix='ac-browser-') as tmp:
     (t/'index.html').write_text('''<!doctype html><html dir="rtl" lang="fa"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#101112;color:#f0e5c7;font-family:Arial,sans-serif"><main style="padding:12px"><div id="root"></div></main><script type="module" src="/src/main.tsx"></script></body></html>''')
     (src/'main.tsx').write_text("""import React from 'react';import {createRoot} from 'react-dom/client';import {AdminChallengePlayer,AdminChallengeOwner} from './AdminChallenge';createRoot(document.getElementById('root')!).render(location.search.includes('owner=1')?<AdminChallengeOwner/>:<><AdminChallengePlayer home={!location.search.includes('standalone=1')}/><section id='fixture-competitions' style={{minHeight:'1400px'}}><h2>مسابقات فعال</h2><button type='button'>مشاهده مسابقه</button></section></>);""")
     (src/'AuthProfileContext.ts').write_text("""export function useAuthProfile(){return {userId:'fake',sessionStatus:'signed-in',authenticated:true,role:location.search.includes('owner=1')?'مالک کل':'مدیر مسابقات',roleLoading:false}}; export const useOptionalAuthProfile=useAuthProfile;""")
-    (src/'supabase.ts').write_text("""const scenario=new URLSearchParams(location.search).get('reroll');let attempt=scenario?1:0,st=scenario==='started'?'started':scenario==='settled'?'settled':scenario==='expired'?'expired':'reserved',resultState='reserved',graceState='started',granted=false;
+    (src/'supabase.ts').write_text("""const scenario=new URLSearchParams(location.search).get('reroll');const spinCalls:any[]=[];const acceptedTokens=new Map<string,string>();let reservations=0;let failOne=location.search.includes('retry=1');Object.assign(window,{fixtureSpinCalls:spinCalls,fixtureReservations:()=>reservations});let attempt=scenario?1:0,st=scenario==='started'?'started':scenario==='settled'?'settled':scenario==='expired'?'expired':'reserved',resultState='reserved',graceState='started',granted=false;
 const match=()=>({id:'m'+attempt,day:'2026-12-28',attempt,slot:attempt===1?2:4,game:attempt===1?'تانک':'دومینو',rules:'سه برد',state:st,member_name:'بازیکن نمونه',member_plato:'fixture1',admin_name:'ادمین نمونه',admin_plato:'fixture2',winner:null,score:null,points:0});
-export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name==='rewards_challenge_results_access')data=location.search.includes('operator=1');else if(name==='rewards_challenge_owner_result_operators')data=granted?[{id:'g1',plato_id:'fixture2',name:'ادمین نمونه',active:true}]:[];else if(name==='rewards_challenge_owner_result_grant'){granted=true;data=true}else if(name==='rewards_challenge_owner_result_revoke'){granted=false;data=true}else if(name==='rewards_challenge_results_state')data={day:'2026-12-29',selected_day:args.p_day||'2026-12-29',matches:args.p_day==='2026-12-28'?[{...match(),id:'grace',day:'2026-12-28',state:graceState,can_submit:graceState==='started',grace_active:graceState==='started',score:graceState==='settled'?'3-1':null,winner:graceState==='settled'?'member':null}]:[{...match(),id:'other',day:'2026-12-29',state:resultState,can_submit:resultState==='reserved',score:resultState==='settled'?'3-1':null,winner:resultState==='settled'?'member':null}]};else if(name==='rewards_challenge_results_submit'){if(args.p_match==='grace')graceState='settled';else resultState='settled';data='settled'}else if(name==='rewards_challenge_owner_state')data={settings:{enabled:false,admin_win_mode:'daily_win',monthly_prize_pip:10},day:'2026-12-29',month_start:'2026-12-22',month_end:'2027-01-20',admins:[],matches:[],unresolved:[],admin_rank:[],member_rank:[],prizes:[]};else if(name.endsWith('_public'))data={enabled:scenario!=='closed',day:'2026-12-28',slots:[1,2,3,4,5]};else if(name.endsWith('_state'))data={enabled:scenario!=='closed',day:'2026-12-28',is_admin:scenario==='admin',slots:scenario==='capacity'?[]:attempt===1?[1,3,4,5]:[1,2,3,4,5],available:scenario==='zero'?0:scenario==='low'?1:scenario==='two'?2:attempt===2?8:10,today_match:attempt?match():null,member_matches:attempt?[match()]:[],admin_matches:[],streaks:[],prizes:[]};else if(name.endsWith('_spin')){attempt=args.p_expected_attempt;data='m'+attempt}else if(name.endsWith('_action')){st='started';data=st};return {data,error:null}}};""")
+export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name==='rewards_challenge_results_access')data=location.search.includes('operator=1');else if(name==='rewards_challenge_owner_result_operators')data=granted?[{id:'g1',plato_id:'fixture2',name:'ادمین نمونه',active:true}]:[];else if(name==='rewards_challenge_owner_result_grant'){granted=true;data=true}else if(name==='rewards_challenge_owner_result_revoke'){granted=false;data=true}else if(name==='rewards_challenge_results_state')data={day:'2026-12-29',selected_day:args.p_day||'2026-12-29',matches:args.p_day==='2026-12-28'?[{...match(),id:'grace',day:'2026-12-28',state:graceState,can_submit:graceState==='started',grace_active:graceState==='started',score:graceState==='settled'?'3-1':null,winner:graceState==='settled'?'member':null}]:[{...match(),id:'other',day:'2026-12-29',state:resultState,can_submit:resultState==='reserved',score:resultState==='settled'?'3-1':null,winner:resultState==='settled'?'member':null}]};else if(name==='rewards_challenge_results_submit'){if(args.p_match==='grace')graceState='settled';else resultState='settled';data='settled'}else if(name==='rewards_challenge_owner_state')data={settings:{enabled:false,admin_win_mode:'daily_win',monthly_prize_pip:10},day:'2026-12-29',month_start:'2026-12-22',month_end:'2027-01-20',admins:[],matches:[],unresolved:[],admin_rank:[],member_rank:[],prizes:[]};else if(name.endsWith('_public'))data={enabled:scenario!=='closed',day:'2026-12-28',slots:[1,2,3,4,5]};else if(name.endsWith('_state'))data={enabled:scenario!=='closed',day:'2026-12-28',is_admin:scenario==='admin',slots:scenario==='capacity'?[]:attempt===1?[1,3,4,5]:[1,2,3,4,5],available:scenario==='zero'?0:scenario==='low'?1:scenario==='two'?2:attempt===2?8:10,today_match:attempt?match():null,member_matches:attempt?[match()]:[],admin_matches:[],streaks:[],prizes:[]};else if(name.endsWith('_spin')){const token=args.p_token;spinCalls.push({token,attempt:args.p_expected_attempt});if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(token))throw Error('invalid UUID v4');if(acceptedTokens.has(token))data=acceptedTokens.get(token);else{attempt=args.p_expected_attempt;data='m'+attempt;acceptedTokens.set(token,data);reservations++;if(failOne){failOne=false;return {data:null,error:{message:'fixture lost response after reservation'}}}}}else if(name.endsWith('_action')){st='started';data=st};return {data,error:null}}};""")
     proc=subprocess.Popen([str(ROOT/'node_modules/.bin/vite'),'--host','127.0.0.1','--port','4389','--strictPort'],cwd=t)
     try:
         for i in range(30):
@@ -24,7 +24,7 @@ export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name===
             except OSError: time.sleep(1)
         else: raise RuntimeError('fixture server unavailable')
         with sync_playwright() as p:
-            b=p.chromium.launch(executable_path=os.environ.get('CHROMIUM') or None,args=['--no-sandbox'])
+            b=p.webkit.launch() if os.environ.get('AC_BROWSER')=='webkit' else p.chromium.launch(executable_path=os.environ.get('CHROMIUM') or None,args=['--no-sandbox'])
             for width in [320,390,768,1280]:
                 page=b.new_page(viewport={'width':width,'height':844}); errors=[]
                 page.on('pageerror',lambda e: errors.append(str(e)))
@@ -48,12 +48,11 @@ export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name===
                 intro=home.locator('.ac-intro')
                 assert 'برد اعضا' in intro.inner_text() and 'برد ممبر' not in intro.inner_text()
                 amount=intro.locator('strong bdi')
-                assert amount.inner_text()=='+۵' and amount.get_attribute('dir')=='ltr'
+                assert amount.text_content()=='+۵' and amount.get_attribute('dir')=='ltr'
                 assert amount.evaluate("""el => {
-                    const text=el.firstChild, sign=document.createRange(), digit=document.createRange();
-                    sign.setStart(text,0);sign.setEnd(text,1);
-                    digit.setStart(text,1);digit.setEnd(text,2);
-                    return sign.getBoundingClientRect().right<=digit.getBoundingClientRect().left+0.5;
+                    const [sign,digit]=el.children;
+                    return sign.textContent==='+' && digit.textContent==='۵' &&
+                      sign.getBoundingClientRect().right<=digit.getBoundingClientRect().left+0.5;
                 }"""), (width,'plus must render left of digit')
                 if width==390: page.screenshot(path='/tmp/admin-challenge-home-mobile.png',full_page=True)
                 entry.scroll_into_view_if_needed()
@@ -204,7 +203,69 @@ export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name===
                 print(f'PASS {width}px: previous-day grace visible and immediately finalizable')
 
                 page.close()
+            # Emulate missing APIs from older mobile WebViews. No real accounts or network.
+            # The baseline fails with a zero-height wheel when aspect-ratio is disabled and
+            # never calls the spin RPC when randomUUID is removed.
+            for width in [320,390]:
+                page=b.new_page(viewport={'width':width,'height':650})
+                errors=[]
+                page.on('pageerror',lambda e: errors.append(str(e)))
+                page.route('**/*',lambda route: route.continue_() if route.request.url.startswith('http://127.0.0.1:4389/') else route.abort())
+                page.add_init_script("""Object.defineProperty(window.crypto,'randomUUID',{value:undefined,configurable:true});
+                Object.defineProperty(HTMLDialogElement.prototype,'showModal',{value:undefined,configurable:true});
+                Object.defineProperty(HTMLDialogElement.prototype,'close',{value:undefined,configurable:true});
+                """)
+                page.goto('http://127.0.0.1:4389/?retry=1')
+                page.add_style_tag(content='.ac-wheel-frame,.ac-wheel-hub{aspect-ratio:auto!important}')
+                entry=page.get_by_role('button',name='ورود به چالش')
+                entry.click()
+                dialog=page.get_by_role('dialog',name='چالش ادمین‌ها')
+                dialog.wait_for()
+                close=dialog.get_by_role('button',name='بستن پنجره چالش')
+                spin=dialog.get_by_role('button',name='چرخش رایگان امروز')
+                spin.wait_for()
+                assert dialog.get_attribute('data-fallback-open') is not None
+                assert page.locator('.ac-dialog-fallback-backdrop').is_visible()
+                assert close.evaluate('(el) => document.activeElement===el')
+                for target in [page.locator('#admin-challenge-home'),dialog]:
+                    # Home is below an overlay but still has its original layout.
+                    for selector in ('.ac-wheel-frame','.ac-wheel-viewport','.ac-wheel','.ac-wheel-hub'):
+                        rect=target.locator(selector).bounding_box()
+                        assert rect and rect['width']>20 and abs(rect['width']-rect['height'])<=1,(width,selector,rect)
+                    assert target.locator('.ac-wheel-number').count()==5
+                for _ in range(10):
+                    page.keyboard.press('Tab')
+                    assert dialog.evaluate('(el) => el.contains(document.activeElement)')
+                page.keyboard.press('Escape')
+                dialog.wait_for(state='hidden')
+                assert entry.evaluate('(el) => document.activeElement===el')
+                assert not page.locator('.ac-dialog-fallback-backdrop').is_visible()
+                entry.click()
+                spin.wait_for()
+                spin.click()
+                dialog.get_by_role('alert').wait_for()
+                assert page.evaluate('window.fixtureSpinCalls.length')==1
+                assert page.evaluate('window.fixtureReservations()')==1
+                spin.click()
+                dialog.get_by_text('تانک · شماره',exact=False).wait_for(timeout=6000)
+                assert dialog.get_by_role('alert').count()==0
+                assert page.evaluate('window.fixtureSpinCalls.length')==2
+                assert page.evaluate('window.fixtureSpinCalls[0].token===window.fixtureSpinCalls[1].token')
+                assert page.evaluate('window.fixtureReservations()')==1
+                assert dialog.locator('.ac-row').filter(has_text='امتیاز قابل‌استفاده').get_by_text('۱۰',exact=True).is_visible()
+                dialog.get_by_role('button',name='چرخش مجدد گردونه (هزینه: ۲ امتیاز)').click()
+                dialog.get_by_role('button',name='تأیید و کسر ۲ امتیاز').click()
+                dialog.get_by_text('دومینو · شماره',exact=False).wait_for(timeout=6000)
+                assert page.evaluate('window.fixtureReservations()')==2
+                assert page.evaluate('window.fixtureSpinCalls[2].token!==window.fixtureSpinCalls[1].token')
+                assert dialog.locator('.ac-row').filter(has_text='امتیاز قابل‌استفاده').get_by_text('۸',exact=True).is_visible()
+                close.click()
+                dialog.wait_for(state='hidden')
+                assert entry.evaluate('(el) => document.activeElement===el')
+                assert page.evaluate("document.body.style.position === '' && document.documentElement.style.overflow === ''")
+                assert not errors,errors
+                print(f'LEGACY_WHEEL_PASS {width}px: square without aspect-ratio, secure UUID without randomUUID, idempotent retry, exact reroll cost, fallback modal focus and Escape')
+                page.close()
             b.close()
     finally:
         proc.terminate();proc.wait(timeout=10)
-
