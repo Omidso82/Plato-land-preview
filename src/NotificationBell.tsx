@@ -5,18 +5,13 @@ import { formatIranDateTime } from './iranDate';
 import { Bell, CheckCheck, ExternalLink } from 'lucide-react';
 
 type Notification={id:string;user_id:string;tournament_id:string|null;notification_type:string;title:string;body:string;read_at:string|null;created_at:string};
-type BellProps={onOpenRegistrations?:()=>void;userId?:string|null};
-export default function NotificationBell(props:BellProps){
- // An account switch remounts all private notification state.
- return <NotificationBellAccount key={props.userId??'legacy'} {...props}/>;
-}
-function NotificationBellAccount({onOpenRegistrations,userId}:BellProps){
+export default function NotificationBell({onOpenRegistrations}:{onOpenRegistrations?:()=>void}){
  const [items,setItems]=useState<Notification[]>([]);
  const [open,setOpen]=useState(false);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState('');
  const unread=items.filter(item=>!item.read_at).length;
- const [accountId,setAccountId]=useState<string|null>(userId??null);
+ const [accountId,setAccountId]=useState<string|null>(null);
  const pending=useRef<null|{cancel:()=>void}>(null);
  const queued=useRef(false);
  const lastRead=useRef(0);
@@ -40,24 +35,23 @@ function NotificationBellAccount({onOpenRegistrations,userId}:BellProps){
   });
  },[accountId]);
  useEffect(()=>{
-  if(userId!==undefined)return;
   if(!supabase){setLoading(false);return}
   let active=true;
-  // Legacy callers resolve identity once, not once for the list and again for realtime.
+  // Verify identity once and share it between the list and realtime subscription.
   void supabase.auth.getUser().then(({data,error:authError})=>{
    if(!active)return;
    if(authError){setError(authError.message);setLoading(false);return}
    setAccountId(data.user?.id??null);if(!data.user)setLoading(false);
   }).catch((e:any)=>{if(active){setError(e?.message||'دریافت حساب ناموفق بود.');setLoading(false)}});
   return()=>{active=false};
- },[userId]);
+ },[]);
  useEffect(()=>{
-  if(!supabase||!accountId){if(userId!==undefined)setLoading(false);return}
+  if(!supabase||!accountId)return;
   mounted.current=true;readNotifications.current=()=>load(true);
   const channel=supabase.channel('player-notifications-'+accountId).on('postgres_changes',{event:'*',schema:'public',table:'user_notifications',filter:'user_id=eq.'+accountId},()=>{if(mounted.current)load(true)}).subscribe();
   load();
   return()=>{mounted.current=false;queued.current=false;const read=pending.current;pending.current=null;read?.cancel();void supabase?.removeChannel(channel)};
- },[accountId,load,userId]);
+ },[accountId,load]);
  async function markRead(item:Notification){
   if(!supabase||!accountId||item.read_at)return;
   const timestamp=new Date().toISOString();
