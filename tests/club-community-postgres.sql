@@ -154,3 +154,43 @@ SET ROLE anon;
 DO $$BEGIN BEGIN PERFORM public.rewards_club_directory_sorted('',0,'points_desc'); RAISE EXCEPTION 'anon unexpectedly allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END$$;
 RESET ROLE;
 SELECT 'CLUB_DIRECTORY_SORT_DB_PASS';
+
+
+-- CM154 late exception: explicit owner, same request cutoff, no retroactive or duplicate award.
+\ir ../supabase/migrations/20261230133749_club_referrals_profiles_late_owner_exception.sql
+INSERT INTO rewards.referrals_cm154(id,referrer_id,invited_normalized_id,requested_at)
+VALUES('11111111-2222-3333-4444-555555555555','00000000-0000-0000-0000-000000000001','fixture_3',now()-interval '8 days');
+CREATE FUNCTION public.fixture_late_daily(p_days integer[],p_backdated boolean) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE d integer;e uuid;v uuid;tx uuid;p uuid:='00000000-0000-0000-0000-000000000003';
+BEGIN
+ SELECT rv.id INTO v FROM rewards.scoring_rule_versions rv JOIN rewards.scoring_rules r ON r.id=rv.rule_id WHERE r.rule_key='daily_activity';
+ FOREACH d IN ARRAY p_days LOOP
+  INSERT INTO rewards.activity_events(player_id,event_type,event_key,occurred_at,activity_date,source_ref,status)
+   VALUES(p,'daily_activity','late_fixture_'||d,now()-make_interval(days=>d),(now() AT TIME ZONE 'Asia/Tehran')::date-d,'fixture','eligible') RETURNING id INTO e;
+  tx:=rewards.post_delta(p,'late_fixture_daily_'||d,10,10,0,0,'Daily activity award',null,e,v);
+  IF p_backdated THEN UPDATE rewards.point_transactions SET created_at=now()-make_interval(days=>d) WHERE id=tx; END IF;
+ END LOOP;
+END$$;
+SELECT public.fixture_late_daily(ARRAY[15,14,13,12,11,10,9],true);
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+DO $$BEGIN BEGIN PERFORM public.rewards_owner_approve_late_referral('11111111-2222-3333-4444-555555555555','member attempt'); RAISE EXCEPTION 'nonowner unexpectedly allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END$$;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004',false);
+DO $$BEGIN BEGIN PERFORM public.rewards_owner_decide_referral('11111111-2222-3333-4444-555555555555',true,'normal'); RAISE EXCEPTION 'normal unexpectedly allowed'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'Invited member already active before request' THEN RAISE; END IF; END; END$$;
+DO $$BEGIN BEGIN PERFORM public.rewards_owner_approve_late_referral('11111111-2222-3333-4444-555555555555',''); RAISE EXCEPTION 'empty reason unexpectedly allowed'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'Decision reason required' THEN RAISE; END IF; END; END$$;
+SELECT public.fixture_assert(public.rewards_owner_approve_late_referral('11111111-2222-3333-4444-555555555555','fixture owner verified actual group invitation')='approved','owner late explicit');
+DO $$BEGIN BEGIN PERFORM public.rewards_owner_approve_late_referral('11111111-2222-3333-4444-555555555555','replay'); RAISE EXCEPTION 'repeat unexpectedly allowed'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'Referral already decided' THEN RAISE; END IF; END; END$$;
+RESET ROLE;
+SELECT public.fixture_assert((SELECT count(*)=1 FROM rewards.audit_logs WHERE entity_id='11111111-2222-3333-4444-555555555555' AND action='referral.approved_late_exception'),'audited owner exception');
+SELECT public.fixture_assert((SELECT requested_at < now()-interval '7 days' AND award_transaction_id IS NULL FROM rewards.referrals_cm154 WHERE id='11111111-2222-3333-4444-555555555555'),'request cutoff unchanged, no award at approval');
+SELECT public.fixture_assert(private.cm154_award_referrals()=0,'previous seven days excluded');
+SELECT public.fixture_late_daily(ARRAY[7,6,5,4,3,2],false);
+SELECT public.fixture_assert(private.cm154_award_referrals()=0,'six new days insufficient');
+SELECT public.fixture_late_daily(ARRAY[1],false);
+SELECT public.fixture_assert(private.cm154_award_referrals()=1,'seven new days award once');
+SELECT public.fixture_assert(private.cm154_award_referrals()=0,'no duplicate award');
+SELECT public.fixture_assert((SELECT available=160 FROM rewards.wallets WHERE player_id='00000000-0000-0000-0000-000000000001'),'second exact 80 once');
+SET ROLE anon;
+DO $$BEGIN BEGIN PERFORM public.rewards_owner_approve_late_referral('11111111-2222-3333-4444-555555555555','anon'); RAISE EXCEPTION 'anon unexpectedly allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END$$;
+RESET ROLE;
+SELECT 'CM154_LATE_REFERRAL_EXCEPTION_PASS';

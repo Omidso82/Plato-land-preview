@@ -18,11 +18,12 @@ try:
    calls=[]
    approved=False
    invited=False
+   late_mode=False
    name='بازیکن نمونه بسیار طولانی برای بررسی نمایش راست‌چین'
    player={'display_name':name,'plato_id':'fixture_long_id_123456789','points':180}
    directory=[player]+[{'display_name':f'Member {i:02d}','plato_id':f'member_{i:02d}','points':i} for i in range(1,25)]
    def response(route):
-    global approved,invited
+    global approved,invited,late_mode
     req=route.request
     url=urlparse(req.url)
     headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,OPTIONS','content-type':'application/json'}
@@ -43,7 +44,11 @@ try:
     elif rpc=='rewards_my_referrals':data=[{'invited_plato_id':'friend123','state':'approved','streak_days':3,'requested_at':'2026-12-25T00:00:00Z'}] if invited else []
     elif rpc=='rewards_submit_referral':invited=True;data='fixture-referral'
     elif rpc=='rewards_owner_referrals':data=[{'referral_id':'fixture-referral','state':'approved' if approved else 'pending','referrer_name':name,'referrer_plato_id':'fixture_long_id_123456789','invited_name':'دوست نمونه','invited_plato_id':'friend123','ready_to_approve':True,'requested_at':'2026-12-25T00:00:00Z'}]
-    elif rpc=='rewards_owner_decide_referral':approved=True;data='approved'
+    elif rpc=='rewards_owner_decide_referral':
+     if late_mode:return route.fulfill(status=400,headers=headers,body=json.dumps({'message':'Invited member already active before request','code':'P0001'}))
+     approved=True;data='approved'
+    elif rpc=='rewards_owner_approve_late_referral':
+     assert late_mode and body['p_referral']=='fixture-referral' and body['p_reason'];approved=True;data='approved'
     else:raise AssertionError('Unexpected RPC: '+rpc)
     return route.fulfill(status=200,headers=headers,body=json.dumps(data))
    ctxt.route('**/*',response)
@@ -97,6 +102,21 @@ try:
    assert fit(),f'owner overflow at {width}'
    assert any(r=='rewards_submit_referral' and v['p_plato_id']=='friend123' for r,v in calls)
    assert any(r=='rewards_owner_decide_referral' and v['p_approve'] for r,v in calls)
+   # Late approval must be a distinct, consciously confirmed owner action.
+   approved=False;late_mode=True
+   page.reload()
+   page.get_by_role('button',name='تأیید معرفی').click()
+   page.locator('#cc-reason').fill('دعوت واقعی عضو را بررسی و تأیید کردم')
+   page.get_by_role('button',name='ثبت تصمیم').click()
+   late_btn=page.get_by_role('button',name='ثبت تأیید استثنایی')
+   late_btn.wait_for()
+   assert not late_btn.is_enabled()
+   assert not any(r=='rewards_owner_approve_late_referral' for r,v in calls)
+   assert fit(),f'late approval overflow at {width}'
+   page.get_by_role('checkbox',name='دعوت واقعی به گروه را تأیید می‌کنم و از ثبت دیرهنگام مطلع هستم.').check()
+   late_btn.click()
+   page.get_by_text('تصمیم مالک ثبت شد.').wait_for()
+   assert sum(r=='rewards_owner_approve_late_referral' for r,v in calls)==1
    assert not errors,errors
    print(f'CM154_BROWSER_PASS width={width}',flush=True)
    ctxt.close()
