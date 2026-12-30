@@ -74,6 +74,9 @@ export function AuthProfileProvider({children}:{children:React.ReactNode}){
    // Keep Auth state separate from profile persistence. Metadata is only a display fallback.
    setProfile(profileFromAuthUser(user));setProfileUserId(user.id);setProfileReady(false);
    if(changed){avatarSource.current='';setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(true);setSessionResolved(false)}
+   // Start the server role read in parallel, but publish it only after the profile is validated.
+   const readRole=()=>Promise.resolve().then(()=>supabase!.rpc('current_user_role')).then(result=>result,()=>({data:null,error:{message:'خواندن نقش مدیریت ناموفق بود.'}}));
+   let roleRequest=readRole();
    try{
     let {data:row,error}=await supabase.from('profiles').select('display_name,plato_id,avatar_url').eq('id',user.id).maybeSingle();
     if(!current(version))return;
