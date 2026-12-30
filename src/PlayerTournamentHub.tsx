@@ -74,7 +74,7 @@ export default function PlayerTournamentHub(){
  },[load]);
  return <section className="player-tournament-hub panel">
   <div className="player-hub-heading"><div><span className="section-kicker">مسابقات من</span><h2>مسابقات و وضعیت رقابت‌ها</h2><p>مسابقاتی که با این حساب ثبت‌نام کرده‌ای، همراه با وضعیت تأیید و برنامهٔ بازی‌ها.</p></div><button type="button" className="outline-button" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/> بروزرسانی</button></div>
-  {loading&&<p className="empty-state">در حال دریافت مسابقات از سرور…</p>}{error&&<p className="auth-inline-error" role="alert">{error}{items.length?' (آخرین اطلاعات دریافت‌شده)':''}</p>}{!loading&&!error&&!items.length?<p className="empty-state">هنوز ثبت‌نامی برای این حساب پیدا نشد.</p>:items.map(({registration:r,tournament:t,snapshot,members,publication})=>{
+  {loading&&<p className="empty-state">در حال دریافت مسابقات از سرور…</p>}{error&&<p className="auth-inline-error" role="alert">{error}{items.length?' (آخرین اطلاعات دریافت‌شده)':''}</p>}{loading?null:!error&&!items.length?<p className="empty-state">هنوز ثبت‌نامی برای این حساب پیدا نشد.</p>:items.map(({registration:r,tournament:t,snapshot,members,publication})=>{
    const approved=['approved','registered'].includes(r.status);
    const settings=t.platform_settings||{};
    const myName=r.registration_type==='team'?(r.team_name||r.display_name||'تیم'):r.display_name||'بازیکن';
