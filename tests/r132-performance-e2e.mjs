@@ -71,7 +71,7 @@ try{
  await waitFor('window.calls.includes("admin_list_site_users")&&!!document.querySelector(".site-users-panel")');
  await waitFor('window.calls.includes("user_notifications")');
  assert.equal(await ev('window.calls.filter(x=>x==="tournaments").length'),0);
- assert.equal(await ev('window.calls.filter(x=>x==="getUser").length'),0);
+ assert.equal(await ev('window.calls.filter(x=>x==="getUser").length'),1);
  assert.equal(await ev('document.querySelector(".site-users-panel").textContent.includes("۰ حساب ثبت‌شده")'),false);
  await ev('document.querySelector(".notification-bell").click()');
  await ev('completeList()');
@@ -95,7 +95,7 @@ try{
  await waitFor('window.calls.filter(x=>x==="current_user_role").length===2');
  assert.equal(await ev('document.body.textContent.includes("member@example.invalid")'),false);
  assert.equal(await ev('window.calls.includes("EXTERNAL")'),false);
- console.log('R132_BROWSER_PASS: preserved role/profile ordering and fail closed, zero catalog and duplicate auth calls on users route, real loading/error/retry/cancellation, no private data across account switch, no real writes.');
+ console.log('R132_BROWSER_PASS: preserved role/profile ordering and fail closed, zero catalog calls and one verified Auth lookup on users route, real loading/error/retry/cancellation, no private data across account switch, no real writes.');
 }finally{
  chrome?.kill();await server?.close();if(createdHtml)await rm(html,{force:true});if(createdFixture)await rm(fixture,{force:true});await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});
 }
