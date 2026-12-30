@@ -74,6 +74,7 @@ try{
  assert.equal(await ev('document.querySelector(".site-users-panel").textContent.includes("۰ حساب ثبت‌شده")'),false);
  await ev('document.querySelector(".notification-bell").click()');
  await ev('completeList()');
+ assert.equal(await ev('window.calls.filter(x=>x==="user_notifications").length'),1);
  await waitFor('document.querySelector(".site-users-panel")?.textContent.includes("Synthetic Member")');
  await ev('[...document.querySelectorAll("button")].find(b=>b.textContent.includes("بروزرسانی فهرست")).click()');
  await waitFor('window.calls.filter(x=>x==="admin_list_site_users").length===2');
