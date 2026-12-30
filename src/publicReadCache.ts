@@ -1,4 +1,5 @@
 import {useEffect, useState, useSyncExternalStore} from 'react';
+import {readWithDeadline} from './readPerformance';
 
 type Snapshot<T> = {value:T; updatedAt:number};
 const snapshots=new Map<string,Snapshot<unknown>>();
@@ -6,15 +7,16 @@ const inFlight=new Map<string,{promise:Promise<unknown>;version:number}>();
 const versions=new Map<string,number>();
 const listeners=new Set<()=>void>();
 let activePublicReads=0;
+let timedOut=false;
 
 function publish(){for(const listener of listeners)listener()}
 function subscribe(listener:()=>void){listeners.add(listener);return()=>listeners.delete(listener)}
-function begin(){activePublicReads++;publish()}
+function begin(){if(activePublicReads===0)timedOut=false;activePublicReads++;publish()}
 function end(){activePublicReads=Math.max(0,activePublicReads-1);publish()}
 
-export function trackDataRead<T>(load:()=>PromiseLike<T>|T):Promise<T>{
+export function trackDataRead<T>(load:(signal:AbortSignal)=>PromiseLike<T>|T,timeoutMs=15_000):Promise<T>{
  begin();
- return Promise.resolve().then(load).finally(end);
+ return readWithDeadline(load,timeoutMs).catch(error=>{if(error instanceof Error&&error.message.includes('زمان دریافت اطلاعات طولانی شد')){timedOut=true;publish()}throw error}).finally(end);
 }
 
 export function peekPublicRead<T>(key:string):Snapshot<T>|undefined{
@@ -22,14 +24,14 @@ export function peekPublicRead<T>(key:string):Snapshot<T>|undefined{
  return snapshots.get(key) as Snapshot<T>|undefined;
 }
 
-export function requestPublicRead<T>(key:string,ttlMs:number,load:()=>Promise<T>,force=false):Promise<T>{
+export function requestPublicRead<T>(key:string,ttlMs:number,load:(signal:AbortSignal)=>Promise<T>,force=false,timeoutMs=15_000):Promise<T>{
  if(!key.startsWith('public:'))return Promise.reject(new Error('Only explicitly public reads may use this cache.'));
  const cached=snapshots.get(key) as Snapshot<T>|undefined;
  if(!force&&cached&&Date.now()-cached.updatedAt<ttlMs)return Promise.resolve(cached.value);
  const version=versions.get(key)||0;
  const existing=inFlight.get(key) as {promise:Promise<T>;version:number}|undefined;
  if(existing?.version===version)return existing.promise;
- const request=trackDataRead(load).then(value=>{
+ const request=trackDataRead(load,timeoutMs).then(value=>{
   if((versions.get(key)||0)===version&&inFlight.get(key)?.promise===request){
    snapshots.delete(key);
    snapshots.set(key,{value,updatedAt:Date.now()});
@@ -47,6 +49,8 @@ export function invalidatePublicRead(key:string){
  const cached=snapshots.get(key);
  if(cached)snapshots.set(key,{...cached,updatedAt:0});
 }
+
+export function usePublicReadTimedOut():boolean{return useSyncExternalStore(subscribe,()=>timedOut&&activePublicReads===0,()=>false)}
 
 export function usePublicReadBusy():boolean{
  return useSyncExternalStore(subscribe,()=>activePublicReads>0,()=>false);
