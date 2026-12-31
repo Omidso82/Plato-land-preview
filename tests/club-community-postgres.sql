@@ -62,6 +62,7 @@ INSERT INTO rewards.identity_links SELECT id,id,plato_id,plato_id,now()-interval
 INSERT INTO rewards.scoring_rules(rule_key,enabled) VALUES('daily_activity',true);
 INSERT INTO rewards.scoring_rule_versions(rule_id,version,points,frequency,conditions,effective_from) SELECT id,1,10,'daily','{}',now()-interval '1 year' FROM rewards.scoring_rules;
 \ir ../supabase/migrations/20261226140000_club_referrals_profiles.sql
+\ir ../supabase/migrations/20261231124000_club_owner_referral_progress.sql
 \ir ../supabase/migrations/20261227075910_club_directory_sort_20261227.sql
 CREATE FUNCTION public.fixture_assert(ok boolean,msg text) RETURNS void LANGUAGE plpgsql AS $$BEGIN IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION 'FAIL: %',msg; END IF; END$$;
 SET ROLE authenticated;
@@ -91,6 +92,15 @@ SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004'
 SELECT public.fixture_assert(public.rewards_owner_decide_referral(:'referral',true,'fixture owner confirmed')='approved','owner approves');
 RESET ROLE;
 SELECT public.fixture_assert(private.cm154_award_referrals()=0,'no early award');
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004',false);
+SELECT public.fixture_assert((SELECT streak_days=0 AND activity_points=0 AND NOT qualified AND award_points=0 FROM public.rewards_owner_referrals_progress() WHERE referral_id=:'referral'),'no progress yet');
+RESET ROLE;
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+DO $BEGIN BEGIN PERFORM public.rewards_owner_referrals_progress(); RAISE EXCEPTION 'nonowner unexpectedly allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END$;
+RESET ROLE;
+SELECT public.fixture_assert(NOT has_function_privilege('anon','public.rewards_owner_referrals_progress(integer)','EXECUTE') AND NOT has_function_privilege('service_role','public.rewards_owner_referrals_progress(integer)','EXECUTE'),'progress ACL');
 -- Synthetic actual activity credits on consecutive days; gap after six days.
 CREATE FUNCTION public.fixture_daily(p_days integer[]) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE d integer;e uuid;v uuid;p uuid:='00000000-0000-0000-0000-000000000002';
@@ -107,11 +117,19 @@ SELECT public.fixture_assert(private.cm154_award_referrals()=0,'six days');
 SELECT public.fixture_daily(ARRAY[3]);
 SELECT public.fixture_assert(private.cm154_award_referrals()=0,'gap');
 SELECT public.fixture_daily(ARRAY[4]);
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004',false);
+SELECT public.fixture_assert((SELECT streak_days=7 AND activity_points>=70 AND qualified AND award_points=0 FROM public.rewards_owner_referrals_progress() WHERE referral_id=:'referral'),'historical qualified window not yet credited');
+RESET ROLE;
 UPDATE rewards.system_settings SET mode='paused';
 SELECT public.fixture_assert(private.cm154_award_referrals()=0,'pause');
 UPDATE rewards.system_settings SET mode='active';
 SELECT public.fixture_assert(private.cm154_award_referrals()=1,'seven consecutive days');
 SELECT public.fixture_assert(private.cm154_award_referrals()=0,'no duplicate');
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004',false);
+SELECT public.fixture_assert((SELECT state='credited' AND streak_days=7 AND award_points=80 FROM public.rewards_owner_referrals_progress() WHERE referral_id=:'referral'),'owner credited actual transaction');
+RESET ROLE;
 SELECT public.fixture_assert((SELECT lifetime_earned=80 AND available=80 FROM rewards.wallets WHERE player_id='00000000-0000-0000-0000-000000000001'),'exact 80');
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
@@ -184,9 +202,21 @@ RESET ROLE;
 SELECT public.fixture_assert((SELECT count(*)=1 FROM rewards.audit_logs WHERE entity_id='11111111-2222-3333-4444-555555555555' AND action='referral.approved_late_exception'),'audited owner exception');
 SELECT public.fixture_assert((SELECT requested_at < now()-interval '7 days' AND award_transaction_id IS NULL FROM rewards.referrals_cm154 WHERE id='11111111-2222-3333-4444-555555555555'),'request cutoff unchanged, no award at approval');
 SELECT public.fixture_assert(private.cm154_award_referrals()=0,'previous seven days excluded');
-SELECT public.fixture_late_daily(ARRAY[7,6,5,4,3,2],false);
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004',false);
+SELECT public.fixture_assert((SELECT streak_days=0 AND activity_points=0 AND NOT qualified FROM public.rewards_owner_referrals_progress() WHERE referral_id='11111111-2222-3333-4444-555555555555'),'old activity excluded');
+RESET ROLE;
+SELECT public.fixture_late_daily(ARRAY[6,5,4,3,2,1],false);
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004',false);
+SELECT public.fixture_assert((SELECT streak_days=6 AND activity_points=60 AND NOT qualified AND award_points=0 FROM public.rewards_owner_referrals_progress() WHERE referral_id='11111111-2222-3333-4444-555555555555'),'six current days progress');
+RESET ROLE;
 SELECT public.fixture_assert(private.cm154_award_referrals()=0,'six new days insufficient');
-SELECT public.fixture_late_daily(ARRAY[1],false);
+SELECT public.fixture_late_daily(ARRAY[0],false);
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004',false);
+SELECT public.fixture_assert((SELECT streak_days=7 AND activity_points=70 AND qualified AND award_points=0 FROM public.rewards_owner_referrals_progress() WHERE referral_id='11111111-2222-3333-4444-555555555555'),'seven days ready');
+RESET ROLE;
 SELECT public.fixture_assert(private.cm154_award_referrals()=1,'seven new days award once');
 SELECT public.fixture_assert(private.cm154_award_referrals()=0,'no duplicate award');
 SELECT public.fixture_assert((SELECT available=160 FROM rewards.wallets WHERE player_id='00000000-0000-0000-0000-000000000001'),'second exact 80 once');
@@ -194,3 +224,8 @@ SET ROLE anon;
 DO $$BEGIN BEGIN PERFORM public.rewards_owner_approve_late_referral('11111111-2222-3333-4444-555555555555','anon'); RAISE EXCEPTION 'anon unexpectedly allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END$$;
 RESET ROLE;
 SELECT 'CM154_LATE_REFERRAL_EXCEPTION_PASS';
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004',false);
+SELECT public.fixture_assert((SELECT state='credited' AND award_points=80 FROM public.rewards_owner_referrals_progress() WHERE referral_id='11111111-2222-3333-4444-555555555555'),'late progress credited');
+RESET ROLE;
+SELECT 'OWNER_REFERRAL_PROGRESS_PASS';

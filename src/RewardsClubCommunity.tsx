@@ -141,12 +141,12 @@ const referralGroups=[
 const referralGroupSize=10;
 const referralRpcPageSize=20;
 
-// Keep the existing owner-authorized RPC and its 21-row lookahead.
+// Owner-only progress RPC preserves the original 21-row lookahead.
 async function loadAllOwnerReferrals(isLive:()=>boolean):Promise<Row[]|null>{
  const byId=new Map<string,Row>();
  for(let offset=0;offset<=10000;offset+=referralRpcPageSize){
   if(!isLive())return null;
-  const batch=rows(await rpc('rewards_owner_referrals',{p_offset:offset}));
+  const batch=rows(await rpc('rewards_owner_referrals_progress',{p_offset:offset}));
   if(!isLive())return null;
   for(const record of batch.slice(0,referralRpcPageSize)){
    const id=str(record.referral_id);
@@ -156,6 +156,19 @@ async function loadAllOwnerReferrals(isLive:()=>boolean):Promise<Row[]|null>{
   if(batch.length<=referralRpcPageSize)return [...byId.values()].sort((a,b)=>Date.parse(str(b.requested_at))-Date.parse(str(a.requested_at))||str(a.referral_id).localeCompare(str(b.referral_id)));
  }
  throw new Error('Referral pagination limit reached');
+}
+function OwnerReferralProgress({record:r}:{record:Row}){
+ if(r.state!=='approved'&&r.state!=='credited')return null;
+ if(r.state==='credited'&&Number(r.award_points)===80)return <p className="cc-success" role="status">✓ ۸۰ امتیاز واریز شد</p>;
+ const days=Number(r.streak_days),points=Number(r.activity_points);
+ if(r.streak_days==null||r.activity_points==null||typeof r.qualified!=='boolean'||!Number.isInteger(days)||days<0||days>7||!Number.isFinite(points)||points<0||r.state==='credited')return <p className="cc-muted">وضعیت پیشرفت در دسترس نیست؛ تازه‌سازی کنید.</p>;
+ const percent=r.qualified?100:Math.min(99,Math.round(Math.min(days/7,points/70)*100));
+ return <div className="cc-owner-progress" style={{display:'grid',gap:8,marginTop:8}}>
+  <div className="cc-referral-row"><strong>پیشرفت دریافت ۸۰ امتیاز</strong><strong>{n(percent)}٪</strong></div>
+  <div className="cc-progress" role="progressbar" aria-label="پیشرفت معرفی" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>{Array.from({length:7},(_,j)=><span key={j} className={j<days?'filled':''}/>)}</div>
+  <div className="cc-referral-row"><small>{n(days)} از ۷ روز پیوسته</small><small>{n(points)} از ۷۰ امتیاز فعالیت</small></div>
+  {r.qualified?<small className="cc-success">شرایط فعالیت تکمیل شده؛ در انتظار پرداخت خودکار</small>:<small className="cc-muted">{days<7?n(7-days)+' روز پیوسته باقی‌مانده': 'شرط روزهای پیوسته تکمیل شده'}{points<70?' · '+n(70-points)+' امتیاز فعالیت باقی‌مانده':''}</small>}
+ </div>;
 }
 export function RewardsOwnerReferrals(){
  const [list,setList]=useState<Row[]>([]),[version,setVersion]=useState(0),[loading,setLoading]=useState(false),[saving,setSaving]=useState(false),[loaded,setLoaded]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[decision,setDecision]=useState<{id:string;approve:boolean}|null>(null),[reason,setReason]=useState(''),[lateFor,setLateFor]=useState<string|null>(null),[lateChecked,setLateChecked]=useState(false);
@@ -177,6 +190,7 @@ export function RewardsOwnerReferrals(){
      <h4><button type="button" className="cc-owner-toggle" aria-expanded={open} onClick={()=>setOpenGroups(g=>({...g,[group.key]:!open}))}><span>{group.label}</span><span className="cc-owner-count">{n(items.length)}</span><ChevronDown size={18} aria-hidden="true"/></button></h4>
      {open&&<div className="cc-owner-group-body">
        {items.slice(0,limit).map(r=><article className="cc-referral" key={str(r.referral_id)}><div className="cc-referral-row"><strong>{states[str(r.state)]}</strong><small>{date(r.requested_at)}</small></div><div className="cc-people"><div><small>معرف</small><strong>{str(r.referrer_name)||'—'}</strong><bdi dir="ltr">{str(r.referrer_plato_id)||'—'}</bdi></div><div><small>معرفی‌شده</small><strong>{str(r.invited_name)||'هنوز متصل نشده'}</strong><bdi dir="ltr">{str(r.invited_plato_id)}</bdi></div></div>
+ <OwnerReferralProgress record={r}/>
  {r.state==='pending'&&<><div className="cc-tabs"><button type="button" className="cc-primary" disabled={busy||!r.ready_to_approve} onClick={()=>{setDecision({id:str(r.referral_id),approve:true});setReason('');setLateFor(null);setLateChecked(false);setError('');}}>تأیید معرفی</button><button type="button" className="cc-secondary" disabled={busy} onClick={()=>{setDecision({id:str(r.referral_id),approve:false});setReason('');setLateFor(null);setLateChecked(false);setError('');}}>رد معرفی</button></div>{!r.ready_to_approve&&<p className="cc-muted">حساب و Plato ID معتبر عضو جدید لازم است.</p>}</>}
  {decision?.id===r.referral_id&&<form onSubmit={submit} className="cc-decision"><label htmlFor="cc-reason">{decision.approve?'دلیل و تأیید دعوت واقعی به گروه':'دلیل رد معرفی'}</label><textarea id="cc-reason" value={reason} onChange={e=>setReason(e.target.value)} required maxLength={300} rows={2}/>{decision.approve&&lateFor===decision.id&&<><p className="cc-muted">تأیید استثنایی، امتیاز یا فعالیت قبل از ثبت معرفی را محاسبه نمی‌کند؛ ۷ روز پیوسته و ۷۰ امتیاز جدید همچنان الزامی است.</p><label><input type="checkbox" checked={lateChecked} onChange={e=>setLateChecked(e.target.checked)}/> دعوت واقعی به گروه را تأیید می‌کنم و از ثبت دیرهنگام مطلع هستم.</label></>}<button type="submit" className="cc-primary" disabled={busy||!reason.trim()||(lateFor===decision.id&&!lateChecked)}>{lateFor===decision.id?'ثبت تأیید استثنایی':'ثبت تصمیم'}</button><button type="button" className="cc-secondary" onClick={()=>{setDecision(null);setLateFor(null);setLateChecked(false);setError('');}}>انصراف</button></form>}
  </article>)}

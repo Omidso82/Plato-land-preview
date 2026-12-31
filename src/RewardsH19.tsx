@@ -12,6 +12,7 @@ import {syncClubPhoto} from './syncClubPhoto';
 import {isReadRpc,readWithDeadline} from './readPerformance';
 import RewardsPhotoBackfill from './RewardsPhotoBackfill';
 import RewardsPenaltyQueue from './RewardsPenaltyQueue';
+import {loadAllClubMembers,sortClubMembers,memberSortOptions,type MemberSort} from './rewardsMemberSort';
 
 type Row=Record<string,unknown>;
 type AdminTab='challenge'|'overview'|'rules'|'budgets'|'catalog'|'requests'|'delivery'|'reviews'|'jobs'|'reports'|'permissions'|'members'|'identity'|'tiers'|'security';
@@ -63,14 +64,16 @@ function cellValue(r:Row,k:string):React.ReactNode{
  if(typeof v==='string'&&/^-?\d+(?:\.\d+)?$/.test(v)&&/^(?:points|points_required|available|reserved|spent|lifetime_earned|stock_(?:remaining|total)|limit_amount|committed|remaining|delivered|per_player_limit|version|daily_cap|weekly_cap|monthly_cap|threshold|attempts|unit_cost|.*_count|credited_points|available_delta|credited_transactions|wallet_invariant_failures)$/.test(k))return Number.isSafeInteger(Number(v))?af.format(Number(v)):v;
  return <bdi>{shown(v)}</bdi>;
 }
-function Table({rows,actions,columnLabels}:{rows:Row[];actions?:(r:Row)=>React.ReactNode;columnLabels?:Record<string,string>}){
- const [page,setPage]=useState(0),[query,setQuery]=useState('');
- const filtered=rows.filter(r=>!query.trim()||Object.entries(r).some(([k,v])=>!technicalField(k)&&(shown(v)+' '+(valueLabels[String(v)]||'')).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
+export function Table({rows,actions,columnLabels,sortMembers=false}:{rows:Row[];actions?:(r:Row)=>React.ReactNode;columnLabels?:Record<string,string>;sortMembers?:boolean}){
+ const [page,setPage]=useState(0),[query,setQuery]=useState(''),[sort,setSort]=useState<MemberSort>('default');
+ const ordered=sortMembers?sortClubMembers(rows,sort):rows;
+ const filtered=ordered.filter(r=>!query.trim()||Object.entries(r).some(([k,v])=>!technicalField(k)&&(shown(v)+' '+(valueLabels[String(v)]||'')).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
  const size=8,last=Math.max(0,Math.ceil(filtered.length/size)-1),at=Math.min(page,last),visible=filtered.slice(at*size,at*size+size);
  if(!rows.length)return <p className="ra-empty">داده‌ای برای نمایش نیست.</p>;
  const prominent=['display_name','name','reward_name','verified_plato_id','plato_id','requested_id','rule_key','بخش','period_start','activity_date','status','action','permission_key','review_type','created_at'];
  return <div className="ra-records">
-   {rows.length>size&&<label className="ra-search">جستجو در رکوردهای دریافت‌شده<input type="search" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}} placeholder="نام، آیدی یا وضعیت"/></label>}
+   {sortMembers&&<label className="ra-search">مرتب‌سازی اعضا<select aria-label="مرتب‌سازی اعضا" value={sort} onChange={e=>{setSort(e.target.value as MemberSort);setPage(0);}} style={{width:'100%',minWidth:0,maxWidth:'100%'}}>{memberSortOptions.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>}
+   {(sortMembers||rows.length>size)&&<label className="ra-search">{sortMembers?'جستجو در همه اعضای باشگاه':'جستجو در رکوردهای دریافت‌شده'}<input type="search" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}} placeholder="نام، آیدی یا وضعیت"/></label>}
    {!visible.length&&<p className="ra-empty">رکوردی مطابق جستجو یافت نشد.</p>}
    {visible.map((r,i)=>{
     const keys=Object.keys(r),headingKey=prominent.find(k=>keys.includes(k)&&r[k]!=null&&r[k]!=='');
@@ -159,7 +162,7 @@ export default function RewardsH19({userId,mode='admin'}:{userId:string;mode?:'a
    else if(active==='delivery')await loadRows('rewards_delivery_queue');
    else if(active==='reviews')await loadRows('rewards_manager_reviews',{p_limit:100,p_offset:0});
    else if(active==='jobs'||active==='reports')await loadRows('rewards_manager_report_reconciliation',{p_limit:100,p_offset:0});
-   else if(active==='members')await loadRows('rewards_manager_members_h38',{p_limit:100,p_offset:0});
+   else if(active==='members'){const result=await loadAllClubMembers(async(offset)=>rowsOf(await rpc('rewards_manager_members_h38',{p_limit:100,p_offset:offset})),()=>id===epoch.current);if(result!==null&&id===epoch.current)setRows(result);}
    else if(active==='identity')await loadRows('rewards_manager_identity_queue',{p_limit:100,p_offset:0});
    else if(active==='tiers')await loadRows('rewards_manager_tiers',{p_limit:100,p_offset:0});
    else if(active==='security')await loadRows('rewards_manager_security_audit',{p_limit:100,p_offset:0});
@@ -197,7 +200,7 @@ export default function RewardsH19({userId,mode='admin'}:{userId:string;mode?:'a
  </>}
 
  {active==='challenge'&&<AdminChallengeOwner/>}
- {active==='members'&&<>{caps.includes('rules.manage')&&<RewardsOwnerReferrals/>}<h3>اعضای باشگاه</h3><Table rows={rows} actions={r=>{const player=String(r.player_id||'');if(!caps.includes('identity.verify')||!caps.includes('rules.manage')||!player||!['available','lifetime_earned','reserved','spent'].some(k=>Number(r[k])>0))return null;const open=expandedMember===player;return <div className="ra-member-ledger-control"><button type="button" className="outline-button ra-member-ledger-toggle" aria-expanded={open} onClick={()=>setExpandedMember(open?null:player)}>{open?'بستن گردش امتیاز':'مشاهده گردش امتیاز'}</button>{open&&<RewardsMemberLedger key={player} playerId={player} rpc={rpc}/>}</div>}}/></>}
+ {active==='members'&&<>{caps.includes('rules.manage')&&<RewardsOwnerReferrals/>}<h3>اعضای باشگاه</h3><Table sortMembers rows={rows} actions={r=>{const player=String(r.player_id||'');if(!caps.includes('identity.verify')||!caps.includes('rules.manage')||!player||!['available','lifetime_earned','reserved','spent'].some(k=>Number(r[k])>0))return null;const open=expandedMember===player;return <div className="ra-member-ledger-control"><button type="button" className="outline-button ra-member-ledger-toggle" aria-expanded={open} onClick={()=>setExpandedMember(open?null:player)}>{open?'بستن گردش امتیاز':'مشاهده گردش امتیاز'}</button>{open&&<RewardsMemberLedger key={player} playerId={player} rpc={rpc}/>}</div>}}/></>}
  {active==='identity'&&<><h3>سوابق تأیید هویت قدیمی</h3><p className="info-note">شناسه باشگاه اکنون از پروفایل حساب کاربری خوانده می‌شود. سوابق قبلی فقط برای مشاهده حفظ شده‌اند.</p><Table rows={rows}/></>}
  {active==='tiers'&&<><h3>سطوح عضویت</h3><p className="info-note">سطح‌ها را تعریف و سپس فقط مورد تأییدشده را فعال کنید. هنگام تغییر تنظیمات، باشگاه باید متوقف باشد.</p><Table rows={rows} columnLabels={{name:'نام سطح'}} actions={r=><button type="button" className="outline-button small" disabled={busy} onClick={()=>void setConfigurationFlag('rewards_set_membership_tier_enabled',{p_tier_id:String(r.tier_id),p_enabled:!r.enabled},r.enabled?'غیرفعال‌کردن سطح':'فعال‌کردن سطح')}>{r.enabled?'غیرفعال‌کردن':'فعال‌کردن'}</button>}/><h3>تعریف یا ویرایش سطح</h3><form className="form-panel" onSubmit={submit(async f=>{const d=new FormData(f);await mutate('rewards_set_membership_tier',{p_tier_id:String(d.get('id')||'')||null,p_name:String(d.get('name')),p_threshold:Number(d.get('threshold')),p_reason:String(d.get('reason'))},f);})}><Field label="شناسه سطح برای ویرایش؛ برای مورد جدید خالی بماند" name="id" required={false}/><Field label="نام سطح مصوب" name="name"/><Field label="آستانه مصوب امتیاز" name="threshold" type="number" step="1"/><Field label="دلیل تغییر" name="reason"/><button className="gold-button" disabled={busy}>ذخیره پیش‌نویس</button></form></>}
  {active==='security'&&<><h3>سوابق امنیتی و مدیریتی</h3><Table rows={rows}/></>}
