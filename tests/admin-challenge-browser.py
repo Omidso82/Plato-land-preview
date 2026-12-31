@@ -42,6 +42,9 @@ const rpcFixture=async(name:string,args:any)=>{let data:any;if(name==='rewards_c
                 page.locator('.ac-wheel-number').nth(4).wait_for()
                 assert page.get_by_text('مسئول ثبت نتایج گردونه',exact=True).count()==0
                 home=page.locator('#admin-challenge-home')
+                home_wheel=home.locator('.ac-wheel-frame').bounding_box()
+                assert home_wheel and 160<=home_wheel['width']<=201, (width,home_wheel)
+                assert home.get_by_role('button',name='ورود به چالش').bounding_box()['height']>=44, width
                 dialog=page.get_by_role('dialog',name='چالش ادمین‌ها')
                 entry=home.get_by_role('button',name='ورود به چالش')
                 assert_rewards_and_circles(home)
