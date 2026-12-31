@@ -1,0 +1,6 @@
+# Owner Prize Center — v1.0 — 2026-12-31
+Status: owner approved feature; candidate only, IR release gates required. Base: b5b01148992417d8f3732a0ed6b6d32355d35d39.
+
+New owner-only dashboard card (15th) with aggregate pending count. New route prize-center. Standard points requests grouped by pending, approved, delivered, rejected, cancelled, and unknown. Wheel outstanding prizes include all periods according to live owner-state RPC; delivered history uses selected Persian period. Existing manager/owner RPCs continue to authorize every action, no SQL/migration, no auth/role changes, no live record or financial operation performed. Actual delivery requires manual confirmation; no payment automation. Request pagination bounded by existing server offset, wheel limited to 300 by existing RPC; incomplete counts explicitly labelled. Errors are not represented as a zero count. No user identifiers in documentation or tests.
+
+Verification: seven isolated Node tests passed (grouping, count, pagination, stale-read stop, failure, month anchor, owner-only route). Existing R26 route/browser expectations updated from 14 to 15 and synthetic owner/denied route tests extended. Full TypeScript/build and browser acceptance pending CI. No main merge or deployment. IR only, preserve R114/SEC015.

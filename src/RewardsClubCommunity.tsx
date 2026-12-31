@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {ArrowRight,ChevronLeft,ChevronRight,Gift,Search,Trophy,UserRound,Users} from 'lucide-react';
+import {ArrowRight,ChevronDown,ChevronLeft,ChevronRight,Gift,Search,Trophy,UserRound,Users} from 'lucide-react';
 import {supabase} from './supabase';
 import {isReadRpc,readWithDeadline} from './readPerformance';
 import {formatIranDate} from './iranDate';
@@ -133,13 +133,58 @@ export function RewardsClubCommunity({member,active}:{member:boolean;active:bool
  const [mode,setMode]=useState<'members'|'referral'|null>(null);
  return <section className="cc-community" dir="rtl"><nav className="cc-tabs" aria-label="امکانات باشگاه"><button className={mode==='members'?'cc-primary':'cc-secondary'} type="button" onClick={()=>setMode(mode==='members'?null:'members')} aria-expanded={mode==='members'}><Users size={20}/> بازیکنان باشگاه</button><button className={mode==='referral'?'cc-primary':'cc-secondary'} type="button" onClick={()=>setMode(mode==='referral'?null:'referral')} aria-expanded={mode==='referral'}><Gift size={20}/> معرفی دوستان</button></nav>{mode==='members'&&<MemberDirectory/>}{mode==='referral'&&<MyReferrals canSubmit={active&&member}/>}</section>;
 }
+const referralGroups=[
+ {key:'pending',label:'در انتظار تأیید مالک',states:['pending']},
+ {key:'approved',label:'تأییدشده‌ها',states:['approved','credited']},
+ {key:'rejected',label:'ردشده‌ها',states:['rejected']},
+] as const;
+const referralGroupSize=10;
+const referralRpcPageSize=20;
+
+// Keep the existing owner-authorized RPC and its 21-row lookahead.
+async function loadAllOwnerReferrals(isLive:()=>boolean):Promise<Row[]|null>{
+ const byId=new Map<string,Row>();
+ for(let offset=0;offset<=10000;offset+=referralRpcPageSize){
+  if(!isLive())return null;
+  const batch=rows(await rpc('rewards_owner_referrals',{p_offset:offset}));
+  if(!isLive())return null;
+  for(const record of batch.slice(0,referralRpcPageSize)){
+   const id=str(record.referral_id);
+   if(!id||!Object.prototype.hasOwnProperty.call(states,str(record.state)))throw new Error('Invalid referral record');
+   byId.set(id,record);
+  }
+  if(batch.length<=referralRpcPageSize)return [...byId.values()].sort((a,b)=>Date.parse(str(b.requested_at))-Date.parse(str(a.requested_at))||str(a.referral_id).localeCompare(str(b.referral_id)));
+ }
+ throw new Error('Referral pagination limit reached');
+}
 export function RewardsOwnerReferrals(){
- const [list,setList]=useState<Row[]>([]),[page,setPage]=useState(0),[version,setVersion]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[decision,setDecision]=useState<{id:string;approve:boolean}|null>(null),[reason,setReason]=useState(''),[lateFor,setLateFor]=useState<string|null>(null),[lateChecked,setLateChecked]=useState(false);
- useEffect(()=>{let live=true;setBusy(true);setError('');void rpc('rewards_owner_referrals',{p_offset:page*20}).then(v=>{if(live)setList(rows(v));}).catch(e=>{if(live)setError(friendly(e));}).finally(()=>{if(live)setBusy(false);});return()=>{live=false}},[page,version]);
- const submit=async(e:React.FormEvent)=>{e.preventDefault();if(!decision||busy||!reason.trim()||(lateFor===decision.id&&!lateChecked))return;setBusy(true);setNotice('');setError('');try{if(decision.approve&&lateFor===decision.id&&lateChecked){await rpc('rewards_owner_approve_late_referral',{p_referral:decision.id,p_reason:reason.trim()});}else{await rpc('rewards_owner_decide_referral',{p_referral:decision.id,p_approve:decision.approve,p_reason:reason.trim()});}setDecision(null);setReason('');setLateFor(null);setLateChecked(false);setNotice('تصمیم مالک ثبت شد.');setVersion(v=>v+1);}catch(e){if(decision.approve&&e instanceof Error&&/already active before request/i.test(e.message)){setLateFor(decision.id);setLateChecked(false);setError('این عضو پیش از ثبت معرفی فعالیت داشته است. فقط اگر از دعوت واقعی او مطمئن هستید، تأیید استثنایی را انتخاب کنید.');}else setError(friendly(e));}finally{setBusy(false);}};
- return <section className="cc-panel" dir="rtl"><div className="cc-list-title"><h3>مدیریت معرفی اعضا</h3><button className="cc-secondary" type="button" onClick={()=>setVersion(v=>v+1)} disabled={busy}>تازه‌سازی</button></div>{notice&&<p className="cc-success" role="status">{notice}</p>}{error&&<p className="cc-error" role="alert">{error}</p>}
- {list.slice(0,20).map(r=><article className="cc-referral" key={str(r.referral_id)}><div className="cc-referral-row"><strong>{states[str(r.state)]}</strong><small>{date(r.requested_at)}</small></div><div className="cc-people"><div><small>معرف</small><strong>{str(r.referrer_name)||'—'}</strong><bdi dir="ltr">{str(r.referrer_plato_id)||'—'}</bdi></div><div><small>معرفی‌شده</small><strong>{str(r.invited_name)||'هنوز متصل نشده'}</strong><bdi dir="ltr">{str(r.invited_plato_id)}</bdi></div></div>
+ const [list,setList]=useState<Row[]>([]),[version,setVersion]=useState(0),[loading,setLoading]=useState(false),[saving,setSaving]=useState(false),[loaded,setLoaded]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[decision,setDecision]=useState<{id:string;approve:boolean}|null>(null),[reason,setReason]=useState(''),[lateFor,setLateFor]=useState<string|null>(null),[lateChecked,setLateChecked]=useState(false);
+ const [expanded,setExpanded]=useState(false),[openGroups,setOpenGroups]=useState<Record<string,boolean>>({}),[limits,setLimits]=useState<Record<string,number>>({});
+ const busy=loading||saving;
+ const refresh=()=>{setLoading(true);setLoaded(false);setVersion(v=>v+1);};
+ const toggle=()=>{if(saving)return;if(expanded){setExpanded(false);setOpenGroups({});setLimits({});setDecision(null);setReason('');setLateFor(null);setLateChecked(false);setNotice('');setError('');}else{setLoading(true);setLoaded(false);setExpanded(true);}};
+ useEffect(()=>{if(!expanded)return;let live=true;setLoading(true);setLoaded(false);setError('');void loadAllOwnerReferrals(()=>live).then(v=>{if(live&&v!==null){setList(v);setLoaded(true);}}).catch(e=>{if(live)setError(friendly(e));}).finally(()=>{if(live)setLoading(false);});return()=>{live=false}},[expanded,version]);
+ const submit=async(e:React.FormEvent)=>{e.preventDefault();if(!decision||busy||!reason.trim()||(lateFor===decision.id&&!lateChecked))return;setSaving(true);setNotice('');setError('');try{if(decision.approve&&lateFor===decision.id&&lateChecked){await rpc('rewards_owner_approve_late_referral',{p_referral:decision.id,p_reason:reason.trim()});}else{await rpc('rewards_owner_decide_referral',{p_referral:decision.id,p_approve:decision.approve,p_reason:reason.trim()});}setDecision(null);setReason('');setLateFor(null);setLateChecked(false);setNotice('تصمیم مالک ثبت شد.');refresh();}catch(e){if(decision.approve&&e instanceof Error&&/already active before request/i.test(e.message)){setLateFor(decision.id);setLateChecked(false);setError('این عضو پیش از ثبت معرفی فعالیت داشته است. فقط اگر از دعوت واقعی او مطمئن هستید، تأیید استثنایی را انتخاب کنید.');}else setError(friendly(e));}finally{setSaving(false);}};
+ return <section className="cc-panel cc-owner-referrals" dir="rtl" aria-label="مدیریت معرفی اعضا">
+ <h3><button className="cc-owner-toggle" type="button" aria-expanded={expanded} onClick={toggle} disabled={saving}><span>مدیریت معرفی اعضا</span><ChevronDown size={20} aria-hidden="true"/></button></h3>
+ {expanded&&<><div className="cc-list-title"><span className="cc-muted">{loaded? n(list.length)+' معرفی ثبت‌شده':loading?'در حال دریافت معرفی‌ها…':''}</span><button className="cc-secondary" type="button" onClick={refresh} disabled={busy}>تازه‌سازی</button></div>
+ {notice&&<p className="cc-success" role="status">{notice}</p>}{error&&<p className="cc-error" role="alert">{error}</p>}
+ {loading&&<p className="cc-muted" role="status">در حال دریافت اطلاعات…</p>}
+ {loaded&&referralGroups.map(group=>{
+   const items=list.filter(r=>(group.states as readonly string[]).includes(str(r.state)));
+   const open=!!openGroups[group.key],limit=limits[group.key]??referralGroupSize;
+   return <section className={'cc-owner-group cc-owner-group-'+group.key} key={group.key}>
+     <h4><button type="button" className="cc-owner-toggle" aria-expanded={open} onClick={()=>setOpenGroups(g=>({...g,[group.key]:!open}))}><span>{group.label}</span><span className="cc-owner-count">{n(items.length)}</span><ChevronDown size={18} aria-hidden="true"/></button></h4>
+     {open&&<div className="cc-owner-group-body">
+       {items.slice(0,limit).map(r=><article className="cc-referral" key={str(r.referral_id)}><div className="cc-referral-row"><strong>{states[str(r.state)]}</strong><small>{date(r.requested_at)}</small></div><div className="cc-people"><div><small>معرف</small><strong>{str(r.referrer_name)||'—'}</strong><bdi dir="ltr">{str(r.referrer_plato_id)||'—'}</bdi></div><div><small>معرفی‌شده</small><strong>{str(r.invited_name)||'هنوز متصل نشده'}</strong><bdi dir="ltr">{str(r.invited_plato_id)}</bdi></div></div>
  {r.state==='pending'&&<><div className="cc-tabs"><button type="button" className="cc-primary" disabled={busy||!r.ready_to_approve} onClick={()=>{setDecision({id:str(r.referral_id),approve:true});setReason('');setLateFor(null);setLateChecked(false);setError('');}}>تأیید معرفی</button><button type="button" className="cc-secondary" disabled={busy} onClick={()=>{setDecision({id:str(r.referral_id),approve:false});setReason('');setLateFor(null);setLateChecked(false);setError('');}}>رد معرفی</button></div>{!r.ready_to_approve&&<p className="cc-muted">حساب و Plato ID معتبر عضو جدید لازم است.</p>}</>}
  {decision?.id===r.referral_id&&<form onSubmit={submit} className="cc-decision"><label htmlFor="cc-reason">{decision.approve?'دلیل و تأیید دعوت واقعی به گروه':'دلیل رد معرفی'}</label><textarea id="cc-reason" value={reason} onChange={e=>setReason(e.target.value)} required maxLength={300} rows={2}/>{decision.approve&&lateFor===decision.id&&<><p className="cc-muted">تأیید استثنایی، امتیاز یا فعالیت قبل از ثبت معرفی را محاسبه نمی‌کند؛ ۷ روز پیوسته و ۷۰ امتیاز جدید همچنان الزامی است.</p><label><input type="checkbox" checked={lateChecked} onChange={e=>setLateChecked(e.target.checked)}/> دعوت واقعی به گروه را تأیید می‌کنم و از ثبت دیرهنگام مطلع هستم.</label></>}<button type="submit" className="cc-primary" disabled={busy||!reason.trim()||(lateFor===decision.id&&!lateChecked)}>{lateFor===decision.id?'ثبت تأیید استثنایی':'ثبت تصمیم'}</button><button type="button" className="cc-secondary" onClick={()=>{setDecision(null);setLateFor(null);setLateChecked(false);setError('');}}>انصراف</button></form>}
- </article>)}{!list.length&&!busy&&!error&&<p className="cc-muted">درخواستی وجود ندارد.</p>}<Pager page={page} more={list.length>20} busy={busy} onPage={setPage}/></section>;
+ </article>)}
+       {!items.length&&<p className="cc-muted">درخواستی در این دسته وجود ندارد.</p>}
+       {items.length>limit&&<button type="button" className="cc-secondary" onClick={()=>setLimits(l=>({...l,[group.key]:limit+referralGroupSize}))}>نمایش بیشتر ({n(items.length-limit)} مورد باقی‌مانده)</button>}
+     </div>}
+   </section>
+ })}
+ </>}
+ </section>;
 }

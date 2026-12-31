@@ -21,6 +21,9 @@ def verify(browser):
    if u.path=='/auth/v1/user':result=user
    elif u.path=='/rest/v1/profiles':result=[{'id':uid,'display_name':'Fixture Admin','plato_id':'TEST_1','avatar_url':None}]
    elif u.path=='/rest/v1/rpc/current_user_role':result='owner'
+   elif u.path=='/rest/v1/rpc/rewards_manage_requests':result=[{'request_id':'fixture-prize-1','reward_name':'Fixture reward','plato_id':'TEST_1','status':'pending','points':100,'created_at':'2026-12-31T12:00:00Z'},{'request_id':'fixture-prize-2','reward_name':'Fixture completed','plato_id':'TEST_2','status':'delivered','points':100,'created_at':'2026-12-30T12:00:00Z'}]
+   elif u.path=='/rest/v1/rpc/rewards_challenge_owner_state':result={'month_start':'2026-12-22','month_end':'2027-01-20','prizes':[{'id':'fixture-wheel-1','name':'Fixture wheel','plato_id':'TEST_3','kind':'bronze','role':'admin','pip':1,'earned_day':'2026-12-31','delivered':False}]}
+   elif u.path=='/rest/v1/rpc/rewards_manager_capabilities':result=[{'permission_key':'requests.review'},{'permission_key':'requests.deliver'}]
    else:result=[]
    r.fulfill(json=result,headers=headers);return
   if u.hostname=='127.0.0.1':r.continue_()
@@ -50,13 +53,21 @@ def verify(browser):
  assert not root.get_by_role('heading',name='فرم قدیمی ساخت مسابقه').is_visible()
  print('PASS archive toggle and legacy retention',browser.browser_type.name)
  root=visit('overview')
- assert root.locator('[data-admin-card]').count()==14
- print('PASS 14 owner cards',browser.browser_type.name)
- for section in ['tournaments','players','rewards','predictions','telegram','games','news','content','users','pages','analytics','tools','health','audit','requests','schedule','results','managers','exports','bulk','workspace','help','maintenance']:
+ assert root.locator('[data-admin-card]').count()==15
+ root.locator('[data-admin-card=prize-center]').get_by_text('۲ در انتظار رسیدگی',exact=True).wait_for(timeout=15000)
+ print('PASS 15 owner cards and live prize count',browser.browser_type.name)
+ for section in ['tournaments','players','rewards','prize-center','predictions','telegram','games','news','content','users','pages','analytics','tools','health','audit','requests','schedule','results','managers','exports','bulk','workspace','help','maintenance']:
   root=visit(section)
   assert root.locator('.admin-detail-toolbar').is_visible(),section
   assert root.evaluate('(e)=>e.getBoundingClientRect().right<=innerWidth+2'),section
   assert 'ورود و نقش کاربر از Supabase' not in root.inner_text(),section
+  if section=='prize-center':
+   root.get_by_text('Fixture reward',exact=True).wait_for(timeout=15000)
+   root.get_by_text('Fixture wheel',exact=False).wait_for(timeout=15000)
+   assert not root.get_by_text('Fixture completed',exact=True).is_visible()
+   root.get_by_role('button',name='تحویل‌شده ۱ ◂',exact=True).click()
+   assert root.get_by_text('Fixture completed',exact=True).is_visible()
+   print('PASS prize center separates new, outstanding wheel and delivered requests',browser.browser_type.name)
   title={'predictions':'پیش‌بینی‌های قدیمی','content':'رسانه و پوستر مسابقات قبلی','players':'محرومیت‌های مسیر قبلی'}.get(section)
   if title:
    disclosure=root.get_by_role('button',name=title,exact=True)

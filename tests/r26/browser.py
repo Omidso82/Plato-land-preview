@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 ROOT=os.environ.get('R26_LOCAL_URL','http://127.0.0.1:4177')
 assert urlparse(ROOT).hostname=='127.0.0.1'
 OUT=Path(os.environ.get('R26_EVIDENCE','evidence'));OUT.mkdir(parents=True,exist_ok=True)
-IDS=['tournaments','players','rewards','predictions','telegram','games','news','content','users','pages','analytics','tools','health','audit']
+IDS=['tournaments','players','rewards','prize-center','predictions','telegram','games','news','content','users','pages','analytics','tools','health','audit']
 UID='00000000-0000-4000-8000-000000000001'
 USER={'id':UID,'aud':'authenticated','role':'authenticated','email':'r26-fixture@example.invalid','email_confirmed_at':'2026-01-01T00:00:00Z','created_at':'2026-01-01T00:00:00Z','app_metadata':{},'user_metadata':{}}
 def enc(x):return base64.urlsafe_b64encode(json.dumps(x).encode()).decode().rstrip('=')
@@ -44,6 +44,8 @@ def context(browser,role,viewport,exercise_edit=False):
   elif path.endswith('/profiles') and 'id=eq.' in u.query:data=PROFILE
   elif path.endswith('/tournaments'):data=[EVENT]
   elif exercise_edit and path.endswith('/registrations') and 'tournament_id=eq.' in u.query:data=[{'id':f'00000000-0000-4000-8000-00000000000{i}','tournament_id':EVENT['id'],'status':'approved','registration_type':'individual','is_reserve':False,'display_name':f'Fixture player {i}','plato_id':f'FIXTURE{i}'} for i in [3,4]]
+  elif path.endswith('/rpc/rewards_manage_requests'):data=[{'request_id':'synthetic-1','reward_name':'Fixture reward','plato_id':'FIXTURE','status':'pending','points':100,'created_at':'2026-12-31T12:00:00Z'}]
+  elif path.endswith('/rpc/rewards_challenge_owner_state'):data={'month_start':'2026-12-22','month_end':'2027-01-20','prizes':[{'id':'synthetic-wheel','name':'Fixture admin','plato_id':'FIXTURE','kind':'bronze','role':'admin','pip':1,'earned_day':'2026-12-31','delivered':False}]}
   elif path.endswith('/rpc/admin_list_site_users'):data=[]
   elif path.endswith('/rpc/plato_owner_prediction_series'):data=[]
   elif '/functions/' in path:
@@ -60,7 +62,7 @@ with sync_playwright() as pw:
  c,p,writes,calls,errors=context(b,'owner',{'width':390,'height':844})
  p.goto(ROOT+'/account/?page=admin&section=overview',wait_until='domcontentloaded')
  p.locator('[data-admin-card]').first.wait_for(timeout=15000)
- check('R26-NAV-01 owner exactly 14 cards',p.locator('[data-admin-card]').count()==14)
+ check('R26-NAV-01 owner exactly 15 cards',p.locator('[data-admin-card]').count()==15)
  check('R26-MOB-01 390x844 two columns',len(p.locator('.r26-grid').first.evaluate("(e)=>getComputedStyle(e).gridTemplateColumns.split(' ')"))==2)
  check('R26-MOB-02 dashboard no horizontal overflow',p.evaluate('document.documentElement.scrollWidth <= innerWidth'))
  check('R26-MOB-03 RTL',p.locator('.r26-dashboard').evaluate("(e)=>getComputedStyle(e).direction")=='rtl')
@@ -72,6 +74,10 @@ with sync_playwright() as pw:
   # After code-split component appears, no other previous section is still mounted.
   p.wait_for_timeout(180)
   check('R26-CARD-'+id,p.locator('[data-admin-card]').count()==0 and p.locator('[data-admin-module]').evaluate_all("(els,id)=>els.every(e=>e.dataset.adminModule===id)",id))
+  if id=='prize-center':
+   p.get_by_text('Fixture reward',exact=True).wait_for()
+   check('PRIZE-CENTER-01 grouped synthetic request',p.get_by_text('Fixture reward',exact=True).is_visible())
+   check('PRIZE-CENTER-02 synthetic wheel',p.get_by_text('Fixture admin',exact=False).is_visible())
   if id=='tournaments':
    check('R26-LEGACY-01 adaptive link',p.locator('a[href="/adaptive-tournament-admin"]').count()==1)
    p.get_by_role('button',name='مدیریت مسابقات قبلی و جاری').click()
@@ -79,7 +85,7 @@ with sync_playwright() as pw:
    p.screenshot(path=str(OUT/'R26-tournaments-mobile.png'),full_page=True)
   p.get_by_role('button',name='بازگشت به داشبورد',exact=True).click()
   p.locator('[data-admin-card]').first.wait_for()
-  check('R26-BACK-'+id,p.locator('[data-admin-card]').count()==14 and p.locator('[data-admin-module]').count()==0)
+  check('R26-BACK-'+id,p.locator('[data-admin-card]').count()==15 and p.locator('[data-admin-module]').count()==0)
  check('R26-AUTH-01 reused session',p.locator('.r26-owner').inner_text().find('مالک آزمایشی')>=0 and not any('/auth/v1/token' in path for _,path in calls))
  p.get_by_role('textbox',name='جستجوی بخش‌های مجاز مدیریت').fill('تلگرام')
  check('R26-SEARCH-01 filter',p.locator('[data-admin-card]').count()==1 and p.locator('[data-admin-card=telegram]').count()==1)
@@ -101,6 +107,10 @@ with sync_playwright() as pw:
   if role=='tournament_admin':p.wait_for_function("document.querySelector('[data-r26-section]')?.dataset.r26Section==='requests'")
   else:p.get_by_text('دسترسی مدیریت تأیید نشد',exact=True).wait_for()
   check('R26-DENY-'+str(role),p.locator('[data-admin-card]').count()==0 and p.locator('[data-admin-module=rewards]').count()==0)
+  p.goto(ROOT+'/account/?page=admin&section=prize-center')
+  if role=='tournament_admin':p.wait_for_function("document.querySelector('[data-r26-section]')?.dataset.r26Section==='requests'")
+  else:p.get_by_text('دسترسی مدیریت تأیید نشد',exact=True).wait_for()
+  check('PRIZE-CENTER-DENY-'+str(role),p.locator('[data-admin-module=prize-center]').count()==0)
   p.goto(ROOT+'/account/?page=admin-users')
   p.get_by_text('دسترسی مدیریت تأیید نشد',exact=True).wait_for()
   check('R26-USERS-DENY-'+str(role),not any(path.endswith('/admin_list_site_users') for _,path in calls))
