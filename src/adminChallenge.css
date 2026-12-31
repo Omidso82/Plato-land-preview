@@ -22,3 +22,13 @@
 .ac-dialog-body{flex:1 1 auto;min-height:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;align-content:start;align-items:start;gap:14px;padding:16px;padding:clamp(14px,4vw,24px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 
 @media (max-width:480px){.ac-panel.ac-challenge-dialog{width:calc(100% - 16px);max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border-radius:16px}.ac-dialog-header{padding:10px 12px}.ac-dialog-body{gap:12px}}
+
+/* Compact homepage teaser only; the working wheel, modal and owner views stay unchanged. */
+#admin-challenge-home{padding:clamp(12px,3vw,16px);gap:8px;margin:12px 0}
+#admin-challenge-home .ac-head h2{font-size:clamp(20px,4vw,25px)}
+#admin-challenge-home .ac-wheel-frame{width:min(65vw,200px,100%);max-width:200px;margin:4px auto}
+#admin-challenge-home .ac-wheel-number{min-width:22px;height:22px;font-size:14px}
+#admin-challenge-home .ac-intro>span{padding:6px 9px}
+#admin-challenge-home .ac-streak-rewards{gap:5px}
+#admin-challenge-home .ac-badges>span{padding:5px 3px;gap:2px}
+#admin-challenge-home .gold-button{min-height:44px;padding:8px 12px}
