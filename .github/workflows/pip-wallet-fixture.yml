@@ -1,0 +1,31 @@
+name: Pip wallet isolated SQL fixture
+on:
+  pull_request:
+    paths:
+      - 'docs/pip-wallet-608/**'
+      - 'src/PipWallet.tsx'
+permissions:
+  contents: read
+jobs:
+  pip-wallet-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local_fixture_only
+          POSTGRES_DB: pip_wallet_fixture
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pip_wallet_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Run isolated disposable fixture
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker cp docs/pip-wallet-608 "$PG_CONTAINER:/tmp/pip-wallet-608"
+          docker exec "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d pip_wallet_fixture -f /tmp/pip-wallet-608/fixture.sql
