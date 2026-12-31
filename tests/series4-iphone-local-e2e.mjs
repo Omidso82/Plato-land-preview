@@ -140,7 +140,16 @@ try{
  report.checks.push({name:'guest active series4 card',pass:!!link,detail:link});report.checks.push({name:'card destination /series4/',pass:!!link&&link.href==='/series4/'});
  await ev('(()=>document.querySelector(".tournament-directory__card a[aria-label*=\\"سری چهارم تخته‌نرد\\"]")?.click())()');const click=await waitLocation(u=>u.includes('/series4/'));report.checks.push({name:'card navigation',pass:new URL(click).pathname==='/series4/',detail:click});
  const hist=await cdp('Page.getNavigationHistory',{},session);if(hist.entries[hist.currentIndex-1]){await cdp('Page.navigateToHistoryEntry',{entryId:hist.entries[hist.currentIndex-1].id},session);await delay(300);const b=await ev('location.href');report.checks.push({name:'browser back',pass:b.includes('#temporary-competition-entry'),detail:b})}
- await nav(new URL('/series4/',base).href);await waitText(x=>x.text.includes('گروه A')||x.text.includes('جدول'));await delay(300);
+ await nav(new URL('/series4/',base).href);
+ // The table tab label exists before the async fixture arrives. Wait for the
+ // actual mocked read and all eight rendered group tables, not that label.
+ let guestReady=false;
+ for(let i=0;i<100;i++){
+  guestReady=await ev('location.pathname==="/series4/"&&document.body.innerText.includes("گروه A")&&document.querySelectorAll("table").length===8&&(window.__r140Calls||[]).some(x=>x.endsWith("/rpc/plato_temp_public_series4_active"))');
+  if(guestReady)break;
+  await delay(200);
+ }
+ if(!guestReady)throw Error('Series 4 synthetic guest fixture not loaded within 20s: '+JSON.stringify(await ev('({path:location.pathname,visibility:document.visibilityState,tables:document.querySelectorAll("table").length,calls:window.__r140Calls||[]})')));
  const s=await ev('(()=>{const e=document.documentElement,b=document.body,ts=[...document.querySelectorAll("table")].map(t=>({sw:t.scrollWidth,cw:t.clientWidth,h:[...t.querySelectorAll("th")].map(x=>x.getBoundingClientRect().width>0)}));return {text:b.innerText.slice(0,20000),tabs:[...document.querySelectorAll("[role=tab]")].map(x=>x.innerText.trim()),tables:ts,width:{sw:e.scrollWidth,cw:e.clientWidth,bs:b.scrollWidth,bc:b.clientWidth},guest:{cookies:document.cookie.length,local:Object.keys(localStorage).length,session:Object.keys(sessionStorage).length},calls:window.__r140Calls||[]}})()');
  report.series4Tokens=await tokens();report.series4=s;await shot('series4-candidate-390x844');
  report.checks.push({name:'controlled guest data loaded',pass:/گروه A/.test(s.text)&&s.calls.some(x=>x.endsWith('/rpc/plato_temp_public_series4_active')),detail:{calls:s.calls,groups:(s.text.match(/جدول گروه/g)||[]).length}});

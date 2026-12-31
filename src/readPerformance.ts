@@ -26,7 +26,7 @@ const READ_RPC_NAMES=new Set([
  'plato_temp_public_series3_active','plato_temp_public_archive_status','plato_temp_public_series1_archive','plato_temp_public_series4_active','plato_temp_public_series4_archive',
  'plato_public_prediction_series_status','plato_public_prediction_campaigns','plato_public_prediction_archive',
  'series4_public_prediction_campaigns','series4_public_features_status','series4_public_rules_video_key',
- 'rewards_challenge_public','rewards_challenge_state','rewards_challenge_results_access',
+ 'rewards_pip_my_state','rewards_pip_owner_state','rewards_challenge_public','rewards_challenge_state','rewards_challenge_results_access',
  'rewards_challenge_results_state','rewards_challenge_owner_result_operators','rewards_challenge_owner_state',
  'rewards_my_status_h38','rewards_my_wallet','rewards_catalog_list','rewards_my_requests','rewards_my_history','rewards_my_history_v2',
  'rewards_manager_capabilities','rewards_manager_jobs','rewards_manager_launch_readiness','rewards_manager_rules',

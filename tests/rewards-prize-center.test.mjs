@@ -10,3 +10,5 @@ test('stale request stops additional pages',async()=>{let calls=0;await assert.r
 test('empty source is a real zero and old undelivered wheel prize still counts',async()=>{const v=await collectPrizeRequests(async()=>[]);assert.equal(v.complete,true);assert.equal(pendingPrizeCount(v.rows,[{delivered:false,earned_day:'2026-11-01'}]),1)});
 test('previous month anchor crosses year correctly',()=>assert.equal(previousPrizeMonth('2027-01-21'),'2027-01-20'));
 test('owner only route preserves old cards',()=>{assert.equal(adminCards.filter(x=>x.id==='prize-center').length,1);assert.equal(canOpenAdminSection('owner','prize-center'),true);assert.equal(canOpenAdminSection('manager','prize-center'),false);assert.equal(canOpenAdminSection('denied','prize-center'),false);assert.equal(adminSectionLabel('prize-center'),'مرکز مدیریت جوایز');assert.ok(adminCards.some(x=>x.id==='rewards'))});
+
+test('credited wheel prize is not pending or physically delivered',()=>assert.equal(pendingPrizeCount([],[{delivered:false,credited:true},{delivered:true},{delivered:false}]),1));
