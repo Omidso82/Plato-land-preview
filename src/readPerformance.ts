@@ -32,7 +32,7 @@ const READ_RPC_NAMES=new Set([
  'rewards_manager_capabilities','rewards_manager_jobs','rewards_manager_launch_readiness','rewards_manager_rules',
  'rewards_manager_catalog','rewards_manage_requests','rewards_manager_budgets','rewards_delivery_queue','rewards_manager_reviews',
  'rewards_manager_report_reconciliation','rewards_manager_members_h38','rewards_manager_identity_queue','rewards_manager_tiers','rewards_manager_security_audit',
- 'rewards_club_directory_sorted','rewards_club_member_profile','rewards_my_referrals','rewards_owner_referrals','rewards_cm115_owner_member_history'
+ 'rewards_club_directory_sorted','rewards_club_member_profile','rewards_my_referrals','rewards_owner_referrals','rewards_owner_referrals_progress','rewards_cm115_owner_member_history'
 ]);
 export function isReadRpc(name:string){return READ_RPC_NAMES.has(name)}
 export function readWithDeadline<T>(load:(signal:AbortSignal)=>PromiseLike<T>|T,timeoutMs=15_000){return startBoundedRead(load,timeoutMs).promise}
