@@ -1,9 +1,10 @@
 import React,{useState} from 'react';
 import {Trophy,Users,Medal,Sparkles,Send,Gamepad2,Newspaper,Video,ShieldCheck,FileText,Activity,Wrench,HeartPulse,ClipboardList,ChevronLeft,ChevronDown,Search,Eye,LogOut} from 'lucide-react';
 import {adminCardGroups,cardForSection,adminSectionLabel} from './adminCardRoutes';
+import {PrizeCenterCounter} from './RewardsPrizeCenter';
 import './admin-r26.css';
 
-const icons={tournaments:Trophy,players:Users,rewards:Medal,predictions:Sparkles,telegram:Send,games:Gamepad2,news:Newspaper,content:Video,users:ShieldCheck,pages:FileText,analytics:Activity,tools:Wrench,health:HeartPulse,audit:ClipboardList};
+const icons={tournaments:Trophy,players:Users,rewards:Medal,'prize-center':Medal,predictions:Sparkles,telegram:Send,games:Gamepad2,news:Newspaper,content:Video,users:ShieldCheck,pages:FileText,analytics:Activity,tools:Wrench,health:HeartPulse,audit:ClipboardList};
 type Props={name:string;onNavigate:(section:string)=>void;onPreview:()=>void;onExit:()=>void;stats:readonly {label:string;value:number|null}[]};
 export default function AdminR26Dashboard({name,onNavigate,onPreview,onExit,stats}:Props){
  const [query,setQuery]=useState('');
@@ -16,7 +17,7 @@ export default function AdminR26Dashboard({name,onNavigate,onPreview,onExit,stat
   </header>
   <div className="r26-stats" aria-label="آمار جاری">{stats.map(stat=><article key={stat.label}><strong>{stat.value===null?'—':stat.value.toLocaleString('fa-IR')}</strong><span>{stat.label}</span></article>)}</div>
   <label className="r26-search"><Search size={20}/><input aria-label="جستجوی بخش‌های مجاز مدیریت" value={query} onChange={event=>setQuery(event.target.value)} placeholder="جستجوی بخش‌های مدیریت"/></label>
-  {adminCardGroups.map(group=>{const cards=Array.from(group.cards).filter(matches);return cards.length>0&&<section key={group.title} className="r26-group" aria-label={group.title}><h2>{group.title}</h2><div className="r26-grid">{cards.map(card=>{const Icon=icons[card.id];return <button key={card.id} type="button" className="r26-card" data-admin-card={card.id} onClick={()=>onNavigate(card.id)}><span className="r26-card-top"><Icon size={25} aria-hidden="true"/><ChevronLeft size={17} aria-hidden="true"/></span><strong>{card.title}</strong>{normalized&&<small>{card.description}</small>}</button>})}</div></section>})}
+  {adminCardGroups.map(group=>{const cards=Array.from(group.cards).filter(matches);return cards.length>0&&<section key={group.title} className="r26-group" aria-label={group.title}><h2>{group.title}</h2><div className="r26-grid">{cards.map(card=>{const Icon=icons[card.id];return <button key={card.id} type="button" className="r26-card" data-admin-card={card.id} onClick={()=>onNavigate(card.id)}><span className="r26-card-top"><Icon size={25} aria-hidden="true"/><ChevronLeft size={17} aria-hidden="true"/></span><strong>{card.title}</strong>{card.id==='prize-center'&&<PrizeCenterCounter/>}{normalized&&<small>{card.description}</small>}</button>})}</div></section>})}
   {normalized&&!adminCardGroups.some(group=>Array.from(group.cards).some(matches))&&<p role="status">بخشی با این عبارت پیدا نشد.</p>}
  </section>
 }
