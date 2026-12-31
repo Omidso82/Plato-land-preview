@@ -53,7 +53,7 @@ export const supabase={rpc:async(name:string,args:any)=>{let data:any;if(name===
                     else:
                         assert g.get_by_role('button',name='ثبت نتیجه',exact=True).count()==0
                         assert page.get_by_role('button',name='چرخش مجدد گردونه',exact=False).count()==1
-                    g.locator('.ac-group-settled summary').click()
+                    g.locator('.ac-group-settled > summary').click()
                     assert g.locator('.ac-group-settled[open]').count()==1
                     if not admin:
                         assert g.locator('.ac-member-totals').inner_text().split()==['برد','۱','باخت','۱','امتیاز','۵']
