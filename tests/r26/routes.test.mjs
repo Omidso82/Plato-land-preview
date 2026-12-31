@@ -30,7 +30,7 @@ test('R26-LAZY-02: no prior mounted-section cache; legacy selection is condition
  assert.match(app,/centralAdminCategory&&<div data-r26-legacy-category/);
  const legacy=readFileSync(new URL('../../src/Series2SlidesManager.tsx',import.meta.url),'utf8');
  assert.match(legacy,/!allowed && !embedded/);
- assert.match(legacy,/part\('users'\)&&<section/);
+ assert.match(legacy,/part\('users'\)&&<ScannerOperatorAccess\s*\/>/);
  assert.match(legacy,/part\('tools'\)&&<section/);
  assert.match(legacy,/manageCampaigns=\{!category\}/);
 });
