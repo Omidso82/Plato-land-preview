@@ -19,11 +19,12 @@ try:
    approved=False
    invited=False
    late_mode=False
+   rejected=False
    name='بازیکن نمونه بسیار طولانی برای بررسی نمایش راست‌چین'
    player={'display_name':name,'plato_id':'fixture_long_id_123456789','points':180}
    directory=[player]+[{'display_name':f'Member {i:02d}','plato_id':f'member_{i:02d}','points':i} for i in range(1,25)]
    def response(route):
-    global approved,invited,late_mode
+    global approved,invited,late_mode,rejected
     req=route.request
     url=urlparse(req.url)
     headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,OPTIONS','content-type':'application/json'}
@@ -43,10 +44,17 @@ try:
     elif rpc=='rewards_club_member_profile':data={**player,'has_photo':True,'categories':[{'kind':'daily_activity','points':100},{'kind':'referral','points':80}],'honors':[{'title':'مسابقه نمونه','placement':1,'date':'2026-12-01T00:00:00Z'}]}
     elif rpc=='rewards_my_referrals':data=[{'invited_plato_id':'friend123','state':'approved','streak_days':3,'requested_at':'2026-12-25T00:00:00Z'}] if invited else []
     elif rpc=='rewards_submit_referral':invited=True;data='fixture-referral'
-    elif rpc=='rewards_owner_referrals':data=[{'referral_id':'fixture-referral','state':'approved' if approved else 'pending','referrer_name':name,'referrer_plato_id':'fixture_long_id_123456789','invited_name':'دوست نمونه','invited_plato_id':'friend123','ready_to_approve':True,'requested_at':'2026-12-25T00:00:00Z'}]
+    elif rpc=='rewards_owner_referrals':
+     primary={'referral_id':'fixture-referral','state':'approved' if approved else 'pending','referrer_name':name,'referrer_plato_id':'fixture_long_id_123456789','invited_name':'دوست نمونه','invited_plato_id':'friend123','ready_to_approve':True,'requested_at':'2026-12-25T00:00:00Z'}
+     extra=[{**primary,'referral_id':f'fixture-{i}','invited_name':f'Friend {i}','invited_plato_id':f'friend_{i}','ready_to_approve':False,'state':('rejected' if i==1 and rejected else 'pending') if i<=12 else 'approved' if i<=21 else 'credited' if i<=23 else 'rejected','requested_at':'2026-12-24T00:00:00Z'} for i in range(1,28)]
+     found=sorted([primary]+extra,key=lambda x:({'pending':0,'approved':1}.get(x['state'],2),x['referral_id']!='fixture-referral',x['referral_id']))
+     offset=body['p_offset'];data=found[offset:offset+21]
     elif rpc=='rewards_owner_decide_referral':
      if late_mode:return route.fulfill(status=400,headers=headers,body=json.dumps({'message':'Invited member already active before request','code':'P0001'}))
-     approved=True;data='approved'
+     if body['p_referral']=='fixture-1':
+      assert not body['p_approve'];rejected=True;data='rejected'
+     else:
+      assert body['p_referral']=='fixture-referral' and body['p_approve'];approved=True;data='approved'
     elif rpc=='rewards_owner_approve_late_referral':
      assert late_mode and body['p_referral']=='fixture-referral' and body['p_reason'];approved=True;data='approved'
     else:raise AssertionError('Unexpected RPC: '+rpc)
@@ -93,19 +101,58 @@ try:
    assert page.locator('.cc-progress .filled').count()==3
    assert fit(),f'referral overflow at {width}'
    page.goto(base+'/'+html.name+'?owner')
-   page.get_by_role('button',name='تأیید معرفی').click()
+   outer=page.get_by_role('button',name='مدیریت معرفی اعضا')
+   assert outer.get_attribute('aria-expanded')=='false'
+   assert page.locator('.cc-owner-group').count()==0
+   outer.click()
+   pending=page.locator('.cc-owner-group-pending')
+   accepted=page.locator('.cc-owner-group-approved')
+   denied=page.locator('.cc-owner-group-rejected')
+   pending.wait_for()
+   assert pending.locator('.cc-owner-count').inner_text()=='۱۳'
+   assert accepted.locator('.cc-owner-count').inner_text()=='۱۱'
+   assert denied.locator('.cc-owner-count').inner_text()=='۴'
+   assert any(r=='rewards_owner_referrals' and v['p_offset']==20 for r,v in calls)
+   assert page.locator('.cc-referral').count()==0
+   pending.locator('h4 button').click()
+   assert pending.locator('.cc-referral').count()==10
+   pending.get_by_role('button',name='نمایش بیشتر',exact=False).click()
+   assert pending.locator('.cc-referral').count()==13
+   accepted.locator('h4 button').click()
+   assert accepted.locator('.cc-referral').count()==10
+   accepted.locator('h4 button').click()
+   assert accepted.locator('.cc-referral').count()==0
+   main_card=pending.locator('.cc-referral').filter(has_text='friend123')
+   main_card.get_by_role('button',name='تأیید معرفی').click()
    confirm=page.get_by_role('button',name='ثبت تصمیم')
    assert not confirm.is_enabled()
    page.locator('#cc-reason').fill('بررسی نمونه دعوت به گروه')
    confirm.click()
    page.get_by_text('تصمیم مالک ثبت شد.').wait_for()
+   accepted.locator('h4 button').click()
+   accepted.locator('.cc-referral').filter(has_text='friend123').wait_for()
+   assert pending.locator('.cc-owner-count').inner_text()=='۱۲'
+   assert accepted.locator('.cc-owner-count').inner_text()=='۱۲'
+   assert pending.locator('.cc-referral').filter(has_text='friend123').count()==0
+   reject_card=pending.locator('.cc-referral').filter(has=page.get_by_text('friend_1',exact=True))
+   reject_card.get_by_role('button',name='رد معرفی').click()
+   page.locator('#cc-reason').fill('رد نمونه')
+   page.get_by_role('button',name='ثبت تصمیم').click()
+   denied.locator('h4 button').click()
+   denied.locator('.cc-referral').filter(has=page.get_by_text('friend_1',exact=True)).wait_for()
+   assert pending.locator('.cc-owner-count').inner_text()=='۱۱'
+   assert denied.locator('.cc-owner-count').inner_text()=='۵'
    assert fit(),f'owner overflow at {width}'
+   outer.click()
+   assert page.locator('.cc-referral').count()==0
    assert any(r=='rewards_submit_referral' and v['p_plato_id']=='friend123' for r,v in calls)
    assert any(r=='rewards_owner_decide_referral' and v['p_approve'] for r,v in calls)
    # Late approval must be a distinct, consciously confirmed owner action.
    approved=False;late_mode=True
    page.reload()
-   page.get_by_role('button',name='تأیید معرفی').click()
+   page.get_by_role('button',name='مدیریت معرفی اعضا').click()
+   pending.locator('h4 button').click()
+   pending.locator('.cc-referral').filter(has_text='friend123').get_by_role('button',name='تأیید معرفی').click()
    page.locator('#cc-reason').fill('دعوت واقعی عضو را بررسی و تأیید کردم')
    page.get_by_role('button',name='ثبت تصمیم').click()
    late_btn=page.get_by_role('button',name='ثبت تأیید استثنایی')
