@@ -135,19 +135,24 @@ try {
    pass:Array.isArray(expectedFootball)&&expectedFootball.every(id=>activeFootball.includes(id)),
    detail:{expected:expectedFootball?.length??null,visible:expectedFootball?.filter(id=>activeFootball.includes(id)).length??null}});
   await evaluate(`(()=>document.querySelector('#temporary-tab-upcoming')?.click())()`);
-  let actualAnnouncements=[], upcomingSelected=false, emptyState=false;
+  let actualAnnouncements=[], actualUpcomingTournaments=[], unknownUpcomingCards=[], upcomingSelected=false, emptyState=false;
+  const expectedFutureTournamentIds=tournamentRows?.filter(row=>row.status==='published'&&Date.parse(row.starts_at)>Date.now()).map(row=>String(row.id));
+  const upcomingPanelMatches=()=>upcomingSelected&&Array.isArray(expectedAnnouncements)&&Array.isArray(expectedFutureTournamentIds)&&JSON.stringify(actualAnnouncements)===JSON.stringify(expectedAnnouncements)&&unknownUpcomingCards.length===0&&actualUpcomingTournaments.every(id=>expectedFutureTournamentIds.includes(id))&&(expectedAnnouncements.length>0||actualUpcomingTournaments.length>0||emptyState);
   const announcementsDeadline=Date.now()+10000;
   while(Date.now()<announcementsDeadline){
-   actualAnnouncements=await evaluate(`(()=>[...document.querySelectorAll('#temporary-upcoming .tournament-directory__card a[href]')].map(a=>new URL(a.href).searchParams.get('upcoming')).filter(Boolean).sort())()`);
+   const upcomingLinks=await evaluate(`(()=>[...document.querySelectorAll('#temporary-upcoming .tournament-directory__card a[href]')].map(a=>{const url=new URL(a.href);return {announcement:url.searchParams.get('upcoming'),tournament:url.searchParams.get('tournament')}}))()`);
+   actualAnnouncements=upcomingLinks.map(link=>link.announcement).filter(Boolean).sort();
+   actualUpcomingTournaments=upcomingLinks.map(link=>link.tournament).filter(Boolean).sort();
+   unknownUpcomingCards=upcomingLinks.filter(link=>Boolean(link.announcement)===Boolean(link.tournament));
    upcomingSelected=await evaluate(`document.querySelector('#temporary-tab-upcoming')?.getAttribute('aria-selected')==='true'&&!document.querySelector('#temporary-upcoming')?.hidden`);
    emptyState=await evaluate(`document.querySelector('#temporary-upcoming')?.innerText.includes('فعلاً مسابقه‌ای برای این بخش اعلام نشده است.')`);
-   if(upcomingSelected&&expectedAnnouncements&&JSON.stringify(actualAnnouncements)===JSON.stringify(expectedAnnouncements)&&(expectedAnnouncements.length>0||emptyState))break;
+   if(upcomingPanelMatches())break;
    await delay(200);
   }
   report.upcomingAnnouncements=actualAnnouncements;
   report.checks.push({name:'upcoming announcement cards match the visible public announcement records',
-   pass:upcomingSelected&&Array.isArray(expectedAnnouncements)&&JSON.stringify(actualAnnouncements)===JSON.stringify(expectedAnnouncements)&&(expectedAnnouncements.length>0||emptyState),
-   detail:{expected:expectedAnnouncements?.length??null,visible:actualAnnouncements.length}});
+   pass:upcomingPanelMatches(),
+   detail:{expected:expectedAnnouncements?.length??null,visible:actualAnnouncements.length,canonicalFutureCards:actualUpcomingTournaments.length,unknownCards:unknownUpcomingCards.length,emptyState,upcomingSelected}});
   await evaluate(`(()=>document.querySelector('#temporary-tab-active')?.click())()`); await delay(300);
   await navigate(home.href); await delay(700);
  // Series 4 is a live lifecycle, not permanently active. Compare against its public read-only archive status.
