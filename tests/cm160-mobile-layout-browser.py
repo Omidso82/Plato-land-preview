@@ -98,3 +98,5 @@ with sync_playwright() as p:
   for width in (320,390,430):verify(browser,width,'owner')
   for mode in ('manager','player','guest'):verify(browser,390,mode)
   browser.close()
+
+# Diagnostic baseline run only; no behavioral or assertion change.
