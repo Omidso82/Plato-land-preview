@@ -9,7 +9,7 @@ permissions:
 jobs:
   pip-wallet-fixture:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     services:
       postgres:
         image: postgres:17
@@ -45,3 +45,17 @@ jobs:
           if ! { [[ "$x" == 0 && "$y" != 0 ]] || [[ "$x" != 0 && "$y" == 0 ]]; }; then exit 1; fi
           result=$(docker exec "$PG_CONTAINER" psql -At -U postgres -d pip_wallet_fixture -c "SELECT rewards.pip_balance('00000000-0000-0000-0000-000000000003')->>'available';")
           test "$result" = 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run typecheck
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.66.1
+      - name: Test pip wallet mobile in local browser
+        run: |
+          CHROMIUM="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROMIUM" ]; then python -m playwright install --with-deps chromium; fi
+          CHROMIUM="$CHROMIUM" python tests/pip-wallet-browser.py
