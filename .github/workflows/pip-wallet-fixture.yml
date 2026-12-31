@@ -29,3 +29,19 @@ jobs:
         run: |
           docker cp docs/pip-wallet-608 "$PG_CONTAINER:/tmp/pip-wallet-608"
           docker exec "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d pip_wallet_fixture -f /tmp/pip-wallet-608/fixture.sql
+      - name: Concurrent double-spend test
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set +e
+          request() {
+            docker exec "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d pip_wallet_fixture -c "SET ROLE authenticated; SELECT set_config('test.actor','00000000-0000-0000-0000-000000000003',false); SELECT public.rewards_pip_request(4,'$1');"
+          }
+          request 30000000-0000-0000-0000-000000000001 & a=$!
+          request 30000000-0000-0000-0000-000000000002 & b=$!
+          wait "$a"; x=$?
+          wait "$b"; y=$?
+          set -e
+          if ! { [[ "$x" == 0 && "$y" != 0 ]] || [[ "$x" != 0 && "$y" == 0 ]]; }; then exit 1; fi
+          result=$(docker exec "$PG_CONTAINER" psql -At -U postgres -d pip_wallet_fixture -c "SELECT rewards.pip_balance('00000000-0000-0000-0000-000000000003')->>'available';")
+          test "$result" = 1
