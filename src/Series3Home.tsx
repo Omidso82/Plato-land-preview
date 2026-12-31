@@ -2,6 +2,7 @@ import React,{useEffect,useState} from 'react';
 import Series3Gallery from './Series3Gallery';
 import {supabase} from './supabase';
 import {readWithDeadline} from './readPerformance';
+import {bindVisibleReadPoll} from './archiveAwarePoll.js';
 import type {PublicTournamentEntry} from './PublicTournamentDirectory';
 import {tournamentLifecycleState} from './engineNavigation';
 
@@ -46,58 +47,38 @@ export default function Series3Home() {
  useEffect(()=>{
   const client=supabase;
   if(!client){setTournamentEntriesPending(false);return;}
-  let active=true;
-  let latestRequest=0;
-  async function refresh(){
-   const request=++latestRequest;
-   try{
+  return bindVisibleReadPoll({
+   doc:document,win:window,intervalMs:30_000,
+   read:async()=>{
     const {data,error}=await readWithDeadline(signal=>client.from('tournaments')
      .select('id,title,game_type,series_name,description,rules,prize_details,status,registration_open,registration_starts_at,registration_ends_at,starts_at,capacity')
      .in('status',['published','ongoing','completed','cancelled'])
      .order('starts_at',{ascending:true,nullsFirst:false}).abortSignal(signal));
     if(error)throw error;
-    if(active&&request===latestRequest){
-     const now=Date.now();
-     setLifecycleEntries(((data||[]) as TournamentRow[]).map(row=>lifecycleEntry(row,now)).filter((entry):entry is PublicTournamentEntry=>entry!==null));
-     setTournamentEntriesPending(false);setEntriesError(false);
-    }
-   }catch{
-    if(active&&request===latestRequest){setTournamentEntriesPending(false);setEntriesError(true);}
-   }
-  }
-  void refresh();
-  window.addEventListener('focus',refresh);
-  const interval=window.setInterval(refresh,30_000);
-  return ()=>{
-   active=false;
-   window.removeEventListener('focus',refresh);
-   window.clearInterval(interval);
-  };
+    return {rows:(data||[]) as TournamentRow[]};
+   },
+   onData:({rows}:{rows:TournamentRow[]})=>{
+    const now=Date.now();
+    setLifecycleEntries(rows.map(row=>lifecycleEntry(row,now)).filter((entry):entry is PublicTournamentEntry=>entry!==null));
+    setTournamentEntriesPending(false);setEntriesError(false);
+   },
+   onError:()=>{setTournamentEntriesPending(false);setEntriesError(true);}
+  });
  },[retry]);
 
  useEffect(()=>{
   const client=supabase;
   if(!client){setSeries4Active(false);return;}
-  let active=true;
-  let latestRequest=0;
-  async function refresh(){
-   const request=++latestRequest;
-   try{
+  return bindVisibleReadPoll({
+   doc:document,win:window,intervalMs:60_000,
+   read:async()=>{
     const {data,error}=await readWithDeadline(signal=>client.rpc('plato_public_prediction_series_status',{p_event_key:'series4'}).abortSignal(signal));
     if(error)throw error;
-    if(active&&request===latestRequest){setSeries4Active(data?.lifecycle_status==='started');setSeriesError(false);}
-   }catch{
-    if(active&&request===latestRequest){setSeries4Active(old=>old??false);setSeriesError(true);}
-   }
-  }
-  void refresh();
-  window.addEventListener('focus',refresh);
-  const interval=window.setInterval(refresh,60_000);
-  return ()=>{
-   active=false;
-   window.removeEventListener('focus',refresh);
-   window.clearInterval(interval);
-  };
+    return {started:data?.lifecycle_status==='started'};
+   },
+   onData:({started}:{started:boolean})=>{setSeries4Active(started);setSeriesError(false);},
+   onError:()=>{setSeries4Active(old=>old??false);setSeriesError(true);}
+  });
  },[retry]);
 
  const tournamentEntries=[

@@ -24,3 +24,26 @@ export function createArchiveAwarePoll({read,onData,onError,isVisible,schedule,c
   dispose(){disposed=true;cancelTimer()}
  };
 }
+
+// Bind a public, non-archiving read to visibility and focus. A focus event
+// immediately following visibilitychange must not start a duplicate request.
+export function bindVisibleReadPoll({read,onData,onError,intervalMs,doc,win,now=Date.now}){
+ let lastStarted=-Infinity;
+ const poll=createArchiveAwarePoll({
+  read:()=>{lastStarted=now();return read()},
+  onData,onError,intervalMs,errorMs:intervalMs,
+  isVisible:()=>doc.visibilityState!=='hidden',
+  schedule:(fn,delay)=>win.setTimeout(fn,delay),
+  clear:id=>win.clearTimeout(id)
+ });
+ const visibility=()=>{void poll.visibilityChanged()};
+ const focus=()=>{if(now()-lastStarted>=2000)void poll.visibilityChanged()};
+ doc.addEventListener('visibilitychange',visibility);
+ win.addEventListener('focus',focus);
+ void poll.start();
+ return ()=>{
+  doc.removeEventListener('visibilitychange',visibility);
+  win.removeEventListener('focus',focus);
+  poll.dispose();
+ };
+}
