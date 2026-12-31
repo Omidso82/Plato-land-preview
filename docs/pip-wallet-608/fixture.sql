@@ -49,11 +49,11 @@ DO $$BEGIN IF (public.rewards_pip_my_state()->>'spent')::int<>5 OR (public.rewar
 SELECT set_config('test.actor','00000000-0000-0000-0000-000000000003',false);
 DO $$BEGIN IF (public.rewards_pip_my_state()->>'earned')::int<>0 OR jsonb_array_length(public.rewards_pip_my_state()->'requests')<>0 THEN RAISE EXCEPTION 'cross-account leak'; END IF; END$$;
 RESET ROLE;
-DO $BEGIN
+DO $$BEGIN
  IF has_table_privilege('authenticated','rewards.pip_redemptions','SELECT') OR has_table_privilege('authenticated','rewards.pip_redemptions','INSERT') THEN RAISE EXCEPTION 'direct access'; END IF;
  IF has_function_privilege('anon','public.rewards_pip_my_state()','EXECUTE') OR has_function_privilege('anon','public.rewards_pip_owner_credit(uuid)','EXECUTE') THEN RAISE EXCEPTION 'anon grant'; END IF;
  IF EXISTS(SELECT 1 FROM rewards.admin_challenge_prizes WHERE pip_credited_at IS NOT NULL AND delivered_at IS NOT NULL) THEN RAISE EXCEPTION 'double settlement'; END IF;
-END$;
+END$$;
 -- Prepare a fresh fixture balance for concurrent request test.
 INSERT INTO rewards.admin_challenge_prizes(id,player_id,pip,earned_day) VALUES ('10000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000003',5,current_date);
 SELECT set_config('test.actor','00000000-0000-0000-0000-000000000001',false);
