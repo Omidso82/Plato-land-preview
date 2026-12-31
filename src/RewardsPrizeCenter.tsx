@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {PipWallet} from './PipWallet';
 import {Gift,RefreshCw} from 'lucide-react';
 import {useOptionalAuthProfile} from './AuthProfileContext';
 import {supabase} from './supabase';
@@ -18,21 +19,23 @@ async function prizeRpc<T>(name:string,args:Record<string,unknown>={}):Promise<T
  if(error)throw new Error(error.message);return data as T;
 }
 function usePrizeSnapshot(owner:boolean,anchor:string|null,reload:number){
+ const [pipCount,setPipCount]=useState<number|null>(null);
  const [requests,setRequests]=useState<{rows:PrizeRequest[];complete:boolean}|null>(null);
  const [wheel,setWheel]=useState<WheelSnapshot|null>(null);
  const [requestError,setRequestError]=useState(false),[wheelError,setWheelError]=useState(false);
  const [loading,setLoading]=useState(true);
  useEffect(()=>{
-  let stale=false;setRequests(null);setWheel(null);setRequestError(false);setWheelError(false);setLoading(true);
+  let stale=false;setRequests(null);setWheel(null);setPipCount(null);setRequestError(false);setWheelError(false);setLoading(true);
   if(!owner){setLoading(false);return;}
   const req=collectPrizeRequests((p_limit,p_offset)=>prizeRpc<PrizeRequest[]>('rewards_manage_requests',{p_limit,p_offset}),()=>stale)
    .then(value=>{if(!stale)setRequests(value);}).catch(()=>{if(!stale)setRequestError(true);});
   const wh=prizeRpc<WheelSnapshot>('rewards_challenge_owner_state',{p_day:anchor,p_offset:0})
    .then(value=>{if(!value||!Array.isArray(value.prizes)||!value.month_start)throw new Error('Invalid wheel response');if(!stale)setWheel(value);}).catch(()=>{if(!stale)setWheelError(true);});
-  void Promise.allSettled([req,wh]).then(()=>{if(!stale)setLoading(false);});
+  const pr=prizeRpc<{pending_count:number}>('rewards_pip_owner_state').then(x=>{if(!stale)setPipCount(x.pending_count);}).catch(()=>{});
+  void Promise.allSettled([req,wh,pr]).then(()=>{if(!stale)setLoading(false);});
   return()=>{stale=true;};
  },[owner,anchor,reload]);
- const count=requests&&wheel?pendingPrizeCount(requests.rows,wheel.prizes):null;
+ const count=requests&&wheel&&pipCount!==null?pendingPrizeCount(requests.rows,wheel.prizes)+pipCount:null;
  const complete=!!requests?.complete&&!!wheel&&wheel.prizes.length<300;
  return {requests,wheel,requestError,wheelError,loading,count,complete};
 }
@@ -68,7 +71,7 @@ export default function RewardsPrizeCenter(){
  if(!owner)return null;
  const groups=groupPrizeRequests(requests?.rows||[]);
  const requestRow=(r:PrizeRequest)=><article className="ra-data-card" key={r.request_id}><div className="ra-data-head"><strong>{r.reward_name}</strong><span>{fa(Number(r.points))} امتیاز</span></div><dl className="ra-data-grid"><div><dt>Plato ID</dt><dd><bdi>{r.plato_id||'—'}</bdi></dd></div><div><dt>تاریخ درخواست</dt><dd>{date(r.created_at)}</dd></div></dl><div className="ra-card-actions">{r.status==='pending'&&caps.includes('requests.review')&&<>{[['approved','تأیید'],['rejected','رد'],['cancelled','لغو']].map(([target,label])=><button type="button" className="outline-button" disabled={busy||loading} key={target} onClick={()=>decide(r,target)}>{label}</button>)}</>}{r.status==='approved'&&caps.includes('requests.deliver')&&<button type="button" className="gold-button" disabled={busy||loading} onClick={()=>decide(r,'delivered')}>ثبت تحویل واقعی</button>}</div></article>;
- const wheelPending=wheel?.prizes.filter(p=>!p.delivered)||[],wheelDelivered=wheel?.prizes.filter(p=>p.delivered)||[];
+ const wheelPending=wheel?.prizes.filter(p=>!p.delivered&&!p.credited)||[],wheelDelivered=wheel?.prizes.filter(p=>p.delivered)||[],wheelCredited=wheel?.prizes.filter(p=>p.credited)||[];
  return <section className="ra-page" dir="rtl" aria-label="مرکز مدیریت جوایز">
   <header className="ra-hero"><div className="ra-hero-main"><span className="ra-hero-icon"><Gift size={26}/></span><div><h2>مرکز مدیریت جوایز</h2><p>{loading?'در حال دریافت اطلاعات…':count===null?'تعداد کامل در دسترس نیست':(complete?'':'حداقل ')+fa(count)+' مورد در انتظار رسیدگی'}</p></div></div><button type="button" className="outline-button" disabled={busy||loading} onClick={()=>{setError('');setNotice('');setReload(x=>x+1);}}><RefreshCw size={17}/> به‌روزرسانی</button></header>
   {notice&&<p role="status" className="ra-message ra-success">{notice}</p>}{error&&<p role="alert" className="auth-inline-error ra-message">{error}</p>}
@@ -76,8 +79,10 @@ export default function RewardsPrizeCenter(){
   {requests&&!requests.complete&&<p role="alert">سقف فهرست درخواست‌ها رسیده است؛ شمارش حداقلی است.</p>}
   {requests&&<><h3>جوایز امتیازی باشگاه</h3><PrizeGroup title="درخواست‌های جدید و در انتظار تأیید" count={groups.pending.length} defaultOpen>{groups.pending.map(requestRow)}</PrizeGroup><PrizeGroup title="تأییدشده در انتظار تحویل" count={groups.approved.length} defaultOpen>{groups.approved.map(requestRow)}</PrizeGroup><PrizeGroup title="تحویل‌شده" count={groups.delivered.length}>{groups.delivered.map(requestRow)}</PrizeGroup><PrizeGroup title="ردشده" count={groups.rejected.length}>{groups.rejected.map(requestRow)}</PrizeGroup><PrizeGroup title="لغوشده" count={groups.cancelled.length}>{groups.cancelled.map(requestRow)}</PrizeGroup>{groups.other.length>0&&<PrizeGroup title="وضعیت‌های نیازمند بررسی" count={groups.other.length}>{groups.other.map(requestRow)}</PrizeGroup>}</>}
   {wheelError&&<p role="alert">دریافت جوایز گردونه ناموفق بود. به‌روزرسانی کنید.</p>}
-  {wheel&&<><h3>جوایز گردونه</h3>{wheel.prizes.length>=300&&<p role="alert">سقف دریافت جوایز گردونه رسیده است؛ تعداد نمایش‌داده‌شده حداقلی است.</p>}<PrizeGroup title="در انتظار تحویل (همه دوره‌ها)" count={wheelPending.length} defaultOpen>{wheelPending.map(p=><article key={p.id} className="ra-data-card"><div className="ra-data-head"><strong>{p.name||'عضو غیرفعال'} · <bdi>{p.plato_id||'—'}</bdi></strong><span>{fa(p.pip)} پیپ</span></div><p>{kindLabels[p.kind]||p.kind} · {roleLabels[p.role]||p.role} · {date(p.earned_day)}</p><form className="form-panel" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const note=String(f.get('note')||'').trim();if(note&&f.get('confirmed')==='on')void mutate('rewards_challenge_owner_delivered',{p_prize:p.id,p_note:note});}}><label>رسید یا توضیح تحویل واقعی<input required name="note" maxLength={500}/></label><label><input required name="confirmed" type="checkbox"/> بودجه را بررسی کردم و جایزه واقعاً تحویل شده است.</label><button className="outline-button" disabled={busy||loading}>ثبت تحویل</button></form></article>)}</PrizeGroup>
+  {wheel&&<><h3>جوایز گردونه</h3>{wheel.prizes.length>=300&&<p role="alert">سقف دریافت جوایز گردونه رسیده است؛ تعداد نمایش‌داده‌شده حداقلی است.</p>}<PrizeGroup title="در انتظار واریز به کیف پیپ (همه دوره‌ها)" count={wheelPending.length} defaultOpen>{wheelPending.map(p=><article key={p.id} className="ra-data-card"><div className="ra-data-head"><strong>{p.name||'عضو غیرفعال'} · <bdi>{p.plato_id||'—'}</bdi></strong><span>{fa(p.pip)} پیپ</span></div><p>{kindLabels[p.kind]||p.kind} · {roleLabels[p.role]||p.role} · {date(p.earned_day)}</p><button type="button" className="gold-button" disabled={busy||loading} onClick={()=>{if(window.confirm('واریز این جایزه به کیف پیپ بازیکن؟'))void mutate('rewards_pip_owner_credit',{p_prize:p.id});}}>واریز به کیف پیپ</button></article>)}</PrizeGroup>
+  <PrizeGroup title="پیپ‌های واریزشده در دوره انتخابی" count={wheelCredited.length}>{wheelCredited.map(p=><article key={p.id} className="ra-data-card"><strong>{p.name||'عضو'} · <bdi>{p.plato_id||'—'}</bdi> · {fa(p.pip)} پیپ</strong><p>{date(p.earned_day)}</p></article>)}</PrizeGroup>
   <div className="ra-data-card"><strong>سوابق تحویل گردونه: {date(wheel.month_start)} تا {date(wheel.month_end)}</strong><div className="ra-card-actions"><button type="button" className="outline-button" disabled={busy||loading} onClick={()=>setAnchor(previousPrizeMonth(wheel.month_start))}>ماه قبل</button><button type="button" className="outline-button" disabled={busy||loading||anchor===null} onClick={()=>setAnchor(null)}>ماه جاری</button></div></div>
   <PrizeGroup title="جوایز تحویل‌شده گردونه در دوره انتخابی" count={wheelDelivered.length}>{wheelDelivered.map(p=><article key={p.id} className="ra-data-card"><div className="ra-data-head"><strong>{p.name||'عضو غیرفعال'} · <bdi>{p.plato_id||'—'}</bdi></strong><span>{fa(p.pip)} پیپ</span></div><p>{kindLabels[p.kind]||p.kind} · {roleLabels[p.role]||p.role} · {date(p.earned_day)}</p></article>)}</PrizeGroup></>}
+ <PipWallet owner onChanged={()=>setReload(x=>x+1)}/>
  </section>;
 }
