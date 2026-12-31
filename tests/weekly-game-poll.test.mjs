@@ -35,7 +35,13 @@ test('new five-option poll accepts exact ids, isolates invalid and duplicate opt
  const next={...data,id:NEXT_WEEKLY_POLL_ID,closes_at:'2027-01-02T08:30:00Z',total_votes:2,options:choices};
  assert.equal(normalizePoll(next).options.length,5);
  assert.equal(normalizePoll({...next,is_open:false,winner_id:'mench'}).winner_id,'mench');
- assert.equal(normalizePoll({...next,options:choices.slice(0,4)}),null);
+ const four={...next,options:choices.slice(0,4)};
+ assert.equal(normalizePoll(four).options.length,4);
+ assert.equal(normalizePoll({...four,own_option:'mench'}).own_option,'mench');
+ assert.equal(normalizePoll({...four,own_option:'bowling'}),null);
+ assert.equal(normalizePoll({...four,is_open:false,winner_id:'mench'}).winner_id,'mench');
+ assert.equal(normalizePoll({...next,options:choices.slice(1)}),null);
+ assert.equal(normalizePoll({...four,options:[...four.options.slice(0,3),{id:'foreign',label:'foreign',votes:0}]}),null);
  assert.equal(normalizePoll({...next,options:choices.map((o,i)=>i===4?{...o,id:'mench'}:o)}),null);
  assert.equal(normalizePoll({...next,own_option:'gin'}),null);
  assert.equal(normalizePoll({...next,total_votes:3}),null);
