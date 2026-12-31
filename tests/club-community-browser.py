@@ -9,7 +9,7 @@ base='http://127.0.0.1:4179'
 html=Path('cm154-browser-fixture.html')
 jsx=Path('src/cm154-browser-fixture.tsx')
 html.write_text('<!doctype html><html lang="fa" dir="rtl"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="/src/cm154-browser-fixture.tsx"></script></html>')
-jsx.write_text("""import React from 'react';import {createRoot} from 'react-dom/client';import './styles.css';import './admin-dashboard.css';import {RewardsClubCommunity,RewardsOwnerReferrals} from './RewardsClubCommunity';import {supabase} from './supabase';if(location.origin==='https://platoland.ir'&&supabase)(supabase.auth as any).getSession=async()=>({data:{session:{access_token:'fixture-avatar-token'}},error:null});createRoot(document.getElementById('root')!).render(<main style={{maxWidth:900,margin:'auto',padding:12,boxSizing:'border-box',width:'100%'}}>{location.search.includes('owner')?<RewardsOwnerReferrals/>:<RewardsClubCommunity active member/>}</main>);""")
+jsx.write_text("""import React from 'react';import {createRoot} from 'react-dom/client';import './styles.css';import './admin-dashboard.css';import {RewardsClubCommunity,RewardsOwnerReferrals} from './RewardsClubCommunity';import {supabase} from './supabase';import {Table} from './RewardsH19';import {loadAllClubMembers} from './rewardsMemberSort';function MembersFixture(){const [rows,setRows]=React.useState<Record<string,unknown>[]>([]);React.useEffect(()=>{const data=Array.from({length:105},(_,i)=>({player_id:String(i),display_name:'Member '+String(i).padStart(3,'0'),plato_id:'ID'+i,available:i}));void loadAllClubMembers(async offset=>data.slice(offset,offset+100),()=>true).then(v=>setRows(v||[]));},[]);return <Table rows={rows} sortMembers/>;}if(location.origin==='https://platoland.ir'&&supabase)(supabase.auth as any).getSession=async()=>({data:{session:{access_token:'fixture-avatar-token'}},error:null});createRoot(document.getElementById('root')!).render(<main style={{maxWidth:900,margin:'auto',padding:12,boxSizing:'border-box',width:'100%'}}>{location.search.includes('members-admin')?<MembersFixture/>:location.search.includes('owner')?<RewardsOwnerReferrals/>:<RewardsClubCommunity active member/>}</main>);""")
 try:
  with sync_playwright() as pw:
   browser=pw.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -44,9 +44,13 @@ try:
     elif rpc=='rewards_club_member_profile':data={**player,'has_photo':True,'categories':[{'kind':'daily_activity','points':100},{'kind':'referral','points':80}],'honors':[{'title':'مسابقه نمونه','placement':1,'date':'2026-12-01T00:00:00Z'}]}
     elif rpc=='rewards_my_referrals':data=[{'invited_plato_id':'friend123','state':'approved','streak_days':3,'requested_at':'2026-12-25T00:00:00Z'}] if invited else []
     elif rpc=='rewards_submit_referral':invited=True;data='fixture-referral'
-    elif rpc=='rewards_owner_referrals':
+    elif rpc=='rewards_owner_referrals_progress':
      primary={'referral_id':'fixture-referral','state':'approved' if approved else 'pending','referrer_name':name,'referrer_plato_id':'fixture_long_id_123456789','invited_name':'دوست نمونه','invited_plato_id':'friend123','ready_to_approve':True,'requested_at':'2026-12-25T00:00:00Z'}
      extra=[{**primary,'referral_id':f'fixture-{i}','invited_name':f'Friend {i}','invited_plato_id':f'friend_{i}','ready_to_approve':False,'state':('rejected' if i==1 and rejected else 'pending') if i<=12 else 'approved' if i<=21 else 'credited' if i<=23 else 'rejected','requested_at':'2026-12-24T00:00:00Z'} for i in range(1,28)]
+     for record in [primary]+extra:
+      state=record['state']
+      ready=state=='approved' and record['referral_id']=='fixture-13'
+      record.update(streak_days=7 if ready or state=='credited' else 3 if state=='approved' else None,activity_points=70 if ready or state=='credited' else 30 if state=='approved' else None,qualified=ready or state=='credited',award_points=80 if state=='credited' else 0)
      found=sorted([primary]+extra,key=lambda x:({'pending':0,'approved':1}.get(x['state'],2),x['referral_id']!='fixture-referral',x['referral_id']))
      offset=body['p_offset'];data=found[offset:offset+21]
     elif rpc=='rewards_owner_decide_referral':
@@ -112,14 +116,18 @@ try:
    assert pending.locator('.cc-owner-count').inner_text()=='۱۳'
    assert accepted.locator('.cc-owner-count').inner_text()=='۱۱'
    assert denied.locator('.cc-owner-count').inner_text()=='۴'
-   assert any(r=='rewards_owner_referrals' and v['p_offset']==20 for r,v in calls)
+   assert any(r=='rewards_owner_referrals_progress' and v['p_offset']==20 for r,v in calls)
    assert page.locator('.cc-referral').count()==0
    pending.locator('h4 button').click()
    assert pending.locator('.cc-referral').count()==10
+   assert pending.locator('.cc-owner-progress').count()==0
    pending.get_by_role('button',name='نمایش بیشتر',exact=False).click()
    assert pending.locator('.cc-referral').count()==13
    accepted.locator('h4 button').click()
    assert accepted.locator('.cc-referral').count()==10
+   assert accepted.get_by_role('progressbar').first.get_attribute('aria-valuenow')=='100'
+   assert accepted.get_by_text('شرایط فعالیت تکمیل شده؛ در انتظار پرداخت خودکار').count()==1
+   assert accepted.get_by_text('✓ ۸۰ امتیاز واریز شد').count()==1
    accepted.locator('h4 button').click()
    assert accepted.locator('.cc-referral').count()==0
    main_card=pending.locator('.cc-referral').filter(has_text='friend123')
@@ -131,6 +139,8 @@ try:
    page.get_by_text('تصمیم مالک ثبت شد.').wait_for()
    accepted.locator('h4 button').click()
    accepted.locator('.cc-referral').filter(has_text='friend123').wait_for()
+   assert accepted.locator('.cc-referral').filter(has_text='friend123').get_by_role('progressbar').get_attribute('aria-valuenow')=='43'
+   assert accepted.locator('.cc-referral').filter(has_text='friend123').get_by_text('۳ از ۷ روز پیوسته').count()==1
    assert pending.locator('.cc-owner-count').inner_text()=='۱۲'
    assert accepted.locator('.cc-owner-count').inner_text()=='۱۲'
    assert pending.locator('.cc-referral').filter(has_text='friend123').count()==0
@@ -164,6 +174,20 @@ try:
    late_btn.click()
    page.get_by_text('تصمیم مالک ثبت شد.').wait_for()
    assert sum(r=='rewards_owner_approve_late_referral' for r,v in calls)==1
+   page.goto(base+'/'+html.name+'?members-admin')
+   member_sort=page.get_by_role('combobox',name='مرتب‌سازی اعضا')
+   member_sort.wait_for()
+   for mode,expected in [('points_desc','Member 104'),('points_asc','Member 000'),('name_desc','Member 104'),('name_asc','Member 000'),('id_desc','Member 104'),('id_asc','Member 000')]:
+    member_sort.select_option(mode)
+    assert expected in page.locator('.ra-data-head').first.inner_text()
+   page.get_by_role('button',name='بعدی').click()
+   member_sort.select_option('points_desc')
+   assert 'Member 104' in page.locator('.ra-data-head').first.inner_text()
+   assert not page.get_by_role('button',name='قبلی').is_enabled()
+   page.get_by_role('searchbox').fill('ID104')
+   assert page.locator('.ra-data-card').count()==1
+   assert 'Member 104' in page.locator('.ra-data-head').first.inner_text()
+   assert page.evaluate("()=>document.documentElement.scrollWidth<=innerWidth+1")
    assert not errors,errors
    print(f'CM154_BROWSER_PASS width={width}',flush=True)
    ctxt.close()
