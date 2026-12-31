@@ -32,3 +32,30 @@
 #admin-challenge-home .ac-streak-rewards{gap:5px}
 #admin-challenge-home .ac-badges>span{padding:5px 3px;gap:2px}
 #admin-challenge-home .gold-button{min-height:44px;padding:8px 12px}
+
+/* Personal wheel histories: compact, independently collapsible status cards. */
+.ac-personal-games{display:grid;gap:8px;min-width:0}
+.ac-match-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.ac-panel .ac-match-filters button{padding:7px 4px;font-size:13px}
+.ac-panel details.ac-match-group{--ac-group-color:#ebc773;--ac-group-border:#806638;padding:0;border-color:var(--ac-group-border);border-radius:13px;background:#17181b;min-width:0}
+.ac-panel details.ac-group-active{--ac-group-color:#91bdf3;--ac-group-border:#46658d}
+.ac-panel details.ac-group-settled{--ac-group-color:#a5e1b4;--ac-group-border:#3c6953}
+.ac-panel details.ac-group-expired{--ac-group-color:#e2ad69;--ac-group-border:#795e38}
+.ac-panel details.ac-group-closed{--ac-group-color:#f19999;--ac-group-border:#713f43}
+.ac-panel .ac-match-group>summary{list-style:none;display:flex;align-items:center;gap:8px;color:var(--ac-group-color);padding:10px;min-height:48px}
+.ac-match-group>summary::-webkit-details-marker{display:none}
+.ac-match-group>summary>svg{flex-shrink:0}
+.ac-group-label{flex:1;overflow-wrap:anywhere;line-height:1.5}
+.ac-group-count{display:grid;place-items:center;min-width:28px;height:28px;border:1px solid var(--ac-group-border);border-radius:100px;padding-inline:5px;font-size:13px}
+.ac-match-group[open]>summary{border-bottom:1px solid var(--ac-group-border)}
+.ac-match-group[open]>summary>.ac-group-chevron{transform:rotate(-90deg)}
+.ac-group-body{display:grid;gap:8px;padding:8px}
+.ac-personal-games .ac-match{margin:0;padding:10px;gap:6px}
+.ac-personal-games .ac-versus{padding:4px 0;gap:5px}
+.ac-personal-games .ac-match details{padding:6px 9px}
+.ac-personal-games .ac-match summary{min-height:36px}
+.ac-personal-games .ac-match-deadline{display:flex;align-items:center;gap:5px;font-size:12px;color:#e5c36f}
+.ac-match-deadline svg{flex-shrink:0}
+.ac-member-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:8px 8px 0;text-align:center}
+.ac-member-totals span{display:grid;gap:2px;color:#bfb5a1;border:1px solid #3c6953;border-radius:8px;font-size:12px;padding:5px}
+.ac-member-totals b{color:#a5e1b4;font-size:16px}
