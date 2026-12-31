@@ -1,0 +1,61 @@
+name: Pip wallet isolated SQL fixture
+on:
+  pull_request:
+    paths:
+      - 'docs/pip-wallet-608/**'
+      - 'src/PipWallet.tsx'
+permissions:
+  contents: read
+jobs:
+  pip-wallet-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local_fixture_only
+          POSTGRES_DB: pip_wallet_fixture
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pip_wallet_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Run isolated disposable fixture
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker cp docs/pip-wallet-608 "$PG_CONTAINER:/tmp/pip-wallet-608"
+          docker exec "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d pip_wallet_fixture -f /tmp/pip-wallet-608/fixture.sql
+      - name: Concurrent double-spend test
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set +e
+          request() {
+            docker exec "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d pip_wallet_fixture -c "SET ROLE authenticated; SELECT set_config('test.actor','00000000-0000-0000-0000-000000000003',false); SELECT public.rewards_pip_request(4,'$1');"
+          }
+          request 30000000-0000-0000-0000-000000000001 & a=$!
+          request 30000000-0000-0000-0000-000000000002 & b=$!
+          wait "$a"; x=$?
+          wait "$b"; y=$?
+          set -e
+          if ! { [[ "$x" == 0 && "$y" != 0 ]] || [[ "$x" != 0 && "$y" == 0 ]]; }; then exit 1; fi
+          result=$(docker exec "$PG_CONTAINER" psql -At -U postgres -d pip_wallet_fixture -c "SELECT rewards.pip_balance('00000000-0000-0000-0000-000000000003')->>'available';")
+          test "$result" = 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run typecheck
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.66.1
+      - name: Test pip wallet mobile in local browser
+        run: |
+          CHROMIUM="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROMIUM" ]; then python -m playwright install --with-deps chromium; fi
+          CHROMIUM="$CHROMIUM" python tests/pip-wallet-browser.py

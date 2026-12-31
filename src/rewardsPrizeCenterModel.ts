@@ -1,5 +1,5 @@
 export type PrizeRequest={request_id:string;reward_name:string;plato_id:string|null;status:string;points:number;created_at:string};
-export type WheelPrize={id:string;name:string|null;plato_id:string|null;role:string;kind:string;pip:number;earned_day:string;delivered:boolean};
+export type WheelPrize={id:string;name:string|null;plato_id:string|null;role:string;kind:string;pip:number;earned_day:string;delivered:boolean;credited?:boolean};
 export type WheelSnapshot={month_start:string;month_end:string;prizes:WheelPrize[]};
 export function groupPrizeRequests(rows:PrizeRequest[]){
  const groups={pending:[] as PrizeRequest[],approved:[] as PrizeRequest[],delivered:[] as PrizeRequest[],rejected:[] as PrizeRequest[],cancelled:[] as PrizeRequest[],other:[] as PrizeRequest[]};
@@ -7,7 +7,7 @@ export function groupPrizeRequests(rows:PrizeRequest[]){
  return groups;
 }
 export function pendingPrizeCount(requests:PrizeRequest[],wheel:WheelPrize[]){
- return requests.filter(r=>r.status==='pending'||r.status==='approved').length+wheel.filter(p=>!p.delivered).length;
+ return requests.filter(r=>r.status==='pending'||r.status==='approved').length+wheel.filter(p=>!p.delivered&&!p.credited).length;
 }
 export async function collectPrizeRequests(load:(limit:number,offset:number)=>Promise<PrizeRequest[]>,cancelled:()=>boolean=()=>false){
  const unique=new Map<string,PrizeRequest>(); 
