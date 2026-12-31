@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import {readWithDeadline} from './readPerformance';
-import { browserVoteToken, normalizePoll, votePercent } from './weeklyGamePollModel.mjs';
+import { browserVoteToken, normalizePoll, votePercent, pollDeadlineLabel } from './weeklyGamePollModel.mjs';
 import './weekly-game-poll.css';
 
 type Choice = { id: string; label: string; votes: number };
@@ -46,6 +46,8 @@ export default function WeeklyGamePoll() {
     return () => { live=false; clearInterval(timer); window.removeEventListener('focus',refresh); document.removeEventListener('visibilitychange',refresh); };
   }, [enabled, token]);
 
+  useEffect(() => { setSelected(''); setMessage(''); }, [poll?.id]);
+
   async function submit() {
     if (!supabase || !poll?.is_open || !selected || !token || poll.own_option || submitting.current) return;
     submitting.current = true;
@@ -76,7 +78,7 @@ export default function WeeklyGamePoll() {
       <h2 id="weekly-game-poll-title">{poll.id==='week-1405-10-10' ? 'تور حذفی بعدی را شما انتخاب کنید' : poll.title}</h2>
       <p>{poll.event_label}</p>
     </div><span className="weekly-poll-prize">{poll.prize_label}</span></div>
-    <p className="weekly-poll-deadline">{poll.is_open ? 'رأی‌گیری آزاد تا شنبه ۵ دی، ساعت ۱۲ ظهر' : 'رأی‌گیری پایان یافت'}</p>
+    <p className="weekly-poll-deadline">{poll.is_open ? 'رأی‌گیری آزاد تا ' + pollDeadlineLabel(poll.closes_at) : 'رأی‌گیری پایان یافت'}</p>
     <fieldset className="weekly-poll-options" disabled={disabled}>
       <legend>{poll.is_open&&!poll.own_option ? 'بازی مورد علاقه‌ات را انتخاب کن' : 'نتایج رأی‌گیری'}</legend>
       {poll.options.map(o => <label key={o.id} className={'weekly-poll-option'+((poll.own_option||selected)===o.id?' chosen':'')}>

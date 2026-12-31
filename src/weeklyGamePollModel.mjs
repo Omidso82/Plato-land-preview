@@ -1,4 +1,6 @@
 export const WEEKLY_POLL_ID = 'week-1405-10-10';
+export const NEXT_WEEKLY_POLL_ID = 'week-1405-10-17';
+const pollOptions = new Map([[WEEKLY_POLL_ID, ['carrom','mine','basketball','gin']], [NEXT_WEEKLY_POLL_ID, ['mench','dice','plox','basketball','bowling']]]);
 const tokenKey = 'plato-weekly-poll:' + WEEKLY_POLL_ID;
 const uuid4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -16,10 +18,11 @@ export function browserVoteToken(storage, makeUuid) {
   }
 }
 export function normalizePoll(raw) {
-  if (!raw || raw.id !== WEEKLY_POLL_ID || !Array.isArray(raw.options) || raw.options.length !== 4 ||
+  const expected = raw && pollOptions.get(raw.id);
+  if (!expected || !Array.isArray(raw.options) || raw.options.length !== expected.length ||
       !Number.isSafeInteger(raw.total_votes) || raw.total_votes < 0 ||
       typeof raw.is_open !== 'boolean' || !Number.isFinite(Date.parse(raw.closes_at))) return null;
-  const ids = new Set(['carrom','mine','basketball','gin']);
+  const ids = new Set(expected);
   const exact = raw.options.every(o => o && ids.delete(o.id) && typeof o.label === 'string' &&
     Number.isSafeInteger(o.votes) && o.votes >= 0);
   if (!exact || raw.options.reduce((s,o)=>s+o.votes,0) !== raw.total_votes ||
@@ -30,4 +33,14 @@ export function normalizePoll(raw) {
 }
 export function votePercent(count, total) {
   return total > 0 ? Math.round(count / total * 100) : 0;
+}
+
+export function pollDeadlineLabel(closesAt) {
+  const date = new Date(closesAt);
+  if (!Number.isFinite(date.getTime())) return '';
+  const options = {timeZone:'Asia/Tehran', calendar:'persian', numberingSystem:'arabext'};
+  const parts = new Intl.DateTimeFormat('fa-IR', {...options, weekday:'long', day:'numeric', month:'long'}).formatToParts(date);
+  const get = type => parts.find(part => part.type === type)?.value || '';
+  const time = new Intl.DateTimeFormat('fa-IR', {...options, hour:'2-digit', minute:'2-digit', hourCycle:'h23'}).format(date);
+  return `${get('weekday')} ${get('day')} ${get('month')}، ساعت ${time} ایران`;
 }
