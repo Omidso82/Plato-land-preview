@@ -156,7 +156,7 @@ export default function TournamentPublicationPage(){
         <h3>گروه <bdi>{group.id}</bdi></h3>
         {!group.standings?.length&&<p>{group.entrants.map(entrantLabel).join('، ')}</p>}
         {group.standings?.length>0&&<table className={detail.seeding?'p06-football-standings':undefined}><thead><tr><th>رتبه</th><th>بازیکن</th><th>بازی</th>{detail.seeding&&<><th>برد/مساوی/باخت</th><th>تفاضل</th></>}<th>امتیاز</th></tr></thead>
-          <tbody>{group.standings.map(row=><tr key={row.entrant.publicId}><td>{detail.seeding&&!row.played?'—':fa(row.rank)}</td><td><PlayerIdentity entrant={row.entrant}/></td>
+          <tbody>{group.standings.map(row=><tr key={row.entrant.publicId}><td>{detail.seeding&&!row.played?'—':fa(row.rank)}</td><td><PlayerIdentity entrant={row.entrant}/>{!detail.groupFinalized&&group.securedQualifiers?.some(entrant=>entrant.publicId===row.entrant.publicId)&&<small className="p06-secured-qualification" aria-label="صعود قطعی"> ✓ صعود قطعی</small>}</td>
             <td>{fa(row.played??0)}</td>{detail.seeding&&<><td><bdi>{[row.wins,row.draws,row.losses].map(numberOrDash).join('/')}</bdi></td><td>{numberOrDash(row.scoreDifference)}</td></>}<td>{fa(row.points??0)}</td></tr>)}</tbody></table>}
         {group.qualifiers?.length>0&&<p>صعودکنندگان رسمی · {group.qualifiers.map(entrantLabel).join('، ')}</p>}
         <MatchList matches={detail.groupMatches?.filter(match=>match.groupId===group.id)??[]}/>

@@ -12,3 +12,5 @@
 .football-public-panel .football-event-details summary,.football-public-panel details>summary{cursor:pointer;color:#e4c77e;font-weight:700;font-size:12px}
 .football-public-panel .football-event-details .p06-event-details{font-size:12px;line-height:1.8}
 @media(max-width:480px){.football-public-panel .football-tabs button{font-size:10px;padding-inline:2px}.football-public-panel .football-standings th,.football-public-panel .football-standings td{padding-inline:1px}}
+
+.football-secured-qualification{display:block;color:#9aded0;font-size:.73em;font-weight:700;line-height:1.35;margin-block-start:.2rem}

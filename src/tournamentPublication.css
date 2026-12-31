@@ -63,3 +63,5 @@
 .p07-plan details{max-height:26rem;overflow:auto}
 .p06-page label.p06-report-all{display:flex;align-items:center;gap:.65rem;padding:.7rem;border:1px solid #625033;border-radius:.6rem}
 .p06-report-all input{accent-color:#e5bf74;width:1.25rem;height:1.25rem;flex:none}
+
+.p06-secured-qualification{display:block;color:#9aded0;font-size:.73em;font-weight:700;line-height:1.35;margin-block-start:.2rem}
