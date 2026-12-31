@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix='ac-browser-') as tmp:
     t=Path(tmp); src=t/'src'; src.mkdir()
-    for name in ('AdminChallenge.tsx','adminChallenge.css','iranDate.ts','readPerformance.ts'):
+    for name in ('AdminChallenge.tsx','adminChallenge.css','iranDate.ts','readPerformance.ts','challengeMatchGroups.ts'):
         shutil.copy(ROOT/'src'/name,src/name)
     (t/'node_modules').symlink_to(ROOT/'node_modules',target_is_directory=True)
     (t/'index.html').write_text('''<!doctype html><html dir="rtl" lang="fa"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#101112;color:#f0e5c7;font-family:Arial,sans-serif"><main style="padding:12px"><div id="root"></div></main><script type="module" src="/src/main.tsx"></script></body></html>''')
