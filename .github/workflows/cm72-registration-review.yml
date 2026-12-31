@@ -1,0 +1,15 @@
+name: CM72 targeted registration review SQL
+on:
+  pull_request:
+    branches: [main]
+jobs:
+  review:
+    if: github.head_ref == 'fix/cm72-adaptive-registration-review'
+    runs-on: ubuntu-latest
+    env:
+      PGPORT: 55432
+      PGPASSWORD: cm72-test-only
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/start-ci-postgres17.sh plato_cm72
+      - run: psql -h 127.0.0.1 -U postgres -d plato_cm72 -v ON_ERROR_STOP=1 -f tests/p08-cm72-registration-review.sql
