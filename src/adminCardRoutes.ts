@@ -1,11 +1,12 @@
 /** R26-C: navigation only. Server-side authority remains with the existing RPC/RLS. */
-export type AdminCardId = "tournaments"|"players"|"rewards"|"predictions"|"telegram"|"games"|"news"|"content"|"users"|"pages"|"analytics"|"tools"|"health"|"audit";
+export type AdminCardId = "tournaments"|"players"|"rewards"|"prize-center"|"predictions"|"telegram"|"games"|"news"|"content"|"users"|"pages"|"analytics"|"tools"|"health"|"audit";
 export type AdminCard={id:AdminCardId;title:string;description:string;sections:readonly (readonly [string,string])[]};
 export const adminCardGroups: readonly {title:string;cards:readonly AdminCard[]}[] = [
   { title: 'مسابقات و بازیکنان', cards: [
     { id: 'tournaments', title: 'مدیریت مسابقات', description: 'مسابقات جدید، ثبت‌نام، مراحل و سوابق', sections: [['tournaments','مدیریت مسابقات'],['requests','ثبت‌نام و بازیکنان قدیمی'],['schedule','زمان‌بندی قدیمی'],['results','قرعه و نتایج قدیمی']] },
     { id: 'players', title: 'بانک بازیکنان', description: 'بازیکنان، آیدی‌های فعال و محرومیت‌ها', sections: [['players','بانک و سوابق بازیکنان']] },
     { id: 'rewards', title: 'باشگاه بازیکنان', description: 'اعضا، امتیاز، جوایز و بودجه', sections: [['rewards','باشگاه بازیکنان']] },
+    { id: 'prize-center', title: 'مرکز مدیریت جوایز', description: 'درخواست‌های جایزه، گردونه و تحویل', sections: [['prize-center','مرکز مدیریت جوایز']] },
     { id: 'predictions', title: 'مرکز پیش‌بینی', description: 'کمپین‌ها، پاسخ‌ها و نتایج', sections: [['predictions','مدیریت پیش‌بینی']] },
     { id: 'telegram', title: 'مرکز تلگرام', description: 'پیش‌نمایش، گزارش و تاریخچه ارسال', sections: [['telegram','گزارش‌ها و اعلان‌ها']] },
     { id: 'games', title: 'مدیریت بازی‌ها', description: 'کاتالوگ و وضعیت نمایش بازی‌ها', sections: [['games','کاتالوگ بازی‌ها']] },
