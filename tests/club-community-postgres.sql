@@ -98,7 +98,7 @@ SELECT public.fixture_assert((SELECT streak_days=0 AND activity_points=0 AND NOT
 RESET ROLE;
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
-DO $BEGIN BEGIN PERFORM public.rewards_owner_referrals_progress(); RAISE EXCEPTION 'nonowner unexpectedly allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END$;
+DO $$BEGIN BEGIN PERFORM public.rewards_owner_referrals_progress(); RAISE EXCEPTION 'nonowner unexpectedly allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END$$;
 RESET ROLE;
 SELECT public.fixture_assert(NOT has_function_privilege('anon','public.rewards_owner_referrals_progress(integer)','EXECUTE') AND NOT has_function_privilege('service_role','public.rewards_owner_referrals_progress(integer)','EXECUTE'),'progress ACL');
 -- Synthetic actual activity credits on consecutive days; gap after six days.
