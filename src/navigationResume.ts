@@ -47,6 +47,8 @@ export function NavigationResume(){
   if(!scope)return;
   const same=previous.current===scope;previous.current=scope;clearOtherAccounts(storage(),scope);for(const key of transient.keys())if(!key.startsWith(scope+':'))transient.delete(key);
   if(!same)cancelPositionRestore();
+  // Preserve the established anonymous browsing contract: no client-side storage.
+  if(scope==='guest')return;
   let saveTimer:number|undefined;
   const save=()=>{if(positionRestorePending())return;const value=capturePosition();if(value)writePosition(storage(),scope,value)};
   const resume=()=>restorePosition(readPosition(storage(),scope,routeIdentity(window.location)));

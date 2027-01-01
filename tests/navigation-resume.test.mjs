@@ -56,3 +56,10 @@ test('scroll position is specific to the route and account and expires',()=>{
  writePosition(s,'account-a',{...position,y:-1});
  assert.equal(readPosition(s,'account-a',route),null);
 });
+
+test('guests never leave navigation metadata in storage',()=>{
+ const s=memory(),route='/';
+ writeChoice(s,'guest','section','matches',choice);writePosition(s,'guest',{route,y:640,dialogY:0,at:Date.now()});
+ assert.equal(s.length,0);assert.equal(readChoice(s,'guest','section','overview',choice),'overview');assert.equal(readPosition(s,'guest',route),null);
+ s.setItem(RESUME_PREFIX+'guest:position','{}');clearOtherAccounts(s,'guest');assert.equal(s.length,0);
+});
