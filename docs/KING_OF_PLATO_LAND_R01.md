@@ -24,3 +24,15 @@ The mobile fixture's three open campaigns expired at 2026-12-31 23:59 UTC and it
 - Remove technical winner 5–7/loser 0–4 text from the visible card, without changing validated score range. Opening registration status no longer incorrectly reads inactive. Name and exact Plato ID label result score fields. Roster visible before and after draw.
 - Owner chooses a verified active member by Plato ID and independently grants/revokes limited result operator role from Crown panel. Operator enters Club → Manage King results, reads entrants/bracket and queue, submits NEW ready opening and current daily match only; no own-match submission, correction, administrative void, draw, rules, rewards, or delegation. Every grant/revoke and result audited with actor. No operator grant inserted by migration. No production data changed by source work.
 - Acceptance: SQL fixture for permissions/public projection, existing 2–32 bracket and daily chain tests, synthetic mobile browser layout, signed-in member/owner/operator access; pass all CI and IR R114 deployment/backup gates before declaring live. No new cost or ORG/XYZ deployment.
+
+
+## R12 — 2027-01-01 — owner-approved fast UI correction
+- Keep home arena cards side by side even at 320px, compact, equal height; honor the wheel's extra dialog child and one-card full width.
+- Crown home opens `/account/?page=rewards&view=king`, isolated from wheel and all other club widgets; legacy anchor still works; explicit signed-out login return. Ordinary club is unchanged.
+- Owner-only audited homepage visibility control; default shown, hidden means only homepage tile disappears; no change to the opening, results, membership or actual registration. Server public RPC suppresses hidden summary. No real toggle or data change performed by migration.
+- Live baseline before work: opening 2027-01-04, 1/6 registered, daily contest disabled until opening. Preserve.
+- Acceptance: assert real two-card positions and same bottom at all viewport widths, hidden one-card full width, dedicated crown route, owner visibility write/read-back, SQL non-owner rejection and unchanged contest.
+
+- R12 verification: the existing Series 4 guest archive e2e still targeted the retired archive tab; it now opens the real collapsed archive (with legacy tab compatibility) and checks visibility, canonical link and actual navigation. No archive application data or route changed.
+
+- Legacy global guest test also opens the actual archive for completed Mench and checks the same visible canonical card and lifecycle, ensures a fresh homepage document for announcement source evidence, and allows only the exact existing STABLE public crown summary RPC in the fetch read-only guard. No write permission or application data changes.

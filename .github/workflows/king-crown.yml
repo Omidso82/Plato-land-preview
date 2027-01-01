@@ -5,6 +5,7 @@ on:
       - 'supabase/migrations/20270101150000_king_crown.sql'
       - 'supabase/migrations/20270102*_king_opening_daily_draw.sql'
       - 'supabase/migrations/20270102*_king_home_result_operators.sql'
+      - 'supabase/migrations/20270102*_king_home_visibility.sql'
       - 'src/KingCrown.tsx'
       - 'tests/king-crown-postgres.sql'
       - '.github/workflows/king-crown.yml'
