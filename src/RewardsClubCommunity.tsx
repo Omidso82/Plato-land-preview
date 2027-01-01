@@ -1,4 +1,5 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
+import {useResumeChoice,isChoice,isPage,isBoolean,useTransientView} from './navigationResume';
 import {ArrowRight,ChevronDown,ChevronLeft,ChevronRight,Gift,Search,Trophy,UserRound,Users} from 'lucide-react';
 import {supabase} from './supabase';
 import {isReadRpc,readWithDeadline} from './readPerformance';
@@ -90,8 +91,8 @@ export function Portrait({id,hasPhoto,small=false}:{id:string;hasPhoto:boolean;s
  return <span ref={ref} className={small?'cc-initial cc-portrait-small':'cc-portrait'} aria-hidden={small||undefined}>{hasPhoto&&src?<img src={src} alt={small?'':'عکس پروفایل'} onError={()=>setSrc('')}/>:<UserRound size={small?22:29} aria-hidden="true"/>}</span>;
 }
 function MemberDirectory(){
- const [sort,setSort]=useState<DirectorySort>('points_desc');
- const [search,setSearch]=useState(''),[committed,setCommitted]=useState(''),[page,setPage]=useState(0),[list,setList]=useState<Row[]>([]),[selected,setSelected]=useState(''),[profile,setProfile]=useState<Row|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [sort,setSort]=useResumeChoice<DirectorySort>('member-directory-sort','points_desc',isChoice(['points_desc','points_asc','name_asc','name_desc','id_asc']));
+ const [search,setSearch]=useTransientView<string>('club-directory-search',''),[committed,setCommitted]=useTransientView<string>('club-directory-committed',''),[page,setPage]=useTransientView<number>('member-directory-page',0),[list,setList]=useState<Row[]>([]),[selected,setSelected]=useTransientView<string>('club-directory-selected',''),[profile,setProfile]=useState<Row|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const seq=useRef(0);
  useEffect(()=>{if(selected)return;const t=++seq.current;setBusy(true);setError('');setList([]);
   void rpc('rewards_club_directory_sorted',{p_search:committed,p_offset:page*20,p_sort:sort}).then(v=>{if(t===seq.current)setList(rows(v));}).catch(e=>{if(t===seq.current)setError(friendly(e));}).finally(()=>{if(t===seq.current)setBusy(false);});
@@ -114,7 +115,7 @@ function MemberDirectory(){
  </section>;
 }
 function MyReferrals({canSubmit}:{canSubmit:boolean}){
- const [page,setPage]=useState(0),[items,setItems]=useState<Row[]>([]),[id,setId]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(''),[version,setVersion]=useState(0);
+ const [page,setPage]=useResumeChoice<number>('member-referral-page',0,isPage),[items,setItems]=useState<Row[]>([]),[id,setId]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(''),[version,setVersion]=useState(0);
  const reload=useCallback(()=>setVersion(x=>x+1),[]);
  useEffect(()=>{let valid=true;setBusy(true);setError('');void rpc('rewards_my_referrals',{p_offset:page*20}).then(v=>{if(valid)setItems(rows(v));}).catch(e=>{if(valid)setError(friendly(e));}).finally(()=>{if(valid)setBusy(false);});return()=>{valid=false}},[page,version]);
  const submit=async(e:React.FormEvent)=>{e.preventDefault();if(busy||!canSubmit)return;setBusy(true);setError('');setMessage('');try{await rpc('rewards_submit_referral',{p_plato_id:id.trim()});setId('');setMessage('معرفی ثبت شد و در انتظار تأیید مالک است.');setPage(0);reload();}catch(e){setError(friendly(e));}finally{setBusy(false);}};
@@ -130,7 +131,7 @@ function MyReferrals({canSubmit}:{canSubmit:boolean}){
  </section>;
 }
 export function RewardsClubCommunity({member,active}:{member:boolean;active:boolean}){
- const [mode,setMode]=useState<'members'|'referral'|null>(null);
+ const [mode,setMode]=useResumeChoice<'members'|'referral'|null>('club-community-mode',null,isChoice(['members','referral',null]));
  return <section className="cc-community" dir="rtl"><nav className="cc-tabs" aria-label="امکانات باشگاه"><button className={mode==='members'?'cc-primary':'cc-secondary'} type="button" onClick={()=>setMode(mode==='members'?null:'members')} aria-expanded={mode==='members'}><Users size={20}/> بازیکنان باشگاه</button><button className={mode==='referral'?'cc-primary':'cc-secondary'} type="button" onClick={()=>setMode(mode==='referral'?null:'referral')} aria-expanded={mode==='referral'}><Gift size={20}/> معرفی دوستان</button></nav>{mode==='members'&&<MemberDirectory/>}{mode==='referral'&&<MyReferrals canSubmit={active&&member}/>}</section>;
 }
 const referralGroups=[
@@ -172,11 +173,11 @@ function OwnerReferralProgress({record:r}:{record:Row}){
 }
 export function RewardsOwnerReferrals(){
  const [list,setList]=useState<Row[]>([]),[version,setVersion]=useState(0),[loading,setLoading]=useState(false),[saving,setSaving]=useState(false),[loaded,setLoaded]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[decision,setDecision]=useState<{id:string;approve:boolean}|null>(null),[reason,setReason]=useState(''),[lateFor,setLateFor]=useState<string|null>(null),[lateChecked,setLateChecked]=useState(false);
- const [expanded,setExpanded]=useState(false),[openGroups,setOpenGroups]=useState<Record<string,boolean>>({}),[limits,setLimits]=useState<Record<string,number>>({});
+ const [expanded,setExpanded]=useResumeChoice<boolean>('owner-referrals-expanded',false,isBoolean),[groupMask,setGroupMask]=useResumeChoice<number>('owner-referrals-groups',0,(v)=>typeof v==='number'&&Number.isInteger(v)&&v>=0&&v<=7),[limits,setLimits]=useState<Record<string,number>>({});
  const busy=loading||saving;
- const refresh=()=>{setLoading(true);setLoaded(false);setVersion(v=>v+1);};
- const toggle=()=>{if(saving)return;if(expanded){setExpanded(false);setOpenGroups({});setLimits({});setDecision(null);setReason('');setLateFor(null);setLateChecked(false);setNotice('');setError('');}else{setLoading(true);setLoaded(false);setExpanded(true);}};
- useEffect(()=>{if(!expanded)return;let live=true;setLoading(true);setLoaded(false);setError('');void loadAllOwnerReferrals(()=>live).then(v=>{if(live&&v!==null){setList(v);setLoaded(true);}}).catch(e=>{if(live)setError(friendly(e));}).finally(()=>{if(live)setLoading(false);});return()=>{live=false}},[expanded,version]);
+ const refresh=()=>{setLoading(true);setVersion(v=>v+1);};
+ const toggle=()=>{if(saving)return;if(expanded){setExpanded(false);setGroupMask(0);setLimits({});setDecision(null);setReason('');setLateFor(null);setLateChecked(false);setNotice('');setError('');}else{setLoading(true);setLoaded(false);setExpanded(true);}};
+ useEffect(()=>{if(!expanded)return;let live=true;setLoading(true);setError('');void loadAllOwnerReferrals(()=>live).then(v=>{if(live&&v!==null){setList(v);setLoaded(true);}}).catch(e=>{if(live)setError(friendly(e));}).finally(()=>{if(live)setLoading(false);});return()=>{live=false}},[expanded,version]);
  const submit=async(e:React.FormEvent)=>{e.preventDefault();if(!decision||busy||!reason.trim()||(lateFor===decision.id&&!lateChecked))return;setSaving(true);setNotice('');setError('');try{if(decision.approve&&lateFor===decision.id&&lateChecked){await rpc('rewards_owner_approve_late_referral',{p_referral:decision.id,p_reason:reason.trim()});}else{await rpc('rewards_owner_decide_referral',{p_referral:decision.id,p_approve:decision.approve,p_reason:reason.trim()});}setDecision(null);setReason('');setLateFor(null);setLateChecked(false);setNotice('تصمیم مالک ثبت شد.');refresh();}catch(e){if(decision.approve&&e instanceof Error&&/already active before request/i.test(e.message)){setLateFor(decision.id);setLateChecked(false);setError('این عضو پیش از ثبت معرفی فعالیت داشته است. فقط اگر از دعوت واقعی او مطمئن هستید، تأیید استثنایی را انتخاب کنید.');}else setError(friendly(e));}finally{setSaving(false);}};
  return <section className="cc-panel cc-owner-referrals" dir="rtl" aria-label="مدیریت معرفی اعضا">
  <h3><button className="cc-owner-toggle" type="button" aria-expanded={expanded} onClick={toggle} disabled={saving}><span>مدیریت معرفی اعضا</span><ChevronDown size={20} aria-hidden="true"/></button></h3>
@@ -185,9 +186,9 @@ export function RewardsOwnerReferrals(){
  {loading&&<p className="cc-muted" role="status">در حال دریافت اطلاعات…</p>}
  {loaded&&referralGroups.map(group=>{
    const items=list.filter(r=>(group.states as readonly string[]).includes(str(r.state)));
-   const open=!!openGroups[group.key],limit=limits[group.key]??referralGroupSize;
+   const bit=1<<referralGroups.indexOf(group),open=!!(groupMask&bit),limit=limits[group.key]??referralGroupSize;
    return <section className={'cc-owner-group cc-owner-group-'+group.key} key={group.key}>
-     <h4><button type="button" className="cc-owner-toggle" aria-expanded={open} onClick={()=>setOpenGroups(g=>({...g,[group.key]:!open}))}><span>{group.label}</span><span className="cc-owner-count">{n(items.length)}</span><ChevronDown size={18} aria-hidden="true"/></button></h4>
+     <h4><button type="button" className="cc-owner-toggle" aria-expanded={open} onClick={()=>setGroupMask(g=>g^bit)}><span>{group.label}</span><span className="cc-owner-count">{n(items.length)}</span><ChevronDown size={18} aria-hidden="true"/></button></h4>
      {open&&<div className="cc-owner-group-body">
        {items.slice(0,limit).map(r=><article className="cc-referral" key={str(r.referral_id)}><div className="cc-referral-row"><strong>{states[str(r.state)]}</strong><small>{date(r.requested_at)}</small></div><div className="cc-people"><div><small>معرف</small><strong>{str(r.referrer_name)||'—'}</strong><bdi dir="ltr">{str(r.referrer_plato_id)||'—'}</bdi></div><div><small>معرفی‌شده</small><strong>{str(r.invited_name)||'هنوز متصل نشده'}</strong><bdi dir="ltr">{str(r.invited_plato_id)}</bdi></div></div>
  <OwnerReferralProgress record={r}/>

@@ -26,6 +26,8 @@ try{
  chrome.stdio[4].setEncoding('utf8');chrome.stdio[4].on('data',c=>{buf+=c;let n;while((n=buf.indexOf('\0'))>=0){const raw=buf.slice(0,n);buf=buf.slice(n+1);if(!raw)continue;const x=JSON.parse(raw),p=pending.get(x.id);if(x.method==='Runtime.exceptionThrown')console.error('BROWSER_EXCEPTION',x.params.exceptionDetails.exception?.description??x.params.exceptionDetails.text);if(p){pending.delete(x.id);x.error?p.reject(Error(x.error.message)):p.resolve(x.result)}}});
  const t=await cdp('Target.createTarget',{url:'about:blank'});session=(await cdp('Target.attachToTarget',{targetId:t.targetId,flatten:true})).sessionId;
  await cdp('Page.enable',{},session);await cdp('Runtime.enable',{},session);
+ // Each scenario is an independent synthetic account/page; preserve state within scenario refreshes.
+ await cdp('Page.addScriptToEvaluateOnNewDocument',{source:"try{for(const k of Object.keys(sessionStorage))if(k.startsWith('plato.navigation.v1:'))sessionStorage.removeItem(k)}catch{}"},session);
  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true,screenWidth:390,screenHeight:844},session);
 
  const clean='!/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(document.querySelector(".rp-page").innerText)&&!document.querySelector(".rp-page").innerText.includes("never show")&&!document.querySelector(".rp-page").innerText.includes("شناسه جایزه")';
@@ -97,7 +99,8 @@ try{
  await waitFor('document.querySelector(".rp-history-page").textContent.includes("۳")');
  assert.equal(await ev('document.querySelectorAll(".rp-history-record").length'),5);
  await ev('document.querySelector(".rp-refresh").click()');
- await waitFor('document.querySelector(".rp-history-page")?.textContent.includes("۱")');
+ await waitFor('document.querySelector(".rp-history-page")?.textContent.includes("۳")&&document.querySelectorAll(".rp-history-record").length===5');
+ assert.equal(await ev('document.querySelector(".rp-history-list").innerText.includes("رویداد آزمایشی ۱۰")'),true);
  assert.equal(await ev('document.querySelectorAll(".rp-history-record").length'),5);
  console.log('CM114_HISTORY_PASS: 17 events, 5-per-page with lookahead, correct offsets 0/5/10/15, back, refresh, loss and expandable details');
  const adminFit='document.documentElement.scrollWidth<=document.documentElement.clientWidth&&[...document.querySelectorAll(".ra-page,.ra-main,.ra-hero,.ra-check,.ra-mode-card,.ra-data-card,.ra-page .form-panel,.ra-page input:not([type=checkbox]),.ra-page select,.ra-page textarea")].filter(e=>e.getClientRects().length).every(e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&e.scrollWidth<=e.clientWidth+3})';

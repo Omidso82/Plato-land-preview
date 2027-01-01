@@ -1,4 +1,5 @@
 import React, {createContext, useContext, useEffect, useMemo, useRef, useState} from 'react';
+import {beginPositionRefresh} from './navigationPosition';
 import {supabase} from './supabase';
 import {readWithDeadline} from './readPerformance';
 import {readAvatarMedia} from './profileAvatarMedia.js';
@@ -63,13 +64,14 @@ export function AuthProfileProvider({children}:{children:React.ReactNode}){
  useEffect(()=>{
   if(!supabase){setSessionStatus('error');setSessionResolved(true);setProfileReady(false);return}
   let live=true;
-  let seq=0;
+  let seq=0;let resolvedUser:string|null=null;let finishPosition:((restore?:boolean)=>void)|null=null;
   // A stalled SDK initialization must not masquerade as an invalid account or lock the site.
   const initialTimer=window.setTimeout(()=>{if(!live||seq!==0)return;setSessionStatus('error');setSessionResolved(true);setRoleLoading(false);setAuthenticated(false);setAuthNotice('بررسی نشست طولانی شد. دوباره تلاش کنید.');},15_000);
   const current=(version:number)=>live&&version===seq;
   const resolveSession=async(user:any,accessToken:string|undefined,version:number)=>{
    if(!current(version))return;
-   if(!user){activeUser.current=null;latestToken.current='';avatarSource.current='';setUserId(null);setAccountEmail('');setProfileUserId(null);setProfileReady(false);setProfile(empty);setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(false);setSessionStatus('signed-out');setSessionResolved(true);return}
+   finishPosition?.(false);finishPosition=user?.id&&resolvedUser===user.id?beginPositionRefresh():null;
+   if(!user){resolvedUser=null;activeUser.current=null;latestToken.current='';avatarSource.current='';setUserId(null);setAccountEmail('');setProfileUserId(null);setProfileReady(false);setProfile(empty);setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(false);setSessionStatus('signed-out');setSessionResolved(true);return}
    const changed=activeUser.current!==user.id;
    activeUser.current=user.id;
    if(accessToken)latestToken.current=accessToken;
@@ -86,7 +88,7 @@ export function AuthProfileProvider({children}:{children:React.ReactNode}){
      const saved=await supabase.from('profiles').upsert({id:user.id,display_name:user.user_metadata.display_name,plato_id:user.user_metadata.plato_id,avatar_url:null,updated_at:new Date().toISOString()},{onConflict:'id'}).select('display_name,plato_id,avatar_url').single();
      if(!current(version))return;if(saved.error)throw saved.error;row=saved.data;
     }
-    if(!row){setAuthNotice('حساب وارد شده است، اما پروفایل ذخیره‌شده‌ای برای آن پیدا نشد. اطلاعات نمایشی از متادیتای ثبت‌نام نشان داده می‌شود؛ تا زمان ذخیرهٔ پروفایل، ثبت‌نام مسابقه غیرفعال است.');setRoleLoading(false);setSessionResolved(true);return}
+    if(!row){finishPosition?.(false);finishPosition=null;setAuthNotice('حساب وارد شده است، اما پروفایل ذخیره‌شده‌ای برای آن پیدا نشد. اطلاعات نمایشی از متادیتای ثبت‌نام نشان داده می‌شود؛ تا زمان ذخیرهٔ پروفایل، ثبت‌نام مسابقه غیرفعال است.');setRoleLoading(false);setSessionResolved(true);return}
     avatarSource.current=typeof row.avatar_url==='string'?row.avatar_url:'';
     setProfile(profileFromDbRow(row));setProfileUserId(user.id);setProfileReady(true);setAuthNotice('');setRoleLoading(true);
     setSessionResolved(true);
@@ -104,9 +106,9 @@ export function AuthProfileProvider({children}:{children:React.ReactNode}){
      else if(data==='owner'||data==='مالک کل'){setRole('مالک کل');setAuthenticated(true)}
      else if(data==='tournament_admin'||data==='admin'||data==='مدیر مسابقات'){setRole('مدیر مسابقات');setAuthenticated(true)}
      else{setRole('مدیر مسابقات');setAuthenticated(false)}
-     setRoleLoading(false);
-    },()=>{if(current(version)){setRole('مدیر مسابقات');setAuthenticated(false);setRoleLoading(false);setAuthNotice('پروفایل بارگذاری شد، اما خواندن نقش مدیریت ناموفق بود.')}});
-   }catch(error:any){if(current(version)){setAuthNotice(profileLoadErrorMessage(error));setProfileReady(false);setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(false);setSessionResolved(true)}}
+     setRoleLoading(false);resolvedUser=roleError?null:user.id;finishPosition?.(!roleError);finishPosition=null;
+    },()=>{if(current(version)){finishPosition?.(false);finishPosition=null;setRole('مدیر مسابقات');setAuthenticated(false);setRoleLoading(false);setAuthNotice('پروفایل بارگذاری شد، اما خواندن نقش مدیریت ناموفق بود.')}});
+   }catch(error:any){if(current(version)){finishPosition?.(false);finishPosition=null;setAuthNotice(profileLoadErrorMessage(error));setProfileReady(false);setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(false);setSessionResolved(true)}}
   };
   retryProfileRef.current=async()=>{
    if(!supabase)return;
@@ -126,7 +128,7 @@ export function AuthProfileProvider({children}:{children:React.ReactNode}){
    if(!session?.user&&event==='SIGNED_OUT'){activeUser.current=null;setProfile(empty);setProfileUserId(null);setProfileReady(false);setAccountEmail('');setUserId(null);setAuthenticated(false);setRole('مدیر مسابقات');setRoleLoading(false);setSessionResolved(false);setSessionStatus('checking')}
    setTimeout(()=>{if(current(version))void resolveSession(session?.user,session?.access_token,version)},0);
   });
-  return()=>{live=false;window.clearTimeout(initialTimer);retryProfileRef.current=null;subscription.unsubscribe();for(const url of ownedBlobUrls.current)URL.revokeObjectURL(url);ownedBlobUrls.current.clear()};
+  return()=>{live=false;window.clearTimeout(initialTimer);retryProfileRef.current=null;finishPosition?.(false);subscription.unsubscribe();for(const url of ownedBlobUrls.current)URL.revokeObjectURL(url);ownedBlobUrls.current.clear()};
  },[]);
  const refreshProfile=async()=>{await retryProfileRef.current?.()};
  const value=useMemo(()=>({profile,setProfile,profileReady,setProfileReady,profileUserId,sessionStatus,sessionResolved,userId,accountEmail,refreshProfile,authenticated,setAuthenticated,role,setRole,roleLoading,setRoleLoading,recovering,setRecovering,authNotice,setAuthNotice}),[profile,profileReady,profileUserId,sessionStatus,sessionResolved,userId,accountEmail,authenticated,role,roleLoading,recovering,authNotice]);

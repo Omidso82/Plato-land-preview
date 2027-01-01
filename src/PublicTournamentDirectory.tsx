@@ -82,8 +82,8 @@ export function TournamentDirectoryEntry({ entries, activePending, activeContent
 
   useEffect(() => {
     const sync = () => setView(viewFromHash());
-    window.addEventListener('hashchange', sync);
-    return () => window.removeEventListener('hashchange', sync);
+    window.addEventListener('hashchange', sync);window.addEventListener('popstate', sync);
+    return () => {window.removeEventListener('hashchange', sync);window.removeEventListener('popstate', sync);};
   }, []);
 
   useEffect(() => {

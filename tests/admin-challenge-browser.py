@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix='ac-browser-') as tmp:
     t=Path(tmp); src=t/'src'; src.mkdir()
-    for name in ('AdminChallenge.tsx','adminChallenge.css','iranDate.ts','readPerformance.ts','challengeMatchGroups.ts'):
+    for name in ('AdminChallenge.tsx','adminChallenge.css','iranDate.ts','readPerformance.ts','challengeMatchGroups.ts','navigationResume.ts','navigationResumeState.js','navigationPosition.ts'):
         shutil.copy(ROOT/'src'/name,src/name)
     (t/'node_modules').symlink_to(ROOT/'node_modules',target_is_directory=True)
     (t/'index.html').write_text('''<!doctype html><html dir="rtl" lang="fa"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#101112;color:#f0e5c7;font-family:Arial,sans-serif"><main style="padding:12px"><div id="root"></div></main><script type="module" src="/src/main.tsx"></script></body></html>''')
@@ -142,6 +142,7 @@ const rpcFixture=async(name:string,args:any)=>{let data:any;if(name==='rewards_c
                 assert not errors,errors
                 print(f'PASS {width}px: spin, reroll, contact admin, no member result actions')
                 for scenario, reason in [('zero','برای چرخش مجدد حداقل ۲ امتیاز قابل‌استفاده لازم است.'),('low','برای چرخش مجدد حداقل ۲ امتیاز قابل‌استفاده لازم است.'),('capacity','ظرفیت حریف جایگزین تکمیل شده است.'),('started','شروع بازی ثبت شده است و دیگر نمی‌توانید حریف را تغییر دهید.'),('settled','نتیجه بازی ثبت شده است و حریف قابل تغییر نیست.'),('expired','مهلت تعویض این بازی پایان یافته است.'),('closed','چالش فعلاً بسته است.')]:
+                    page.evaluate('sessionStorage.clear()')
                     page.goto('http://127.0.0.1:4389/?reroll='+scenario)
                     page.get_by_role('button',name='ورود به چالش').click()
                     button=page.get_by_role('button',name='چرخش مجدد گردونه (هزینه: ۲ امتیاز)')
@@ -151,21 +152,25 @@ const rpcFixture=async(name:string,args:any)=>{let data:any;if(name==='rewards_c
                     assert button.get_attribute('aria-describedby')=='ac-home-reroll-reason'
                     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), (width,scenario)
                     assert page.get_by_role('button',name='تأیید و کسر ۲ امتیاز').count()==0
+                page.evaluate('sessionStorage.clear()')
                 page.goto('http://127.0.0.1:4389/?reroll=two')
                 page.get_by_role('button',name='ورود به چالش').click()
                 button=page.get_by_role('button',name='چرخش مجدد گردونه (هزینه: ۲ امتیاز)')
                 button.wait_for()
                 assert button.is_enabled()
+                page.evaluate('sessionStorage.clear()')
                 page.goto('http://127.0.0.1:4389/?reroll=admin')
                 page.get_by_role('button',name='ورود به چالش').click()
                 page.get_by_text('بازی‌های من به‌عنوان ادمین').wait_for()
                 assert page.get_by_role('button',name='چرخش مجدد گردونه (هزینه: ۲ امتیاز)').count()==0
                 assert not errors,errors
                 print(f'PASS {width}px: visible reroll reasons, cancel, sufficient balance and admin exclusion')
+                page.evaluate('sessionStorage.clear()')
                 page.goto('http://127.0.0.1:4389/?standalone=1')
                 page.locator('#admin-challenge').get_by_role('button',name='چرخش رایگان امروز').wait_for()
                 assert page.locator('dialog').count()==0
                 print(f'PASS {width}px: standalone club player view stays inline')
+                page.evaluate('sessionStorage.clear()')
                 page.goto('http://127.0.0.1:4389/?owner=1')
                 page.get_by_role('button',name='تنظیمات',exact=True).click()
                 page.get_by_text('قانون امتیاز ادمین',exact=True).wait_for()
@@ -210,6 +215,7 @@ const rpcFixture=async(name:string,args:any)=>{let data:any;if(name==='rewards_c
                 page.get_by_role('button',name='لغو دسترسی',exact=True).click()
                 page.get_by_role('button',name='تأیید لغو دسترسی').click()
                 page.get_by_text('هنوز مسئول ثبت نتایج تعیین نشده است.').wait_for()
+                page.evaluate('sessionStorage.clear()')
                 page.goto('http://127.0.0.1:4389/?operator=1')
                 page.get_by_role('button',name='ورود به چالش').click()
                 page.get_by_text('مسئول ثبت نتایج گردونه',exact=True).click()
@@ -233,6 +239,7 @@ const rpcFixture=async(name:string,args:any)=>{let data:any;if(name==='rewards_c
                 panel.get_by_text('نتیجه قطعی',exact=True).wait_for()
                 assert panel.get_by_role('button',name='ثبت نتیجه',exact=True).count()==0
                 print(f'PASS {width}px: previous-day grace visible and immediately finalizable')
+                page.evaluate('sessionStorage.clear()')
                 page.goto('http://127.0.0.1:4389/?operator=1&grace=reserved')
                 page.get_by_role('button',name='ورود به چالش').click()
                 page.get_by_text('مسئول ثبت نتایج گردونه',exact=True).click()

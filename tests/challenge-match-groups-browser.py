@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix='wheel-groups-') as tmp:
     t=Path(tmp); src=t/'src'; src.mkdir()
-    for name in ['AdminChallenge.tsx','challengeMatchGroups.ts','adminChallenge.css']:
+    for name in ['AdminChallenge.tsx','challengeMatchGroups.ts','adminChallenge.css','navigationResume.ts','navigationResumeState.js','navigationPosition.ts']:
         shutil.copy(ROOT/'src'/name,src/name)
     (t/'node_modules').symlink_to(ROOT/'node_modules',target_is_directory=True)
     (t/'index.html').write_text('<html dir="rtl"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="/src/main.tsx"></script></html>')
