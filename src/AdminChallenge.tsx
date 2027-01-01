@@ -177,12 +177,12 @@ function OwnerMatchDashboard({data,busy,act,sync}:{data:OwnerState;busy:boolean;
  <div className="ac-owner-filter-box">
  <div className="ac-row"><h3>فیلتر بازی‌ها</h3><button type="button" className="outline-button" onClick={()=>setFilter({...initialOwnerFilter})}>پاک کردن فیلترها</button></div>
  <div className="ac-owner-filter-grid">
- <label>ادمین<select value={filter.admin} onChange={e=>update('admin',e.target.value)}><option value="">همه ادمین‌ها</option>{options(adminOptions).map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label>
- <label>تاریخ بازی<select value={filter.day} onChange={e=>update('day',e.target.value)}><option value="">همه روزهای دوره</option>{ownerPeriodDays(data.month_start,data.month_end).map(d=><option key={d} value={d}>{day(d)}</option>)}</select></label>
- <label>نوع بازی<select value={filter.game} onChange={e=>update('game',e.target.value)}><option value="">همه بازی‌ها</option>{options(gameOptions).map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label>
- <label>وضعیت<select value={filter.status} onChange={e=>update('status',e.target.value as OwnerMatchFilter['status'])}><option value="all">همه وضعیت‌ها</option>{ownerMatchGroups.map(k=><option key={k} value={k}>{ownerGroupLabels[k].label}</option>)}</select></label>
- <label>نام یا Plato ID<input type="search" value={filter.query} onChange={e=>update('query',e.target.value)} placeholder="جست‌وجوی عضو یا ادمین"/></label>
- <label>ترتیب تاریخ<select value={filter.sort} onChange={e=>update('sort',e.target.value as OwnerMatchFilter['sort'])}><option value="newest">جدیدترین ابتدا</option><option value="oldest">قدیمی‌ترین ابتدا</option></select></label>
+ <label>ادمین<select aria-label="ادمین" value={filter.admin} onChange={e=>update('admin',e.target.value)}><option value="">همه ادمین‌ها</option>{options(adminOptions).map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label>
+ <label>تاریخ بازی<select aria-label="تاریخ بازی" value={filter.day} onChange={e=>update('day',e.target.value)}><option value="">همه روزهای دوره</option>{ownerPeriodDays(data.month_start,data.month_end).map(d=><option key={d} value={d}>{day(d)}</option>)}</select></label>
+ <label>نوع بازی<select aria-label="نوع بازی" value={filter.game} onChange={e=>update('game',e.target.value)}><option value="">همه بازی‌ها</option>{options(gameOptions).map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label>
+ <label>وضعیت<select aria-label="وضعیت" value={filter.status} onChange={e=>update('status',e.target.value as OwnerMatchFilter['status'])}><option value="all">همه وضعیت‌ها</option>{ownerMatchGroups.map(k=><option key={k} value={k}>{ownerGroupLabels[k].label}</option>)}</select></label>
+ <label>نام یا Plato ID<input aria-label="نام یا Plato ID" type="search" value={filter.query} onChange={e=>update('query',e.target.value)} placeholder="جست‌وجوی عضو یا ادمین"/></label>
+ <label>ترتیب تاریخ<select aria-label="ترتیب تاریخ" value={filter.sort} onChange={e=>update('sort',e.target.value as OwnerMatchFilter['sort'])}><option value="newest">جدیدترین ابتدا</option><option value="oldest">قدیمی‌ترین ابتدا</option></select></label>
  </div>
  <p className="ac-muted" role="status">{fa(count)} بازی مطابق فیلتر از {fa(rows.length)} بازی بارگیری‌شده.{more?' فهرست هنوز کامل نیست؛ فیلترها فقط بر داده‌های دریافت‌شده اعمال می‌شوند.':' همه صفحات دوره دریافت شده‌اند.'}</p>
  {more&&<div className="ac-two"><button type="button" className="outline-button" disabled={busy||loading||offset>10000} onClick={()=>void fetchMore(false)}>دریافت ۵۰ بازی بعدی</button><button type="button" className="outline-button" disabled={busy||loading||offset>10000} onClick={()=>void fetchMore(true)}>ادامهٔ دریافت کل دوره</button></div>}
