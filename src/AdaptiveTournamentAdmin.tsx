@@ -166,7 +166,7 @@ function DraftDetailsFields({details}:{details?:TournamentDraftDetails}) {
 export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToken?:()=>Promise<string>}) {
   const routeParams=new URLSearchParams(location.search),origin=routeParams.get('from'),requestedId=routeParams.get('id')??'';
   const parent=adaptiveParent(origin);
-  const initialView=routeParams.get('view')==='predictions'||origin==='predictions'?'predictions':'overview';
+  const requestedView=routeParams.get('view');const initialView=requestedView&&['overview','roster','groups','knockout','schedule','predictions'].includes(requestedView)?requestedView:origin==='predictions'?'predictions':'overview';
   const [listing,setListing]=useState<Listing>(),[id,setId]=useState(''),[data,setData]=useState<AdaptiveSnapshot>();
   const [view,setView]=useState<string>(initialView),[error,setError]=useState(''),[submitting,setBusy]=useState(false),[version,reload]=useState(0);
   const [notice,setNotice]=useState(''),[seedOrder,setSeedOrder]=useState<string[]>([]),[format,setFormat]=useState('groups_knockout');
@@ -179,7 +179,8 @@ export default function AdaptiveTournamentAdmin({getToken=sessionToken}:{getToke
   const [thirdPlacePrize,setThirdPlacePrize]=useState('');
   const createPanel=useRef<HTMLDetailsElement>(null), draftPanel=useRef<HTMLDetailsElement>(null);
   const [openExistingDraft,setOpenExistingDraft]=useState(false);
-  const readOnly=listing?.readOnly===true||(import.meta.env.VITE_P08_API_TRANSPORT==='supabase'&&listing?.readOnly!==false);
+  useEffect(()=>{if(!listing||location.pathname.replace(/\/+$/,'')!=='/adaptive-tournament-admin')return;const url=new URL(location.href);if(id)url.searchParams.set('id',id);else url.searchParams.delete('id');url.searchParams.set('view',view);if(url.href!==location.href)history.replaceState(history.state,'',url);},[listing,id,view]);
+   const readOnly=listing?.readOnly===true||(import.meta.env.VITE_P08_API_TRANSPORT==='supabase'&&listing?.readOnly!==false);
   const busy=submitting||readOnly;
   const autoSeries=listing?.games!==undefined;
   const gameOptions:(AdminSeries|(AdminGame&{id:string}))[]=listing?.games?.map(game=>({...game,id:game.game_code}))??listing?.series??[];

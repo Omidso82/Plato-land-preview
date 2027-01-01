@@ -1,4 +1,5 @@
 import React from 'react';
+import {NavigationResume} from './navigationResume';
 import {createRoot} from 'react-dom/client';
 import App from './App';
 import {supabase} from './supabase';
@@ -102,7 +103,7 @@ function RoutedPage(){
  if(path==='/'||path==='/index.html'||retiredPaths.has(path)||retiredResultsQuery){if(retiredPaths.has(path)||retiredResultsQuery)window.history.replaceState(null,'','/');return <React.StrictMode><Series3Home/></React.StrictMode>}
  return null;
 }
-root.render(<AuthProfileProvider><RoutedPage/><PublicRequestStatus/></AuthProfileProvider>);
+root.render(<AuthProfileProvider><NavigationResume/><RoutedPage/><PublicRequestStatus/></AuthProfileProvider>);
 import './typography-overrides.css';
 
  // Public page views only; never transmit query strings, account IDs or IP addresses.

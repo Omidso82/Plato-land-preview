@@ -1,4 +1,6 @@
 import {KingOwner} from './KingCrown';
+import {beginPositionRefresh} from './navigationPosition';
+import {useResumeChoice,isChoice,isPage,useTransientView} from './navigationResume';
 import {AdminChallengeOwner,ChallengeResultsAccess} from './AdminChallenge';
 import {useOptionalAuthProfile} from './AuthProfileContext';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
@@ -67,7 +69,8 @@ function cellValue(r:Row,k:string):React.ReactNode{
  return <bdi>{shown(v)}</bdi>;
 }
 export function Table({rows,actions,columnLabels,sortMembers=false}:{rows:Row[];actions?:(r:Row)=>React.ReactNode;columnLabels?:Record<string,string>;sortMembers?:boolean}){
- const [page,setPage]=useState(0),[query,setQuery]=useState(''),[sort,setSort]=useState<MemberSort>('default');
+ const [page,setPage]=useState(0),[localQuery,setLocalQuery]=useState(''),[memberQuery,setMemberQuery]=useTransientView<string>('rewards-member-search',''),[sort,setSort]=useResumeChoice<MemberSort>('rewards-member-sort','default',isChoice(memberSortOptions.map(x=>x.value)));
+ const query=sortMembers?memberQuery:localQuery,setQuery=sortMembers?setMemberQuery:setLocalQuery;
  const ordered=sortMembers?sortClubMembers(rows,sort):rows;
  const filtered=ordered.filter(r=>!query.trim()||Object.entries(r).some(([k,v])=>!technicalField(k)&&(shown(v)+' '+(valueLabels[String(v)]||'')).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
  const size=8,last=Math.max(0,Math.ceil(filtered.length/size)-1),at=Math.min(page,last),visible=filtered.slice(at*size,at*size+size);
@@ -108,21 +111,24 @@ function validateOptionalDateRange(start:string,end:string){if(start)dateTimeLoc
 function Field({label,name,type='text',required=true,step}:{label:string;name:string;type?:string;required?:boolean;step?:string}){return <label>{label}<input name={name} type={type} required={required} step={step} autoComplete="off" onBlur={name==='currency'?e=>{e.currentTarget.value=e.currentTarget.value.trim().toUpperCase();}:undefined} style={{width:'100%',minWidth:0,maxWidth:'100%',boxSizing:'border-box'}}/></label>}
 export default function RewardsH19({userId,mode='admin'}:{userId:string;mode?:'admin'|'player'}){
  const challengeAuth=useOptionalAuthProfile();
- const [active,setActive]=useState<AdminTab>('overview'),[caps,setCaps]=useState<string[]>([]),[rows,setRows]=useState<Row[]>([]),[failedJobs,setFailedJobs]=useState<Row[]>([]),[status,setStatus]=useState('در حال بررسی نشست…'),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0),[wallet,setWallet]=useState<Row|null>(null),[playerStatus,setPlayerStatus]=useState<Row|null>(null),[catalog,setCatalog]=useState<Row[]>([]),[history,setHistory]=useState<Row[]>([]),[requests,setRequests]=useState<Row[]>([]);
+ const [active,setActive]=useResumeChoice<AdminTab>('rewards-admin-tab','overview',isChoice(adminTabs.map(t=>t.id))),[caps,setCaps]=useState<string[]>([]),[rows,setRows]=useState<Row[]>([]),[failedJobs,setFailedJobs]=useState<Row[]>([]),[status,setStatus]=useState('در حال بررسی نشست…'),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0),[wallet,setWallet]=useState<Row|null>(null),[playerStatus,setPlayerStatus]=useState<Row|null>(null),[catalog,setCatalog]=useState<Row[]>([]),[history,setHistory]=useState<Row[]>([]),[requests,setRequests]=useState<Row[]>([]);
  const tokenMap=useRef(new Map<string,string>()),epoch=useRef(0),historyRequest=useRef(0),photoSync=useRef(false);
- const [historyPage,setHistoryPage]=useState(0),[historyHasMore,setHistoryHasMore]=useState(false),[historyBusy,setHistoryBusy]=useState(false),[historyError,setHistoryError]=useState('');
+ const [historyPage,setHistoryPage]=useResumeChoice<number>('rewards-history-page',0,isPage),[historyHasMore,setHistoryHasMore]=useState(false),[historyBusy,setHistoryBusy]=useState(false),[historyError,setHistoryError]=useState('');
  const [cm113Queue,setCm113Queue]=useState<Row[]|null>(null);
- const [expandedMember,setExpandedMember]=useState<string|null>(null);
+ const [expandedMember,setExpandedMember]=useTransientView<string|null>('rewards-expanded-member',null);
  const rpc=useCallback(async(name:string,args:Record<string,unknown>={})=>{if(!supabase)throw new Error('اتصال سایت پیکربندی نشده است.');const query=supabase.rpc(name,args as never);const {data,error}=await ((isReadRpc(name)||(name==='rewards_cm113_registration_queue'&&args.p_retry===false))?readWithDeadline(signal=>query.abortSignal(signal)):query);if(error)throw new Error(error.message||'درخواست ناموفق بود.');return data;},[]);
  const loadHistory=useCallback(async(page=0)=>{if(!supabase)throw new Error('اتصال سایت پیکربندی نشده است.');const args={p_limit:HISTORY_PAGE_SIZE+1,p_offset:page*HISTORY_PAGE_SIZE};const {data,error}=await readWithDeadline(signal=>supabase!.rpc('rewards_my_history_v2',args as never).abortSignal(signal));if(error?.code==='PGRST202'||error?.code==='42883')return rpc('rewards_my_history',args);if(error)throw new Error(error.message||'دریافت تاریخچه ناموفق بود.');return data;},[rpc]);
+ const lastHistoryPage=useRef(historyPage);lastHistoryPage.current=historyPage;
+ const playerLoaded=useRef(false),lastAdminTab=useRef<AdminTab|null>(null);
  const loadPlayer=useCallback(async()=>{
-  const id=++epoch.current;setError('');setNotice('');setStatus('در حال دریافت اطلاعات باشگاه…');setWallet(null);setPlayerStatus(null);setCatalog([]);setHistory([]);setHistoryPage(0);setHistoryHasMore(false);setHistoryBusy(false);setHistoryError('');historyRequest.current++;setRequests([]);
+  const position=playerLoaded.current?beginPositionRefresh():null;const id=++epoch.current;setError('');setNotice('');setStatus('در حال دریافت اطلاعات باشگاه…');setWallet(null);setPlayerStatus(null);setCatalog([]);setHistory([]);setHistoryHasMore(false);setHistoryBusy(false);setHistoryError('');historyRequest.current++;setRequests([]);
   let auth;try{auth=await readWithDeadline(()=>supabase?.auth.getUser());}catch(e){if(id===epoch.current){setStatus('');setError(e instanceof Error?e.message:'بررسی نشست ناموفق بود.');}return;}if(id!==epoch.current)return;if(auth?.error||!auth?.data.user||auth.data.user.id!==userId){setStatus('');setError('نشست حساب بررسی نشد. دوباره تلاش کنید.');return;}
   // Photo reconciliation can award an existing eligible photo; never retry it concurrently or hold primary reads for it.
   let photo:ReturnType<typeof syncClubPhoto>|undefined;
   if(!photoSync.current){photoSync.current=true;photo=syncClubPhoto().catch(()=>null).finally(()=>{photoSync.current=false});}
-  if(id!==epoch.current)return;
-  const calls=await Promise.allSettled([rpc('rewards_my_status_h38'),rpc('rewards_my_wallet'),rpc('rewards_catalog_list'),rpc('rewards_my_requests',{p_limit:50,p_offset:0}),loadHistory()]);
+  if(id!==epoch.current){position?.(false);return;}
+  const requestedPage=lastHistoryPage.current;
+  const calls=await Promise.allSettled([rpc('rewards_my_status_h38'),rpc('rewards_my_wallet'),rpc('rewards_catalog_list'),rpc('rewards_my_requests',{p_limit:50,p_offset:0}),loadHistory(requestedPage)]);
   if(id!==epoch.current)return;
   const failed=calls.find(x=>x.status==='rejected') as PromiseRejectedResult|undefined;
   if(failed)setError(failed.reason instanceof Error?failed.reason.message:'دریافت بخشی از اطلاعات ناموفق بود. دوباره تلاش کنید.');
@@ -130,8 +136,9 @@ export default function RewardsH19({userId,mode='admin'}:{userId:string;mode?:'a
   if(calls[1].status==='fulfilled')setWallet(rowsOf(calls[1].value)[0]||null);
   if(calls[2].status==='fulfilled')setCatalog(rowsOf(calls[2].value));
   if(calls[3].status==='fulfilled')setRequests(rowsOf(calls[3].value));
-  if(calls[4].status==='fulfilled'){const fetched=rowsOf(calls[4].value);setHistory(fetched.slice(0,HISTORY_PAGE_SIZE));setHistoryHasMore(fetched.length>HISTORY_PAGE_SIZE)}
-  setStatus('');
+  if(calls[4].status==='fulfilled'){let fetched=rowsOf(calls[4].value);if(!fetched.length&&requestedPage>0){try{fetched=rowsOf(await loadHistory(0));if(id!==epoch.current){position?.(false);return;}setHistoryPage(0)}catch{if(id===epoch.current)setHistoryError('دریافت تاریخچه ناموفق بود.');}}if(id===epoch.current){setHistory(fetched.slice(0,HISTORY_PAGE_SIZE));setHistoryHasMore(fetched.length>HISTORY_PAGE_SIZE)}}
+  if(id!==epoch.current){position?.(false);return;}
+  setStatus('');playerLoaded.current=true;position?.();
   // Refresh only the wallet if the background reconciliation actually credited a photo.
   void photo?.then(result=>{if(result&&result.credited>0&&id===epoch.current)return rpc('rewards_my_wallet').then(value=>{if(id===epoch.current)setWallet(rowsOf(value)[0]||null)});}).catch(()=>{});
  },[rpc,userId,loadHistory]);
@@ -148,7 +155,7 @@ export default function RewardsH19({userId,mode='admin'}:{userId:string;mode?:'a
   finally{if(id===epoch.current&&request===historyRequest.current)setHistoryBusy(false);}
  };
  const loadAdmin=useCallback(async()=>{
-  const id=++epoch.current;setError('');setNotice('');setRows([]);setCaps([]);setPlayerStatus(null);setCm113Queue(null);setExpandedMember(null);setStatus('در حال دریافت اطلاعات مدیریت…');
+  const position=lastAdminTab.current===active?beginPositionRefresh():null;const id=++epoch.current;setError('');setNotice('');setRows([]);setCaps([]);setPlayerStatus(null);setCm113Queue(null);setStatus('در حال دریافت اطلاعات مدیریت…');
   const loadRows=async(name:string,args?:Record<string,unknown>)=>{const result=rowsOf(await rpc(name,args));if(id===epoch.current)setRows(result);};
   try{
    const auth=await readWithDeadline(()=>supabase?.auth.getUser());if(id!==epoch.current)return;if(auth?.error||!auth?.data.user||auth.data.user.id!==userId){setCaps([]);setPlayerStatus(null);setStatus('');setError('نشست حساب بررسی نشد. دوباره تلاش کنید.');return;}
@@ -168,8 +175,8 @@ export default function RewardsH19({userId,mode='admin'}:{userId:string;mode?:'a
    else if(active==='identity')await loadRows('rewards_manager_identity_queue',{p_limit:100,p_offset:0});
    else if(active==='tiers')await loadRows('rewards_manager_tiers',{p_limit:100,p_offset:0});
    else if(active==='security')await loadRows('rewards_manager_security_audit',{p_limit:100,p_offset:0});
-   if(id===epoch.current)setStatus('');
-  }catch(e){if(id===epoch.current){setError(e instanceof Error?e.message:'دریافت اطلاعات مدیریت ناموفق بود.');setStatus('');}}
+   if(id===epoch.current){setStatus('');lastAdminTab.current=active;position?.();}else position?.(false);
+  }catch(e){position?.(false);if(id===epoch.current){setError(e instanceof Error?e.message:'دریافت اطلاعات مدیریت ناموفق بود.');setStatus('');}}
  },[active,rpc,userId]);
  useEffect(()=>{void(mode==='player'?loadPlayer():loadAdmin());return()=>{epoch.current++;};},[mode,loadAdmin,loadPlayer,reload]);
  const mutationError=(e:unknown,name:string)=>{const message=e instanceof Error?e.message:'';if(name==='rewards_cm113_configure_rule'&&/source adapter not ready/i.test(message))return 'اتصال امن این رویداد هنوز آماده فعال‌سازی نیست.';if(name==='rewards_request_reward'){if(/wallets_available_check|insufficient (?:points|balance)|negative balance/i.test(message))return 'امتیاز قابل‌استفاده کافی نیست؛ موجودی را به‌روزرسانی کنید.';if(/out of stock|reward unavailable/i.test(message))return 'این جایزه در حال حاضر در دسترس نیست.';if(/player limit/i.test(message))return 'به سقف مجاز درخواست این جایزه رسیده‌اید.';if(/budget/i.test(message))return 'در حال حاضر امکان ثبت درخواست این جایزه وجود ندارد.';}if(/permission denied for table system_settings/i.test(message))return 'دسترسی امن برای خواندن وضعیت باشگاه تنظیم نشده است؛ عملیات ذخیره نشد.';if(/permission|not authorized|manager/i.test(message))return 'حساب فعلی مجوز انجام این تغییر را ندارد.';if(/pause the club/i.test(message))return 'برای تغییر تنظیمات، ابتدا باشگاه باید متوقف باشد.';if(name==='rewards_add_rule_version'){if(/duplicate|already exists|conflicting rule version/i.test(message))return 'برای این زمان شروع، نسخه‌ای ثبت شده است. جدول را تازه‌سازی و مقدار ثبت‌شده را بررسی کنید.';if(/future.*rule version|test version|supersed/i.test(message))return 'نسخهٔ آینده یا دارای سابقهٔ امتیاز به‌صورت خودکار تغییر نکرد؛ تاریخ دیگری را مالک باید تعیین کند.';if(/invalid version boundary/i.test(message))return 'ترتیب اعتبار نسخه‌های قانون سازگار نیست؛ نسخه‌های ثبت‌شده را بررسی کنید.';if(/invalid rule configuration|future|start time/i.test(message))return 'مقادیر قانون یا زمان شروع معتبر نیستند. زمان شروع باید از ساعت فعلی تهران جلوتر باشد.';return 'ثبت قانون انجام نشد؛ مقدارها و وضعیت باشگاه را بررسی کنید.';}if(name==='rewards_set_budget'){if(/invalid budget|invalid persian month/i.test(message))return 'بازهٔ بودجه معتبر نیست؛ تاریخ‌ها باید یک ماه کامل تقویم فارسی را پوشش دهند، واحد پول سه‌حرفی بزرگ باشد و مبلغ منفی نباشد.';if(/budget below commitments/i.test(message))return 'سقف بودجه از تعهدهای ثبت‌شده کمتر است؛ مبلغ را بررسی کنید.';return 'ثبت بودجه انجام نشد؛ تاریخ‌ها، مبلغ و مجوز را بررسی کنید.';}if(name.includes('catalog')){if(/invalid catalog/i.test(message))return 'اطلاعات جایزه معتبر نیست؛ نام، امتیاز، موجودی، هزینه و واحد پول را بررسی کنید.';if(/existing commitments/i.test(message))return 'موجودی یا واحد پول با درخواست‌های ثبت‌شده سازگار نیست.';return 'ذخیرهٔ جایزه انجام نشد؛ اطلاعات و مجوز را بررسی کنید.';}if(name.includes('membership_tier')){if(/invalid tier configuration/i.test(message))return 'نام سطح، آستانهٔ امتیاز یا دلیل تغییر معتبر نیست.';if(/tier name already exists|duplicate key/i.test(message))return 'این نام سطح قبلاً ثبت شده است.';if(/tier not found/i.test(message))return 'سطح انتخاب‌شده پیدا نشد؛ جدول را تازه‌سازی کنید.';return 'ذخیرهٔ سطح انجام نشد؛ اطلاعات و مجوز را بررسی کنید.';}return 'ثبت تغییر انجام نشد؛ ورودی‌ها و مجوز حساب را بررسی کنید.';};

@@ -69,6 +69,7 @@ jobs:
         if: matrix.browser == 'webkit'
         run: python -m playwright install --with-deps webkit
       - run: python tests/admin-challenge-browser.py
+      - run: python tests/navigation-resume-browser.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
