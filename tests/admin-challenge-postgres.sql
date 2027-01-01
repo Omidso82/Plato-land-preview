@@ -318,5 +318,120 @@ SELECT public.ac_assert((SELECT available=15 FROM rewards.wallets WHERE player_i
 CREATE OR REPLACE FUNCTION rewards.ac_result_now() RETURNS timestamptz LANGUAGE sql STABLE SET search_path='pg_catalog' AS $r136$ SELECT now() $r136$;
 SELECT 'R136_RESERVATION_GRACE_DB_PASS';
 
+
+-- Balanced wheel selection: isolated synthetic players, no production data.
+CREATE TEMP TABLE wheel_before AS SELECT
+  (SELECT md5(string_agg(to_jsonb(m)::text,'|' ORDER BY id)) FROM rewards.admin_challenge_matches m) AS matches,
+  (SELECT md5(string_agg(to_jsonb(w)::text,'|' ORDER BY player_id)) FROM rewards.wallets w) AS wallets,
+  (SELECT pg_get_functiondef(p.oid) FROM pg_proc p WHERE p.oid='public.rewards_challenge_spin(uuid,integer)'::regprocedure) AS old_definition,
+  (SELECT proacl::text FROM pg_proc WHERE oid='public.rewards_challenge_spin(uuid,integer)'::regprocedure) AS acl;
+\ir ../supabase/migrations/20270101202800_admin_challenge_balanced_random.sql
+SELECT public.ac_assert((SELECT proacl::text=(SELECT acl FROM wheel_before) AND prosecdef FROM pg_proc WHERE oid='public.rewards_challenge_spin(uuid,integer)'::regprocedure),'spin privileges unchanged');
+SELECT public.ac_assert(NOT has_function_privilege('anon','public.rewards_challenge_spin(uuid,integer)','EXECUTE') AND has_function_privilege('authenticated','public.rewards_challenge_spin(uuid,integer)','EXECUTE'),'spin remains authenticated only');
+SELECT public.ac_assert((SELECT md5(string_agg(to_jsonb(m)::text,'|' ORDER BY id)) FROM rewards.admin_challenge_matches m)=(SELECT matches FROM wheel_before),'migration preserves matches');
+SELECT public.ac_assert((SELECT md5(string_agg(to_jsonb(w)::text,'|' ORDER BY player_id)) FROM rewards.wallets w)=(SELECT wallets FROM wheel_before),'migration preserves wallets');
+BEGIN;
+UPDATE rewards.admin_challenge_settings SET enabled=true,admin_win_mode='daily_win' WHERE id;
+UPDATE rewards.system_settings SET mode='active' WHERE id=1;
+INSERT INTO rewards.fixture_profiles SELECT ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,'Wheel fixture '||i,'fixture_'||i FROM generate_series(101,140) i;
+INSERT INTO rewards.players SELECT id,'active',id FROM rewards.fixture_profiles WHERE plato_id IN (SELECT 'fixture_'||n FROM generate_series(101,140) n);
+INSERT INTO rewards.wallets(player_id,lifetime_earned,available,reserved,spent) SELECT id,10,10,0,0 FROM rewards.fixture_profiles WHERE plato_id IN (SELECT 'fixture_'||n FROM generate_series(101,140) n);
+UPDATE rewards.admin_challenge_admins SET enabled=false;
+INSERT INTO rewards.admin_challenge_admins(player_id,slot,capacity,enabled,games) VALUES
+ ('00000000-0000-0000-0000-000000000101',101,10,true,'[{"name":"Tank","rules":"Tank rules"},{"name":"Domino","rules":"Domino rules"}]'),
+ ('00000000-0000-0000-0000-000000000102',102,10,true,'[{"name":"Tank","rules":"Other Tank rules"},{"name":"Football","rules":"Football rules"}]'),
+ ('00000000-0000-0000-0000-000000000103',103,10,true,'[{"name":"Tank","rules":"Third Tank rules"}]');
+-- Yesterday A/Tank: only B/Football allows both changes.
+INSERT INTO rewards.admin_challenge_matches(token,day,member_id,admin_id,attempt,admin_win_mode,slot,game,rules,member_name,member_plato,admin_name,admin_plato,state)
+VALUES(gen_random_uuid(),rewards.ac_day()-1,'00000000-0000-0000-0000-000000000111','00000000-0000-0000-0000-000000000101',1,'daily_win',101,'Tank','Tank rules','Fixture 111','fixture_111','Fixture 101','fixture_101','expired');
+SET ROLE authenticated; SELECT public.fixture_actor(111);
+SELECT public.rewards_challenge_spin('21000000-0000-0000-0000-000000000111',1) balanced_first \gset
+SELECT public.ac_assert(public.rewards_challenge_spin('21000000-0000-0000-0000-000000000111',1)=:'balanced_first'::uuid,'retry remains idempotent');
+RESET ROLE;
+SELECT public.ac_assert((SELECT slot=102 AND game='Football' AND rules='Football rules' FROM rewards.admin_challenge_matches WHERE id=:'balanced_first'),'different admin AND game preferred');
+-- Only A available, history repeats: do not prohibit free spin.
+UPDATE rewards.admin_challenge_admins SET enabled=(slot=101) WHERE slot BETWEEN 101 AND 103;
+UPDATE rewards.admin_challenge_admins SET games='[{"name":"Tank","rules":"Tank rules"}]' WHERE slot=101;
+INSERT INTO rewards.admin_challenge_matches(token,day,member_id,admin_id,attempt,admin_win_mode,slot,game,rules,member_name,member_plato,admin_name,admin_plato,state)
+VALUES(gen_random_uuid(),rewards.ac_day()-1,'00000000-0000-0000-0000-000000000112','00000000-0000-0000-0000-000000000101',1,'daily_win',101,'Tank','Tank rules','Fixture 112','fixture_112','Fixture 101','fixture_101','expired');
+SET ROLE authenticated; SELECT public.fixture_actor(112);
+SELECT public.rewards_challenge_spin('21000000-0000-0000-0000-000000000112',1) fallback_first \gset
+DO $balanced$BEGIN BEGIN PERFORM public.rewards_challenge_spin(gen_random_uuid(),2);RAISE EXCEPTION 'reroll accepted without distinct admin';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'no_capacity' THEN RAISE;END IF;END;END$balanced$;
+SELECT public.ac_assert((public.rewards_challenge_state()->>'available')::int=10,'failed reroll costs zero');
+RESET ROLE;
+SELECT public.ac_assert((SELECT slot=101 AND game='Tank' AND state='reserved' FROM rewards.admin_challenge_matches WHERE id=:'fallback_first'),'fallback keeps valid repeat and original reservation');
+UPDATE rewards.admin_challenge_admins SET enabled=true WHERE slot=102;
+SET ROLE authenticated; SELECT public.fixture_actor(112);
+SELECT public.rewards_challenge_spin('22000000-0000-0000-0000-000000000112',2) balanced_reroll \gset
+SELECT public.ac_assert(public.rewards_challenge_spin('22000000-0000-0000-0000-000000000112',2)=:'balanced_reroll'::uuid,'reroll retry idempotent');
+SELECT public.ac_assert((public.rewards_challenge_state()->>'available')::int=8,'successful reroll charges exactly 2');
+RESET ROLE;
+SELECT public.ac_assert((SELECT slot=102 AND game='Football' FROM rewards.admin_challenge_matches WHERE id=:'balanced_reroll'),'reroll changes game if possible');
+SELECT public.ac_assert((SELECT state='rerolled' FROM rewards.admin_challenge_matches WHERE id=:'fallback_first'),'old reservation released exactly once');
+-- When alternative admin has only the same game, permit the legal reroll.
+UPDATE rewards.admin_challenge_admins SET enabled=false WHERE slot=102;
+SET ROLE authenticated; SELECT public.fixture_actor(113);
+SELECT public.rewards_challenge_spin('21000000-0000-0000-0000-000000000113',1) reroll_same_first \gset
+RESET ROLE;
+UPDATE rewards.admin_challenge_admins SET enabled=true,games='[{"name":"Tank","rules":"Other Tank rules"}]' WHERE slot=102;
+SET ROLE authenticated; SELECT public.fixture_actor(113);
+SELECT public.rewards_challenge_spin('22000000-0000-0000-0000-000000000113',2) reroll_same_fallback \gset
+RESET ROLE;
+SELECT public.ac_assert((SELECT slot=102 AND game='Tank' FROM rewards.admin_challenge_matches WHERE id=:'reroll_same_fallback'),'same game fallback still excludes current admin');
+-- Repeated dry trials with subtransaction rollback prove weighting and no pair-count bias.
+-- Reset ONLY the synthetic allocations, retaining their transaction history until fixture rollback.
+UPDATE rewards.admin_challenge_matches SET state='void' WHERE day=rewards.ac_day() AND slot BETWEEN 101 AND 103 AND state='reserved';
+UPDATE rewards.admin_challenge_admins SET games='[{"name":"Tank","rules":"Tank rules"}]' WHERE slot=101;
+UPDATE rewards.admin_challenge_admins SET games='[{"name":"Tank","rules":"Other Tank rules"},{"name":"Football","rules":"Football rules"},{"name":"Domino","rules":"Domino rules"}]' WHERE slot=102;
+SELECT public.fixture_actor(140);
+DO $wheel$
+DECLARE i int; mid uuid; picked int; a_count int:=0; b_count int:=0;
+BEGIN
+ PERFORM setseed(0.2718);
+ FOR i IN 1..160 LOOP
+   BEGIN
+     mid:=public.rewards_challenge_spin(gen_random_uuid(),1);
+     SELECT slot INTO picked FROM rewards.admin_challenge_matches WHERE id=mid;
+     IF picked=101 THEN a_count:=a_count+1; ELSIF picked=102 THEN b_count:=b_count+1; ELSE RAISE EXCEPTION 'bad candidate'; END IF;
+     RAISE EXCEPTION USING ERRCODE='P7777', MESSAGE='fixture sample rollback';
+   EXCEPTION WHEN SQLSTATE 'P7777' THEN NULL;
+   END;
+ END LOOP;
+ PERFORM public.ac_assert(a_count BETWEEN 48 AND 112 AND b_count BETWEEN 48 AND 112,'equal utilization approximately equal admin probability despite 1 vs 3 games');
+ RAISE NOTICE 'equal utilization draws A=% B=%',a_count,b_count;
+END $wheel$;
+-- A 9/10 reserved, B 0/10: lower-loaded admin strongly preferred but random.
+INSERT INTO rewards.admin_challenge_matches(token,day,member_id,admin_id,attempt,admin_win_mode,slot,game,rules,member_name,member_plato,admin_name,admin_plato)
+SELECT gen_random_uuid(),rewards.ac_day(),('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,'00000000-0000-0000-0000-000000000101',1,'daily_win',101,'Tank','Tank rules','Fixture '||i,'fixture_'||i,'Fixture 101','fixture_101' FROM generate_series(120,128) i;
+DO $wheel$
+DECLARE i int; mid uuid; picked int; a_count int:=0; b_count int:=0;
+BEGIN
+ PERFORM setseed(0.31415);
+ FOR i IN 1..160 LOOP
+   BEGIN
+     mid:=public.rewards_challenge_spin(gen_random_uuid(),1);
+     SELECT slot INTO picked FROM rewards.admin_challenge_matches WHERE id=mid;
+     IF picked=101 THEN a_count:=a_count+1; ELSIF picked=102 THEN b_count:=b_count+1; ELSE RAISE EXCEPTION 'bad candidate'; END IF;
+     RAISE EXCEPTION USING ERRCODE='P7777', MESSAGE='fixture sample rollback';
+   EXCEPTION WHEN SQLSTATE 'P7777' THEN NULL;
+   END;
+ END LOOP;
+ PERFORM public.ac_assert(b_count>=145,'low utilization preference: 0/10 vs 9/10');
+ RAISE NOTICE 'loaded draws A=% B=%',a_count,b_count;
+END $wheel$;
+-- Full A cannot be picked even when history favors A.
+UPDATE rewards.admin_challenge_admins SET capacity=9 WHERE slot=101;
+SET ROLE authenticated; SELECT public.fixture_actor(140);
+SELECT public.rewards_challenge_spin('21000000-0000-0000-0000-000000000140',1) full_a \gset
+RESET ROLE;
+SELECT public.ac_assert((SELECT slot=102 FROM rewards.admin_challenge_matches WHERE id=:'full_a'),'full capacity excluded');
+ROLLBACK;
+\ir ../ops/rewards/admin-challenge-balanced-random-rollback.sql
+SELECT public.ac_assert((SELECT pg_get_functiondef(p.oid) FROM pg_proc p WHERE p.oid='public.rewards_challenge_spin(uuid,integer)'::regprocedure) LIKE '%FROM rewards.ac_candidates(me,ex) ORDER BY random() LIMIT 1;%' AND (SELECT pg_get_functiondef(p.oid) FROM pg_proc p WHERE p.oid='public.rewards_challenge_spin(uuid,integer)'::regprocedure) NOT LIKE '%last_admin uuid%','rollback restores prior random selector');
+SELECT public.ac_assert((SELECT md5(string_agg(to_jsonb(m)::text,'|' ORDER BY id)) FROM rewards.admin_challenge_matches m)=(SELECT matches FROM wheel_before),'rollback preserves matches');
+SELECT public.ac_assert((SELECT md5(string_agg(to_jsonb(w)::text,'|' ORDER BY player_id)) FROM rewards.wallets w)=(SELECT wallets FROM wheel_before),'rollback preserves wallets');
+\ir ../supabase/migrations/20270101202800_admin_challenge_balanced_random.sql
+SELECT 'BALANCED_RANDOM_DB_PASS';
+
 SELECT 'ADMIN_CHALLENGE_DB_PASS';
 
