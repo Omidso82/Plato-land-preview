@@ -68,7 +68,7 @@ function KingPanel({owner=false}:{owner?:boolean}){
  {err&&<p role="alert" className="kc-error">{err}</p>}{notice&&<p role="status">{notice}</p>}
  {!s||!o?<p>{err?'اطلاعات در دسترس نیست.':'در حال دریافت اطلاعات…'}</p>:<>
  {s.king?<div className="kc-crown"><Crown size={45} aria-hidden="true"/><Portrait key={s.king.plato} id={s.king.plato} hasPhoto={true}/><strong>{s.king.name}</strong><bdi dir="ltr">@{s.king.plato}</bdi><span>از {formatIranDateTime(s.king.started)}</span><span>{fmt(s.king.defenses)} دفاع موفق</span></div>:<p>هنوز پادشاه افتتاحیه تعیین نشده است.</p>}
- <p role="status">{!s.king?(o.status==='open'?(o.can_join?'ثبت‌نام افتتاحیه باز است.':'ثبت‌نام افتتاحیه پایان یافته؛ در انتظار قرعه‌کشی.') :o.status==='playing'?'افتتاحیه در حال برگزاری است.':'در انتظار آغاز افتتاحیه.') :s.enabled?'رقابت دائمی فعال است.':'رقابت دائمی متوقف است.'}</p>
+ <p role="status">{!s.king?(o.status==='open'?(o.can_join?'ثبت‌نام افتتاحیه باز است.':o.match_day&&o.match_day<=s.day?'ثبت‌نام افتتاحیه پایان یافته؛ در انتظار قرعه‌کشی.':'ثبت‌نام افتتاحیه در حال حاضر در دسترس نیست.') :o.status==='playing'?'افتتاحیه در حال برگزاری است.':'در انتظار آغاز افتتاحیه.') :s.enabled?'رقابت دائمی فعال است.':'رقابت دائمی متوقف است.'}</p>
  {s.rules&&<details><summary>قوانین تکمیلی</summary><p className="kc-rules">{s.rules}</p></details>}
  {(owner||o.visible)&&<OpeningPanel o={o} s={s} owner={owner} busy={busy} act={act}/>}
  {owner&&<KingRewardOwner revision={revision} started={!!s.king} today={s.day}/>}
