@@ -13,7 +13,7 @@ create function rewards.report_mode_is_active() returns boolean language sql sta
 create table rewards.fixture_owner_permission(id integer primary key);
 insert into rewards.fixture_owner_permission values(1);
 -- Mirror production's required permission-row lock, not a pure stub.
-create function private.cm113_assert_owner() returns uuid language plpgsql as $begin if current_setting('king.test_actor')<>'owner' then raise exception 'Owner required' using errcode='42501';end if;perform 1 from rewards.fixture_owner_permission where id=1 for share;return '00000000-0000-0000-0000-000000000099';end$;
+create function private.cm113_assert_owner() returns uuid language plpgsql as $$begin if current_setting('king.test_actor')<>'owner' then raise exception 'Owner required' using errcode='42501';end if;perform 1 from rewards.fixture_owner_permission where id=1 for share;return '00000000-0000-0000-0000-000000000099';end$$;
 insert into rewards.players select ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid from generate_series(1,8) i;
 create function rewards.cm154_members() returns table(member_id uuid,display_name text,plato_id text) language sql stable as $$ select id,'Player '||right(id::text,2),'P'||right(id::text,2) from rewards.players $$;
 create function rewards.cm154_require_member() returns uuid language sql stable as $$ select ('00000000-0000-0000-0000-'||lpad(current_setting('king.test_actor'),12,'0'))::uuid $$;
@@ -25,7 +25,7 @@ create function rewards.post_delta(p_player uuid,p_key text,p_earned bigint,p_av
 \ir ../supabase/migrations/20270101150000_king_crown.sql
 -- Reproduce the production PostgREST STABLE transaction lock error before fixing it.
 begin read only;
-do $
+do $$
 declare rejected integer:=0;
 begin
  perform set_config('king.test_actor','owner',true);
@@ -34,14 +34,14 @@ begin
  begin perform public.rewards_king_rewards_state(); exception when read_only_sql_transaction then rejected:=rejected+1;end;
  begin perform public.rewards_king_period('2027-01-01','2027-01-02'); exception when read_only_sql_transaction then rejected:=rejected+1;end;
  if rejected<>3 then raise exception 'expected three production lock failures, got %',rejected;end if;
-end $;
+end $$;
 rollback;
 select 'KING_OWNER_LOCK_REPRODUCED' as result;
 \ir ../supabase/migrations/20270101170000_king_owner_rpc_lock_volatility.sql
 -- POST /rpc now receives read-write mode by volatility; only SELECT and ACL locks occur.
 begin;
 set local role authenticated;
-do $
+do $$
 begin
  perform set_config('king.test_actor','owner',true);
  perform set_config('king.test_day','2027-01-02',true);
@@ -53,13 +53,13 @@ begin
  begin perform public.rewards_king_rewards_state(); raise exception 'member reward read accepted';exception when insufficient_privilege then null;end;
  begin perform public.rewards_king_period('2027-01-01','2027-01-02'); raise exception 'member period read accepted';exception when insufficient_privilege then null;end;
  if (public.rewards_king_state(false)->>'enabled')::boolean then raise exception 'member state failed';end if;
-end $;
+end $$;
 rollback;
-do $
+do $$
 begin
  if (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('rewards_king_state','rewards_king_rewards_state','rewards_king_period') and p.provolatile='v')<>3 then raise exception 'wrong RPC volatility';end if;
  if exists(select 1 from rewards.king_reigns) or exists(select 1 from rewards.king_requests) or exists(select 1 from rewards.king_reward_payments) then raise exception 'read caused data changes';end if;
-end $;
+end $$;
 select 'KING_OWNER_LOCK_RPC_PASS' as result;
 DO $$
 declare state jsonb; old_king uuid; new_king uuid; first_id uuid; second_id uuid; i int; rejected boolean;
