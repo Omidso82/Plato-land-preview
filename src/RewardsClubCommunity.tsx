@@ -61,7 +61,7 @@ async function requestPortrait(id:string,signal:AbortSignal):Promise<Blob|null>{
  }
  return null;
 }
-function Portrait({id,hasPhoto,small=false}:{id:string;hasPhoto:boolean;small?:boolean}){
+export function Portrait({id,hasPhoto,small=false}:{id:string;hasPhoto:boolean;small?:boolean}){
  const [src,setSrc]=useState('');
  const ref=useRef<HTMLSpanElement>(null);
  useEffect(()=>{
