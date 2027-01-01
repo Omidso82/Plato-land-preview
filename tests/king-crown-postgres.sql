@@ -15,7 +15,7 @@ insert into rewards.fixture_owner_permission values(1);
 -- Mirror production's required permission-row lock, not a pure stub.
 create function private.cm113_assert_owner() returns uuid language plpgsql as $$begin if current_setting('king.test_actor')<>'owner' then raise exception 'Owner required' using errcode='42501';end if;perform 1 from rewards.fixture_owner_permission where id=1 for share;return '00000000-0000-0000-0000-000000000099';end$$;
 insert into rewards.players select ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid from generate_series(1,8) i;
-create function rewards.cm154_members() returns table(member_id uuid,display_name text,plato_id text,account_id uuid,normalized_id text) language sql stable as $ select id,'Player '||right(id::text,2),'P'||right(id::text,2),id,lower('P'||right(id::text,2)) from rewards.players $;
+create function rewards.cm154_members() returns table(member_id uuid,display_name text,plato_id text,account_id uuid,normalized_id text) language sql stable as $fixture$ select id,'Player '||right(id::text,2),'P'||right(id::text,2),id,lower('P'||right(id::text,2)) from rewards.players $fixture$;
 create function rewards.cm154_require_member() returns uuid language sql stable as $$ select ('00000000-0000-0000-0000-'||lpad(current_setting('king.test_actor'),12,'0'))::uuid $$;
 create function private.cm113_manual_target(p_plato text) returns table(player_id uuid,display_name text,normalized_id text) language sql as $$select member_id,display_name,plato_id from rewards.cm154_members() where plato_id=p_plato$$;
 create table rewards.activity_events(id uuid primary key default gen_random_uuid(),player_id uuid,event_type text,event_key text unique,occurred_at timestamptz,activity_date date,source_ref text,status text);

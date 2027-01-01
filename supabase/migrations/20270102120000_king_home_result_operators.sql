@@ -69,7 +69,7 @@ CREATE OR REPLACE FUNCTION public.rewards_king_state(p_owner boolean DEFAULT fal
 AS $function$
 declare me uuid; d date:=rewards.ac_day(); cfg rewards.king_settings%rowtype;
 begin
- if p_owner then begin perform private.cm113_assert_owner(); exception when insufficient_privilege then perform rewards.king_operator_actor(); end; else me:=rewards.cm154_require_member(); end if;
+ if p_owner then begin perform private.cm113_assert_owner(); exception when insufficient_privilege then perform rewards.king_operator_actor(); me:=rewards.cm154_require_member(); end; else me:=rewards.cm154_require_member(); end if;
  select * into strict cfg from rewards.king_settings;
  return jsonb_build_object('enabled',cfg.enabled,'capacity',cfg.daily_capacity,'rules',cfg.rules,'win_min',cfg.win_min,'win_max',cfg.win_max,'day',d,
  'king',(select jsonb_build_object('id',r.id,'name',coalesce(m.display_name,r.display_name),'plato',coalesce(m.plato_id,r.plato_id),'started',r.started_at,'mine',r.player_id=me,
@@ -95,7 +95,7 @@ CREATE OR REPLACE FUNCTION public.rewards_king_opening_state(p_owner boolean DEF
 AS $function$
 declare me uuid; o rewards.king_opening%rowtype; d date:=rewards.ac_day();
 begin
- if p_owner then begin perform private.cm113_assert_owner(); exception when insufficient_privilege then perform rewards.king_operator_actor(); end; else me:=rewards.cm154_require_member(); end if;
+ if p_owner then begin perform private.cm113_assert_owner(); exception when insufficient_privilege then perform rewards.king_operator_actor(); me:=rewards.cm154_require_member(); end; else me:=rewards.cm154_require_member(); end if;
  select * into strict o from rewards.king_opening;
  return jsonb_build_object('status',o.status,'match_day',o.match_day,'capacity',o.capacity,'rounds',o.rounds,'drawn_at',o.drawn_at,
  'visible',p_owner or o.status<>'draft' or exists(select 1 from rewards.king_opening_entries where player_id=me and cancelled_at is null),
