@@ -223,10 +223,10 @@ try{
   assert.equal(await ev('document.querySelector("#temporary-archive").open&&document.querySelector("#temporary-archive a").getAttribute("href")==="/old"'),true);
  }
  await cdp('Page.navigate',{url:'http://127.0.0.1:4191/'+html+'?kind=king-hidden'},session);
- await waitFor('document.querySelector("#admin-challenge-home")');
+ await waitFor('!!document.querySelector("#admin-challenge-home")');
  assert.equal(await ev('!document.querySelector(".arena-grid>article")&&document.querySelector("#admin-challenge-home").getBoundingClientRect().width>=document.querySelector(".arena-grid").getBoundingClientRect().width-2'),true);
  await cdp('Page.navigate',{url:'http://127.0.0.1:4191/'+html+'?kind=king-focus&view=king'},session);
- await waitFor('document.querySelector("#king-crown .kc-opening")');
+ await waitFor('!!document.querySelector("#king-crown .kc-opening")');
  assert.equal(await ev('!document.querySelector(".ac-panel,.rp-history,.rp-reward,#admin-challenge-home")&&document.querySelector(".rp-toolbar a").getAttribute("href")==="/account/?page=rewards"'),true);
  await cdp('Page.navigate',{url:'http://127.0.0.1:4191/'+html+'?kind=opening-owner'},session);
  await waitFor('document.querySelector(".ra-mobile-switch option[value=king]")&&!document.querySelector(".ra-refresh").disabled');
