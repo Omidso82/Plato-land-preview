@@ -22,7 +22,7 @@ export function isFreshRead(updatedAt:number,now=Date.now(),ttl=20_000):boolean{
 
 /** The transport wrapper deliberately excludes all writes and unknown RPCs. */
 const READ_RPC_NAMES=new Set([
- 'rewards_king_state','rewards_king_opening_state','rewards_king_rewards_state','rewards_king_period','current_user_role','admin_list_site_users','weekly_game_poll_get',
+ 'rewards_king_state','rewards_king_results_access','rewards_king_results_grants','plato_king_public_summary','rewards_king_opening_state','rewards_king_rewards_state','rewards_king_period','current_user_role','admin_list_site_users','weekly_game_poll_get',
  'plato_temp_public_series3_active','plato_temp_public_archive_status','plato_temp_public_series1_archive','plato_temp_public_series4_active','plato_temp_public_series4_archive',
  'plato_public_prediction_series_status','plato_public_prediction_campaigns','plato_public_prediction_archive',
  'series4_public_prediction_campaigns','series4_public_features_status','series4_public_rules_video_key',

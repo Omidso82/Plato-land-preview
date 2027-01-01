@@ -15,7 +15,7 @@ insert into rewards.fixture_owner_permission values(1);
 -- Mirror production's required permission-row lock, not a pure stub.
 create function private.cm113_assert_owner() returns uuid language plpgsql as $$begin if current_setting('king.test_actor')<>'owner' then raise exception 'Owner required' using errcode='42501';end if;perform 1 from rewards.fixture_owner_permission where id=1 for share;return '00000000-0000-0000-0000-000000000099';end$$;
 insert into rewards.players select ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid from generate_series(1,8) i;
-create function rewards.cm154_members() returns table(member_id uuid,display_name text,plato_id text) language sql stable as $$ select id,'Player '||right(id::text,2),'P'||right(id::text,2) from rewards.players $$;
+create function rewards.cm154_members() returns table(member_id uuid,display_name text,plato_id text,account_id uuid,normalized_id text) language sql stable as $ select id,'Player '||right(id::text,2),'P'||right(id::text,2),id,lower('P'||right(id::text,2)) from rewards.players $;
 create function rewards.cm154_require_member() returns uuid language sql stable as $$ select ('00000000-0000-0000-0000-'||lpad(current_setting('king.test_actor'),12,'0'))::uuid $$;
 create function private.cm113_manual_target(p_plato text) returns table(player_id uuid,display_name text,normalized_id text) language sql as $$select member_id,display_name,plato_id from rewards.cm154_members() where plato_id=p_plato$$;
 create table rewards.activity_events(id uuid primary key default gen_random_uuid(),player_id uuid,event_type text,event_key text unique,occurred_at timestamptz,activity_date date,source_ref text,status text);
@@ -270,3 +270,64 @@ begin
  if exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='rewards' and c.relname like 'king_%' and c.relkind='r' and (not c.relrowsecurity or has_table_privilege('authenticated',c.oid,'select') or has_table_privilege('service_role',c.oid,'insert'))) then raise exception 'unsafe table';end if;
 end$$;
 select 'KING_R08_RANDOM_DAILY_CHAIN_PASS' as result;
+
+-- R11: dedicated operator access and public projection. New synthetic contest.
+create function rewards.current_actor() returns uuid language sql stable as $$ select case when current_setting('king.test_actor')='owner' then '00000000-0000-0000-0000-000000000099'::uuid else rewards.cm154_require_member() end $$;
+\ir ../supabase/migrations/20270102120000_king_home_result_operators.sql
+truncate rewards.king_opening_matches,rewards.king_opening_entries,rewards.king_daily_draws,rewards.king_requests,rewards.king_reigns,rewards.king_reward_payments;
+update rewards.king_opening set status='draft',match_day=null,rounds=null,drawn_at=null,drawn_by=null,winner_id=null,capacity=6;
+update rewards.king_settings set enabled=false,daily_capacity=5,rules='',win_min=5,win_max=7;
+update rewards.king_reward_policy set approved_at=null,approved_by=null,payments_enabled=false;
+begin;
+set local role anon;
+do $$begin if public.plato_king_public_summary() is not null then raise exception 'draft leaked';end if;end$$;
+rollback;
+do $$
+declare m rewards.king_opening_matches%rowtype; q rewards.king_requests%rowtype; k rewards.king_reigns%rowtype; gid uuid; n int; blocked bool; first_result uuid; first_revision integer; pub jsonb;
+begin
+ perform set_config('king.test_actor','owner',false);
+ perform set_config('king.test_day','2027-01-02',false);
+ perform public.rewards_king_opening_config('2027-01-03',6,'Fixture match rules',true);
+ perform public.rewards_king_reward_config(20,10,10,25,50,100,true);
+ if not public.rewards_king_results_grant('P32') then raise exception 'grant not created';end if;
+ if public.rewards_king_results_grant('P32') then raise exception 'duplicate grant';end if;
+ gid:=(public.rewards_king_results_grants()->0->>'id')::uuid;
+ for n in 1..6 loop perform set_config('king.test_actor',n::text,false);perform public.rewards_king_opening_join(true);end loop;
+ pub:=public.plato_king_public_summary();
+ if (pub->>'opening_count')::int<>6 or not(pub->>'can_join')::bool or pub ? 'entries' or pub ? 'matches' or pub ? 'rules' then raise exception 'public projection incorrect';end if;
+ perform set_config('king.test_actor','31',false);
+ if public.rewards_king_results_access() then raise exception 'ungranted access';end if;
+ blocked:=false;begin perform public.rewards_king_opening_state(true);exception when insufficient_privilege then blocked:=true;end;if not blocked then raise exception 'ungranted read';end if;
+ perform set_config('king.test_actor','32',false);
+ if not public.rewards_king_results_access() or jsonb_array_length(public.rewards_king_opening_state(true)->'entries')<>6 then raise exception 'delegate roster';end if;
+ blocked:=false;begin perform public.rewards_king_results_grant('P31');exception when insufficient_privilege then blocked:=true;end;if not blocked then raise exception 'delegate grant';end if;
+ blocked:=false;begin perform public.rewards_king_opening_draw();exception when insufficient_privilege then blocked:=true;end;if not blocked then raise exception 'delegate draw';end if;
+ blocked:=false;begin perform public.rewards_king_reward_config(1,1,1,1,1,1,true);exception when insufficient_privilege then blocked:=true;end;if not blocked then raise exception 'delegate reward config';end if;
+ perform set_config('king.test_actor','owner',false);perform set_config('king.test_day','2027-01-03',false);perform public.rewards_king_opening_draw();
+ perform set_config('king.test_actor','32',false);
+ select * into m from rewards.king_opening_matches where state='ready' order by round_no,position limit 1;
+ first_result:=m.id;first_revision:=m.revision;
+ perform public.rewards_king_opening_result(m.id,6,2,m.revision,null);
+ blocked:=false;begin perform public.rewards_king_opening_result(first_result,2,7,first_revision+1,'correction');exception when insufficient_privilege then blocked:=true;end;if not blocked then raise exception 'delegate correction';end if;
+ loop select * into m from rewards.king_opening_matches where state='ready' order by round_no,position limit 1;exit when not found;perform public.rewards_king_opening_result(m.id,5,2,m.revision,null);end loop;
+ if (select status from rewards.king_opening)<>'complete' or (select count(*) from rewards.king_opening_matches where state='played')<>5 then raise exception 'delegate progression';end if;
+ select * into k from rewards.king_reigns where ended_at is null;
+ if not exists(select 1 from rewards.audit_logs where actor_id='00000000-0000-0000-0000-000000000032' and action='king.opening_result') then raise exception 'delegate audit missing';end if;
+ perform set_config('king.test_actor','30',false);perform public.rewards_king_join('2027-01-04');
+ perform set_config('king.test_actor','29',false);perform public.rewards_king_join('2027-01-04');
+ perform set_config('king.test_actor','owner',false);perform set_config('king.test_day','2027-01-04',false);perform public.rewards_king_daily_draw('2027-01-04');
+ select * into q from rewards.king_requests where state='queued' order by position limit 1;
+ perform set_config('king.test_actor','32',false);
+ blocked:=false;begin perform public.rewards_king_resolve(q.id,k.id,'void',null,'not allowed');exception when insufficient_privilege then blocked:=true;end;if not blocked then raise exception 'delegate void';end if;
+ perform public.rewards_king_resolve(q.id,k.id,'challenger','3-7',null);
+ if (select player_id from rewards.king_reigns where ended_at is null)<>q.challenger_id then raise exception 'delegate daily transfer';end if;
+ perform set_config('king.test_actor','owner',false);perform public.rewards_king_results_revoke(gid);
+ perform set_config('king.test_actor','32',false);
+ if public.rewards_king_results_access() then raise exception 'revocation ineffective';end if;
+ blocked:=false;begin perform public.rewards_king_state(true);exception when insufficient_privilege then blocked:=true;end;if not blocked then raise exception 'revoked roster';end if;
+ select * into k from rewards.king_reigns where ended_at is null;
+ select * into q from rewards.king_requests where state='queued' order by position limit 1;
+ blocked:=false;begin perform public.rewards_king_resolve(q.id,k.id,'defender','5-3',null);exception when insufficient_privilege then blocked:=true;end;if not blocked then raise exception 'revoked result';end if;
+ if has_function_privilege('anon','public.rewards_king_results_grant(text)','execute') or has_function_privilege('service_role','public.rewards_king_results_access()','execute') or has_table_privilege('authenticated','rewards.king_result_operators','select') then raise exception 'unsafe operator ACL';end if;
+end$$;
+select 'KING_R11_OPERATOR_AND_PUBLIC_SUMMARY_PASS' as result;
