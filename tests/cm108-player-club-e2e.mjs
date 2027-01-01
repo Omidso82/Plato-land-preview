@@ -181,7 +181,7 @@ try{
  await cdp('Page.navigate',{url:'http://127.0.0.1:4191/'+html+'?kind=opening-owner'},session);
  await waitFor('document.querySelector(".ra-mobile-switch option[value=king]")&&!document.querySelector(".ra-refresh").disabled');
  await ev('(()=>{const s=document.querySelector(".ra-mobile-switch select");s.value="king";s.dispatchEvent(new Event("change",{bubbles:true}));})()');
- await waitFor('document.querySelector(".kc-bracket .kc-match form")');
+ await waitFor('!!document.querySelector(".kc-bracket .kc-match form")');
  assert.equal(await ev('document.querySelectorAll(".kc-match").length===3&&document.querySelectorAll(".kc-match form").length===1&&document.querySelector(".kc-match form button").disabled'),true);
  console.log('KING_R08_OPENING_BRACKET_UI_PASS: owner score controls and member opponent visible; future rounds waiting');
 
