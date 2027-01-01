@@ -47,5 +47,5 @@ function KingPanel({owner=false}:{owner?:boolean}){
  </>}
  </section>
 }
-export function KingPlayer({eligible}:{eligible:boolean}){const auth=useOptionalAuthProfile();return eligible&&auth?.authenticated?<KingPanel key={auth.userId??'member'}/>:null}
+export function KingPlayer({eligible}:{eligible:boolean}){const auth=useOptionalAuthProfile();return eligible&&auth?.sessionStatus==='signed-in'&&auth.userId?<KingPanel key={auth.userId}/>:null}
 export function KingOwner(){const auth=useOptionalAuthProfile();return auth?.authenticated&&!auth.roleLoading&&auth.role==='مالک کل'?<KingPanel owner key={auth.userId??'owner'}/>:null}
