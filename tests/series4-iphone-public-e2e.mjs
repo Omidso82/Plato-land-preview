@@ -29,7 +29,7 @@ async function waitForLoaded() { const until=Date.now()+45000; let state; while(
 async function screenshot(name) { const shot=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,fromSurface:true},sessionId); const path=`${outDir}/${name}.png`; await writeFile(path,Buffer.from(shot.data,'base64')); return path; }
 try {
  const created=await cdp('Target.createTarget',{url:'about:blank'});const attached=await cdp('Target.attachToTarget',{targetId:created.targetId,flatten:true});sessionId=attached.sessionId;
- const readonlyGuard=`(()=>{const original=window.fetch.bind(window);const safe=new Set(['plato_temp_public_series4_active','plato_temp_public_series4_archive','plato_public_prediction_archive','plato_public_prediction_series_status','plato_temp_public_archive_status','series4_public_prediction_campaigns','plato_temp_public_series3_active','tournament_knockout_public_index','tournament_public_experience','weekly_game_poll_get','rewards_challenge_public']);window.__r140BlockedWrites=[];window.fetch=(input,init={})=>{const u=new URL(typeof input==='string'?input:input.url,location.href);const method=String(init.method||(input instanceof Request?input.method:'GET')).toUpperCase();const rpc=u.pathname.match(/\\/rpc\\/([^/]+)$/)?.[1];if(u.hostname.endsWith('.supabase.co')&&!['GET','HEAD','OPTIONS'].includes(method)&&!(method==='POST'&&((rpc&&safe.has(rpc))||u.pathname==='/storage/v1/object/list/series3-slides'))){window.__r140BlockedWrites.push({method,path:u.pathname});return Promise.reject(new Error('R140 read-only browser guard blocked '+method+' '+u.pathname));}return original(input,init)}})()`;
+ const readonlyGuard=`(()=>{const original=window.fetch.bind(window);const safe=new Set(['plato_temp_public_series4_active','plato_temp_public_series4_archive','plato_public_prediction_archive','plato_public_prediction_series_status','plato_temp_public_archive_status','series4_public_prediction_campaigns','plato_temp_public_series3_active','tournament_knockout_public_index','tournament_public_experience','weekly_game_poll_get','rewards_challenge_public','plato_king_public_summary']);window.__r140BlockedWrites=[];window.fetch=(input,init={})=>{const u=new URL(typeof input==='string'?input:input.url,location.href);const method=String(init.method||(input instanceof Request?input.method:'GET')).toUpperCase();const rpc=u.pathname.match(/\\/rpc\\/([^/]+)$/)?.[1];if(u.hostname.endsWith('.supabase.co')&&!['GET','HEAD','OPTIONS'].includes(method)&&!(method==='POST'&&((rpc&&safe.has(rpc))||u.pathname==='/storage/v1/object/list/series3-slides'))){window.__r140BlockedWrites.push({method,path:u.pathname});return Promise.reject(new Error('R140 read-only browser guard blocked '+method+' '+u.pathname));}return original(input,init)}})()`;
  await cdp('Page.addScriptToEvaluateOnNewDocument',{source:readonlyGuard},sessionId);
  await cdp('Page.enable',{},sessionId); await cdp('Runtime.enable',{},sessionId); await cdp('Network.enable',{},sessionId);
  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:3,mobile:true,screenWidth:390,screenHeight:844},sessionId);
@@ -69,10 +69,11 @@ try {
  let manch=null, menchCards=[];
  const manchDeadline=Date.now()+15000;
  while(Date.now()<manchDeadline){
+  if(expectedMenchTab==='archive')await evaluate("(()=>{const archive=document.querySelector('details#temporary-archive');if(archive&&!archive.open)archive.querySelector('summary')?.click()})()");
   menchCards=await evaluate(`(()=>[...document.querySelectorAll('.tournament-directory__card')].flatMap(card=>{
    const a=[...card.querySelectorAll('a[href]')].find(a=>new URL(a.href).searchParams.get('tournament')==='${menchId}');
    return a?[{text:card.innerText,href:a.getAttribute('href'),status:card.querySelector('.tournament-directory__status')?.innerText,
-    state:card.dataset.state,tab:card.closest('[role=tabpanel]')?.id,visible:!card.closest('[role=tabpanel]')?.hidden}]:[];
+    state:card.dataset.state,tab:card.closest('[role=tabpanel]')?.id||card.closest('details#temporary-archive')?.id,visible:!card.closest('[role=tabpanel]')?.hidden&&(!card.closest('details')||card.closest('details').open)&&card.getClientRects().length>0}]:[];
   }))()`);
   manch=menchCards.length===1&&menchCards[0].tab==='temporary-'+expectedMenchTab&&menchCards[0].visible&&expectedMenchStates.includes(menchCards[0].state)?menchCards[0]:null;
   if(manch||!expectedMenchTab)break;
@@ -116,7 +117,8 @@ try {
    pass:experience?.status===manchRecord?.status&&experience?.registration_available===false&&displayedTime('شروع مسابقه: ',experience.starts_at)&&registrationMatches&&manchDetails.text.includes('ستاره خاموش')&&!manchDetails.registerAction,
    detail:{upcoming:experience?.registration_upcoming,available:experience?.registration_available,text:manchDetails.text.slice(0,1200)}});
  }
- await navigate(home.href);
+ // Start a real new document even when the previous route was already home.
+ if(await evaluate('location.href')===home.href){events.length=0;await cdp('Page.reload',{ignoreCache:true},sessionId);}else await navigate(home.href);
  const [announcementRows,tournamentRows]=await Promise.all([
    directoryRows('/rest/v1/plato_temp_upcoming_announcements',req=>req.visible==='eq.true'&&req.select?.split(',').includes('id')),
    directoryRows('/rest/v1/tournaments',req=>['id','status','game_type','starts_at'].every(field=>req.select?.split(',').includes(field)))

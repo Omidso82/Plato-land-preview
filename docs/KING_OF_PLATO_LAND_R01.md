@@ -34,3 +34,5 @@ The mobile fixture's three open campaigns expired at 2026-12-31 23:59 UTC and it
 - Acceptance: assert real two-card positions and same bottom at all viewport widths, hidden one-card full width, dedicated crown route, owner visibility write/read-back, SQL non-owner rejection and unchanged contest.
 
 - R12 verification: the existing Series 4 guest archive e2e still targeted the retired archive tab; it now opens the real collapsed archive (with legacy tab compatibility) and checks visibility, canonical link and actual navigation. No archive application data or route changed.
+
+- Legacy global guest test also opens the actual archive for completed Mench and checks the same visible canonical card and lifecycle, ensures a fresh homepage document for announcement source evidence, and allows only the exact existing STABLE public crown summary RPC in the fetch read-only guard. No write permission or application data changes.
