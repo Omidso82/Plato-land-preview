@@ -15,7 +15,7 @@ create function private.cm113_manual_target(p_plato text) returns table(player_i
 create table rewards.activity_events(id uuid primary key default gen_random_uuid(),player_id uuid,event_type text,event_key text unique,occurred_at timestamptz,activity_date date,source_ref text,status text);
 create table rewards.cm113_event_details(event_id uuid primary key,player_id uuid,public_title text,public_note text);
 create table rewards.test_ledger(id uuid primary key default gen_random_uuid(),player_id uuid,operation_key text unique,points bigint);
-create function rewards.post_delta(p_player uuid,p_key text,p_earned bigint,p_available bigint,p_reserved bigint,p_spent bigint,p_reason text,p_actor uuid,p_event uuid,p_version uuid) returns uuid language sql as $insert into rewards.test_ledger(player_id,operation_key,points) values(p_player,p_key,p_earned) returning id$;
+create function rewards.post_delta(p_player uuid,p_key text,p_earned bigint,p_available bigint,p_reserved bigint,p_spent bigint,p_reason text,p_actor uuid,p_event uuid,p_version uuid) returns uuid language sql as $$insert into rewards.test_ledger(player_id,operation_key,points) values(p_player,p_key,p_earned) returning id$$;
 \ir ../supabase/migrations/20270101150000_king_crown.sql
 DO $$
 declare state jsonb; old_king uuid; new_king uuid; first_id uuid; second_id uuid; i int; rejected boolean;
@@ -71,7 +71,7 @@ begin
  perform public.rewards_king_join('2027-01-05');
  if (public.rewards_king_state(false)->'my_request'->>'state')<>'queued' then raise exception 'former king cannot re-enter';end if;
 end $$;
-DO $
+DO $$
 declare k text; amt int; a uuid; b uuid; blocked boolean; n int;
 begin
  perform set_config('king.test_actor','owner',false);
@@ -97,6 +97,6 @@ begin
  if (select count(*) from rewards.king_reward_candidates() where kind in ('seven','fifteen','thirty'))<>3 then raise exception 'milestone calculation';end if;
  perform set_config('king.test_day', ((now() AT TIME ZONE 'Asia/Tehran')::date)::text,false);
  if jsonb_array_length(public.rewards_king_period(rewards.ac_day()-7,rewards.ac_day()))=0 then raise exception 'period empty';end if;
-end $;
+end $$;
 select 'KING_CROWN_POSTGRES_PASS' as result;
 select 'KING_R02_REWARDS_PASS' as result;

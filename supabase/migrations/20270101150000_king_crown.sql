@@ -119,7 +119,9 @@ begin
  if nullif(btrim(p_reason),'') is null or length(p_reason)>500 then raise exception 'king_reason_required'; end if;
  update rewards.king_requests set state='void',defender_reign=k.id,reason=btrim(p_reason),resolved_at=clock_timestamp(),resolved_by=actor where id=q.id;
  else
- if p_score is null or p_score !~ '^[0-7]-[0-7]
+ if p_score is null or p_score !~ '^[0-7]-[0-7]$' or cfg.win_min is null or cfg.win_max is null then raise exception 'king_score_required'; end if;
+ pts:=string_to_array(p_score,'-'); a:=pts[1]::integer; b:=pts[2]::integer;
+ if (p_action='defender' and not (a between cfg.win_min and cfg.win_max and b<cfg.win_min)) or (p_action='challenger' and not (b between cfg.win_min and cfg.win_max and a<cfg.win_min)) then raise exception 'king_invalid_score'; end if;
  if q.challenger_id=k.player_id then raise exception 'king_self_match'; end if;
  if not exists(select 1 from rewards.cm154_members() where member_id=q.challenger_id) or not exists(select 1 from rewards.cm154_members() where member_id=k.player_id) then raise exception 'king_inactive_player'; end if;
  winner:=case when p_action='defender' then k.player_id else q.challenger_id end; at_time:=clock_timestamp();
@@ -135,10 +137,9 @@ begin
 end $$;
 revoke all on function public.rewards_king_state(boolean),public.rewards_king_join(date),public.rewards_king_cancel(uuid),public.rewards_king_config(boolean,integer,text),public.rewards_king_start(text),public.rewards_king_resolve(uuid,uuid,text,text,text) from public,anon,authenticated;
 grant execute on function public.rewards_king_state(boolean),public.rewards_king_join(date),public.rewards_king_cancel(uuid),public.rewards_king_config(boolean,integer,text),public.rewards_king_start(text),public.rewards_king_resolve(uuid,uuid,text,text,text) to authenticated;
-
 -- Configurable match scoring, with no silent assumption of league rules.
 create function public.rewards_king_score_config(p_min integer,p_max integer) returns void
-language plpgsql security definer set search_path='pg_catalog' as $
+language plpgsql security definer set search_path='pg_catalog' as $$
 declare actor uuid:=private.cm113_assert_owner();
 begin
  perform 1 from rewards.king_settings for update;
@@ -146,7 +147,7 @@ begin
  if exists(select 1 from rewards.king_settings where enabled) or exists(select 1 from rewards.king_requests where state in ('queued','played')) then raise exception 'king_score_policy_locked'; end if;
  update rewards.king_settings set win_min=p_min,win_max=p_max;
  insert into rewards.audit_logs(actor_id,action,entity_type,reason,details) values(actor,'king.score_config','king_settings','Owner confirmed match score rule',jsonb_build_object('min',p_min,'max',p_max));
-end $;
+end $$;
 create table rewards.king_reward_policy (
  singleton boolean primary key default true check(singleton),
  approved_at timestamptz, approved_by uuid, payments_enabled boolean not null default false,
@@ -168,7 +169,7 @@ alter table rewards.king_reward_policy enable row level security;
 alter table rewards.king_reward_payments enable row level security;
 revoke all on rewards.king_reward_policy,rewards.king_reward_payments from public,anon,authenticated;
 create function public.rewards_king_reward_config(p_capture integer,p_defense integer,p_three integer,p_seven integer,p_fifteen integer,p_thirty integer,p_payments boolean) returns void
-language plpgsql security definer set search_path='pg_catalog' as $
+language plpgsql security definer set search_path='pg_catalog' as $$
 declare actor uuid:=private.cm113_assert_owner(); cfg rewards.king_reward_policy%rowtype;
 begin
  perform 1 from rewards.king_settings for update;
@@ -182,11 +183,11 @@ begin
   update rewards.king_reward_policy set capture=p_capture,defense=p_defense,three_defenses=p_three,seven_days=p_seven,fifteen_days=p_fifteen,thirty_days=p_thirty,payments_enabled=p_payments,approved_at=case when p_payments then clock_timestamp() end,approved_by=case when p_payments then actor end;
  end if;
  insert into rewards.audit_logs(actor_id,action,entity_type,reason,details) values(actor,'king.reward_config','king_reward_policy','Owner reward configuration',jsonb_build_object('payments_enabled',p_payments,'amounts',array[p_capture,p_defense,p_three,p_seven,p_fifteen,p_thirty]));
-end $;
+end $$;
 -- One entitlement per capture, each defense, one three-defense bonus per reign,
 -- and each elapsed-time milestone once per continuous reign. Inaugural champion included.
 create function rewards.king_reward_candidates() returns table(award_key text,player_id uuid,display_name text,plato_id text,kind text,points integer,earned_at timestamptz)
-language sql stable set search_path='pg_catalog' as $
+language sql stable set search_path='pg_catalog' as $$
  with cfg as (select * from rewards.king_reward_policy where approved_at is not null),
  all_awards as (
  select 'capture:'||r.id::text as award_key,r.player_id,r.display_name,r.plato_id,'capture'::text as kind,c.capture as points,r.started_at as earned_at
@@ -205,18 +206,18 @@ language sql stable set search_path='pg_catalog' as $
  from rewards.king_reigns r cross join cfg c cross join lateral (values('seven',7,c.seven_days),('fifteen',15,c.fifteen_days),('thirty',30,c.thirty_days)) m(kind,days,points)
  where r.started_at>=c.approved_at and coalesce(r.ended_at,now())>=r.started_at+make_interval(hours=>m.days*24)
  ) select * from all_awards where points>0
-$;
+$$;
 revoke all on function rewards.king_reward_candidates() from public,anon,authenticated;
 create function public.rewards_king_rewards_state() returns jsonb
-language plpgsql stable security definer set search_path='pg_catalog' as $
+language plpgsql stable security definer set search_path='pg_catalog' as $$
 begin
  perform private.cm113_assert_owner();
  return jsonb_build_object('policy',(select jsonb_build_object('approved',approved_at is not null,'payments_enabled',payments_enabled,'capture',capture,'defense',defense,'three',three_defenses,'seven',seven_days,'fifteen',fifteen_days,'thirty',thirty_days) from rewards.king_reward_policy),
  'pending',coalesce((select jsonb_agg(z order by z.earned_at,z.award_key) from (select c.award_key,c.display_name,c.plato_id,c.kind,c.points,c.earned_at from rewards.king_reward_candidates() c where not exists(select 1 from rewards.king_reward_payments p where p.award_key=c.award_key) order by c.earned_at,c.award_key limit 100) z),'[]'::jsonb),
  'paid',coalesce((select jsonb_agg(z order by z.paid_at desc) from (select p.award_key,c.display_name,c.plato_id,c.kind,p.points,p.paid_at from rewards.king_reward_payments p join rewards.king_reward_candidates() c on c.award_key=p.award_key order by p.paid_at desc limit 100) z),'[]'::jsonb));
-end $;
+end $$;
 create function public.rewards_king_reward_pay(p_key text,p_expected_points integer) returns uuid
-language plpgsql security definer set search_path='pg_catalog' as $
+language plpgsql security definer set search_path='pg_catalog' as $$
 declare actor uuid:=private.cm113_assert_owner(); a record; eid uuid; tid uuid; prior rewards.king_reward_payments%rowtype;
 begin
  perform 1 from rewards.king_settings for update;
@@ -236,10 +237,10 @@ begin
  insert into rewards.king_reward_payments(award_key,player_id,points,actor,transaction_id) values(p_key,a.player_id,a.points,actor,tid);
  insert into rewards.audit_logs(actor_id,action,entity_type,entity_id,reason,details) values(actor,'king.reward_pay','point_transaction',tid,'Owner confirmed crown award',jsonb_build_object('award_key',p_key,'points',a.points,'player_id',a.player_id));
  return tid;
-end $;
+end $$;
 -- Explicit completed calendar interval, Tehran midnight; ties share a rank.
 create function public.rewards_king_period(p_start date,p_end date) returns jsonb
-language plpgsql stable security definer set search_path='pg_catalog' as $
+language plpgsql stable security definer set search_path='pg_catalog' as $$
 declare a timestamptz; b timestamptz;
 begin
  perform private.cm113_assert_owner();
@@ -250,26 +251,7 @@ begin
  select (array_agg(r.display_name order by r.started_at desc))[1] as name,(array_agg(r.plato_id order by r.started_at desc))[1] as plato,
  sum(extract(epoch from least(coalesce(r.ended_at,b),b)-greatest(r.started_at,a)))::bigint as seconds
  from rewards.king_reigns r where r.started_at<b and coalesce(r.ended_at,b)>a group by r.player_id) totals) z),'[]'::jsonb);
-end $;
+end $$;
 revoke all on function public.rewards_king_score_config(integer,integer),public.rewards_king_reward_config(integer,integer,integer,integer,integer,integer,boolean),public.rewards_king_rewards_state(),public.rewards_king_reward_pay(text,integer),public.rewards_king_period(date,date) from public,anon,authenticated;
 grant execute on function public.rewards_king_score_config(integer,integer),public.rewards_king_reward_config(integer,integer,integer,integer,integer,integer,boolean),public.rewards_king_rewards_state(),public.rewards_king_reward_pay(text,integer),public.rewards_king_period(date,date) to authenticated;
-commit;
- or cfg.win_min is null or cfg.win_max is null then raise exception 'king_score_required'; end if;
- pts:=string_to_array(p_score,'-'); a:=pts[1]::integer; b:=pts[2]::integer;
- if (p_action='defender' and not (a between cfg.win_min and cfg.win_max and b<cfg.win_min)) or (p_action='challenger' and not (b between cfg.win_min and cfg.win_max and a<cfg.win_min)) then raise exception 'king_invalid_score'; end if;
- if q.challenger_id=k.player_id then raise exception 'king_self_match'; end if;
- if not exists(select 1 from rewards.cm154_members() where member_id=q.challenger_id) or not exists(select 1 from rewards.cm154_members() where member_id=k.player_id) then raise exception 'king_inactive_player'; end if;
- winner:=case when p_action='defender' then k.player_id else q.challenger_id end; at_time:=clock_timestamp();
- update rewards.king_requests set state='played',defender_reign=k.id,winner_id=winner,score=btrim(p_score),resolved_at=at_time,resolved_by=actor where id=q.id;
- if winner=q.challenger_id then
- update rewards.king_reigns set ended_at=at_time where id=k.id;
- insert into rewards.king_reigns(player_id,display_name,plato_id,started_at) values(winner,q.challenger_name,q.challenger_plato,at_time);
- -- A new champion may already have registered for tomorrow; no self-play.
- update rewards.king_requests set state='void',reason='New crown holder; no self-match',resolved_at=at_time,resolved_by=actor where challenger_id=winner and state='queued';
- end if;
- end if;
- insert into rewards.audit_logs(actor_id,action,entity_type,entity_id,reason,details) values(actor,'king.resolve','king_request',q.id,case when p_action='void' then btrim(p_reason) else 'Confirmed result' end,jsonb_build_object('action',p_action,'score',p_score,'defender_reign',k.id,'winner',winner));
-end $$;
-revoke all on function public.rewards_king_state(boolean),public.rewards_king_join(date),public.rewards_king_cancel(uuid),public.rewards_king_config(boolean,integer,text),public.rewards_king_start(text),public.rewards_king_resolve(uuid,uuid,text,text,text) from public,anon,authenticated;
-grant execute on function public.rewards_king_state(boolean),public.rewards_king_join(date),public.rewards_king_cancel(uuid),public.rewards_king_config(boolean,integer,text),public.rewards_king_start(text),public.rewards_king_resolve(uuid,uuid,text,text,text) to authenticated;
 commit;
