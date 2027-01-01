@@ -229,6 +229,8 @@ try{
  await waitFor('document.querySelector("#king-crown .kc-opening")');
  assert.equal(await ev('!document.querySelector(".ac-panel,.rp-history,.rp-reward,#admin-challenge-home")&&document.querySelector(".rp-toolbar a").getAttribute("href")==="/account/?page=rewards"'),true);
  await cdp('Page.navigate',{url:'http://127.0.0.1:4191/'+html+'?kind=opening-owner'},session);
+ await waitFor('document.querySelector(".ra-mobile-switch option[value=king]")&&!document.querySelector(".ra-refresh").disabled');
+ await ev('[...document.querySelectorAll(".ra-nav-item")].find(b=>b.textContent.includes("پادشاه پلاتولند")).click()');
  await waitFor('document.querySelector("[role=switch][aria-label=\\"نمایش پادشاه در صفحه اصلی\\"]")?.getAttribute("aria-checked")==="true"');
  await ev('document.querySelector("[role=switch][aria-label=\\"نمایش پادشاه در صفحه اصلی\\"]").click()');
  await waitFor('document.querySelector("[role=switch][aria-label=\\"نمایش پادشاه در صفحه اصلی\\"]")?.getAttribute("aria-checked")==="false"');
