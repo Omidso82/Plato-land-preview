@@ -1,0 +1,46 @@
+name: Club award batch candidate CI
+on:
+  push:
+    branches:
+      - feat/club-award-batch-20270101
+    paths:
+      - 'tests/club-award-batch/**'
+      - 'src/RewardsOwnerBatch.tsx'
+      - 'src/RewardsH19.tsx'
+      - '.github/workflows/club-award-batch-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only-password
+          POSTGRES_DB: fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Run isolated synthetic batch SQL
+        env:
+          PGPASSWORD: fixture-only-password
+        run: psql -h 127.0.0.1 -U postgres -d fixture -v ON_ERROR_STOP=1 -f tests/club-award-batch/fixture.sql
+  typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
