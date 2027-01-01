@@ -331,3 +331,22 @@ begin
  if has_function_privilege('anon','public.rewards_king_results_grant(text)','execute') or has_function_privilege('service_role','public.rewards_king_results_access()','execute') or has_table_privilege('authenticated','rewards.king_result_operators','select') then raise exception 'unsafe operator ACL';end if;
 end$$;
 select 'KING_R11_OPERATOR_AND_PUBLIC_SUMMARY_PASS' as result;
+
+\ir ../supabase/migrations/20270102130000_king_home_visibility.sql
+do $$
+declare before_state jsonb; after_state jsonb; blocked boolean;
+begin
+ perform set_config('king.test_actor','owner',false);
+ before_state:=public.rewards_king_opening_state(true);
+ if not public.rewards_king_home_visibility() or public.plato_king_public_summary() is null then raise exception 'default crown home hidden';end if;
+ if public.rewards_king_set_home_visibility(false) or public.plato_king_public_summary() is not null then raise exception 'hide failed';end if;
+ after_state:=public.rewards_king_opening_state(true);
+ if before_state<>after_state then raise exception 'visibility changed opening';end if;
+ perform set_config('king.test_actor','32',false);
+ blocked:=false;begin perform public.rewards_king_set_home_visibility(true);exception when insufficient_privilege then blocked:=true;end;if not blocked then raise exception 'nonowner visibility mutation';end if;
+ blocked:=false;begin perform public.rewards_king_home_visibility();exception when insufficient_privilege then blocked:=true;end;if not blocked then raise exception 'nonowner visibility read';end if;
+ perform set_config('king.test_actor','owner',false);
+ if not public.rewards_king_set_home_visibility(true) or public.plato_king_public_summary() is null then raise exception 'show failed';end if;
+ if has_function_privilege('anon','public.rewards_king_set_home_visibility(boolean)','execute') or has_function_privilege('service_role','public.rewards_king_home_visibility()','execute') then raise exception 'unsafe visibility ACL';end if;
+end$$;
+select 'KING_R12_HOME_VISIBILITY_PASS' as result;
