@@ -149,3 +149,114 @@ begin
  if exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='rewards' and c.relname like 'king_%' and c.relkind='r' and has_table_privilege('service_role',c.oid,'insert')) then raise exception 'service role table write';end if;
 end $q$;
 select 'KING_R02_REWARDS_PASS' as result;
+
+-- R08 uses a fresh synthetic contest after the earlier regression suite.
+truncate rewards.king_requests,rewards.king_reigns,rewards.king_reward_payments;
+truncate rewards.test_ledger,rewards.activity_events,rewards.cm113_event_details;
+update rewards.king_settings set enabled=false,win_min=null,win_max=null,rules='',daily_capacity=5;
+update rewards.king_reward_policy set approved_at=null,approved_by=null,payments_enabled=false;
+insert into rewards.players select ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid from generate_series(9,32) i;
+\ir ../supabase/migrations/20270102100000_king_opening_daily_draw.sql
+DO $$
+declare n int; i int; sz int; total int; m rewards.king_opening_matches%rowtype; parent rewards.king_opening_matches%rowtype; first_move boolean; original uuid; final_winner uuid; rejected boolean; random_seen boolean:=false; seeds uuid[];
+begin
+ for n in 2..32 loop
+  truncate rewards.king_opening_matches,rewards.king_opening_entries,rewards.king_daily_draws,rewards.king_requests,rewards.king_reigns,rewards.king_reward_payments;
+  update rewards.king_opening set status='draft',match_day=null,rounds=null,drawn_at=null,drawn_by=null,winner_id=null,capacity=6;
+  update rewards.king_settings set enabled=false,daily_capacity=5,rules='',win_min=5,win_max=7;
+  update rewards.king_reward_policy set approved_at=null,approved_by=null,payments_enabled=false;
+  perform set_config('king.test_actor','owner',false);
+  perform set_config('king.test_day','2027-01-02',false);
+  perform public.rewards_king_opening_config('2027-01-03',n,'5–7 versus 0–4',true);
+  perform public.rewards_king_reward_config(20,10,10,25,50,100,true);
+  rejected:=false;begin perform public.rewards_king_start('P01');exception when others then if sqlerrm='king_opening_required' then rejected:=true;else raise;end if;end;
+  if not rejected then raise exception 'manual crown bypass';end if;
+  for i in 1..n loop
+   perform set_config('king.test_actor',i::text,false);
+   perform public.rewards_king_opening_join(true);
+  end loop;
+  perform set_config('king.test_actor','1',false);
+  perform public.rewards_king_opening_join(true);
+  perform public.rewards_king_opening_join(false);
+  perform public.rewards_king_opening_join(true);
+  if (select count(*) from rewards.king_opening_entries where cancelled_at is null)<>n then raise exception 'opening registration duplicate';end if;
+  if n<32 then
+   perform set_config('king.test_actor',(n+1)::text,false);
+   rejected:=false;begin perform public.rewards_king_opening_join(true);exception when others then if sqlerrm='king_full' then rejected:=true;else raise;end if;end;
+   if not rejected then raise exception 'opening capacity exceeded';end if;
+  end if;
+  rejected:=false;begin perform public.rewards_king_opening_draw();exception when insufficient_privilege then rejected:=true;end;if not rejected then raise exception 'delegate draw accepted';end if;
+  perform set_config('king.test_actor','owner',false);
+  rejected:=false;begin perform public.rewards_king_opening_draw();exception when others then if sqlerrm='king_draw_not_ready' then rejected:=true;else raise;end if;end;
+  if not rejected then raise exception 'early opening draw';end if;
+  perform set_config('king.test_day','2027-01-03',false);
+  perform public.rewards_king_opening_draw();
+  rejected:=false;begin perform public.rewards_king_opening_draw();exception when others then if sqlerrm='king_draw_already_done' then rejected:=true;else raise;end if;end;
+  if not rejected then raise exception 'opening redraw';end if;
+  sz:=2;while sz<n loop sz:=sz*2;end loop;
+  if (select count(*) from rewards.king_opening_matches)<>sz-1 or (select count(*) from rewards.king_opening_matches where state='bye')<>sz-n then raise exception 'wrong bracket size/byes n=%',n;end if;
+  if (select count(distinct x) from (select a x from rewards.king_opening_matches where round_no=1 union all select b from rewards.king_opening_matches where round_no=1) z where x is not null)<>n then raise exception 'missing or duplicated seed n=%',n;end if;
+  select array_agg(a order by position) into seeds from rewards.king_opening_matches where round_no=1;
+  if seeds is distinct from (select array_agg(x order by x) from unnest(seeds) x) then random_seen:=true;end if;
+  first_move:=true;
+  loop
+   select * into m from rewards.king_opening_matches where state='ready' order by round_no,position limit 1;
+   exit when not found;
+   if first_move then
+    rejected:=false;begin perform public.rewards_king_opening_result(m.id,5,5,m.revision,null);exception when others then if sqlerrm='king_invalid_score' then rejected:=true;else raise;end if;end;
+    if not rejected then raise exception 'invalid opening score accepted';end if;
+   end if;
+   perform public.rewards_king_opening_result(m.id,5+(m.position%3),2,m.revision,null);
+   if first_move and m.round_no<(select rounds from rewards.king_opening) then
+    original:=m.a;
+    rejected:=false;begin perform public.rewards_king_opening_result(m.id,3,7,m.revision,'stale');exception when others then if sqlerrm='king_stale_match' then rejected:=true;else raise;end if;end;
+    if not rejected then raise exception 'stale opening result accepted';end if;
+    perform public.rewards_king_opening_result(m.id,3,7,m.revision+1,'Fixture correction before next result');
+    select * into strict parent from rewards.king_opening_matches where round_no=m.round_no+1 and position=(m.position+1)/2;
+    if (case when m.position%2=1 then parent.a else parent.b end) is distinct from m.b then raise exception 'correction did not advance new winner';end if;
+   end if;
+   first_move:=false;
+  end loop;
+  select winner_id into final_winner from rewards.king_opening;
+  if (select status from rewards.king_opening)<>'complete' or (select count(*) from rewards.king_opening_matches where state='played')<>n-1 or (select count(*) from rewards.king_reigns where ended_at is null)<>1 or not (select enabled from rewards.king_settings) then raise exception 'automatic final failed n=%',n;end if;
+  if (select player_id from rewards.king_reigns where ended_at is null) is distinct from final_winner then raise exception 'wrong first king';end if;
+  if exists(select 1 from rewards.king_reward_payments) or exists(select 1 from rewards.test_ledger) then raise exception 'automatic payout';end if;
+ end loop;
+ if not random_seen then raise exception 'all opening seeds sorted';end if;
+end$$;
+select 'KING_R08_ALL_BRACKETS_2_TO_32_PASS' as result;
+DO $$
+declare first_crown uuid; active_player uuid; q record; v record; next_id uuid; r jsonb; blocked boolean; i int:=0; next_king uuid;
+begin
+ perform set_config('king.test_actor','owner',false);
+ select id,player_id into first_crown,active_player from rewards.king_reigns where ended_at is null;
+ for v in select id from rewards.players where id<>active_player order by id limit 5 loop
+  perform set_config('king.test_actor',right(v.id::text,2)::int::text,false);
+  perform public.rewards_king_join('2027-01-04');
+ end loop;
+ perform set_config('king.test_actor','owner',false);
+ blocked:=false;begin perform public.rewards_king_daily_draw('2027-01-04');exception when others then if sqlerrm='king_draw_not_ready' then blocked:=true;else raise;end if;end;
+ if not blocked then raise exception 'early daily draw';end if;
+ perform set_config('king.test_day','2027-01-04',false);
+ if public.rewards_king_state(true)->'next'<>'null'::jsonb then raise exception 'undrawn queue exposed as next';end if;
+ select id into next_id from rewards.king_requests where state='queued' order by position limit 1;
+ blocked:=false;begin perform public.rewards_king_resolve(next_id,first_crown,'challenger','3-5',null);exception when others then if sqlerrm='king_draw_required' then blocked:=true;else raise;end if;end;
+ if not blocked then raise exception 'undrawn queue result accepted';end if;
+ perform public.rewards_king_daily_draw('2027-01-04');
+ if (select array_agg(position order by position) from rewards.king_requests where day='2027-01-04' and state='queued')<>array[1,2,3,4,5] then raise exception 'daily draw positions wrong';end if;
+ blocked:=false;begin perform public.rewards_king_daily_draw('2027-01-04');exception when others then if sqlerrm='king_draw_already_done' then blocked:=true;else raise;end if;end;
+ if not blocked then raise exception 'daily redraw accepted';end if;
+ for q in select id,challenger_id,position from rewards.king_requests where day='2027-01-04' and state='queued' order by position loop
+  r:=public.rewards_king_state(true);
+  if r->'next'->>'id'<>q.id::text then raise exception 'daily queue wrong';end if;
+  next_king:=(r->'king'->>'id')::uuid;
+  perform public.rewards_king_resolve(q.id,next_king,'challenger','3-7',null);
+  if (select player_id from rewards.king_reigns where ended_at is null)<>q.challenger_id then raise exception 'daily transfer wrong';end if;
+  i:=i+1;
+ end loop;
+ if i<>5 or (select count(*) from rewards.king_reigns)<>6 then raise exception 'daily progression failed';end if;
+ if exists(select 1 from rewards.king_reward_payments) or exists(select 1 from rewards.test_ledger) then raise exception 'automatic payout';end if;
+ if exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'rewards_king_%' and (has_function_privilege('anon',p.oid,'execute') or has_function_privilege('service_role',p.oid,'execute'))) then raise exception 'unsafe RPC';end if;
+ if exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='rewards' and c.relname like 'king_%' and c.relkind='r' and (not c.relrowsecurity or has_table_privilege('authenticated',c.oid,'select') or has_table_privilege('service_role',c.oid,'insert'))) then raise exception 'unsafe table';end if;
+end$$;
+select 'KING_R08_RANDOM_DAILY_CHAIN_PASS' as result;
