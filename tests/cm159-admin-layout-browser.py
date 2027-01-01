@@ -23,6 +23,7 @@ def verify(browser):
    elif u.path=='/rest/v1/rpc/current_user_role':result='owner'
    elif u.path=='/rest/v1/rpc/rewards_manage_requests':result=[{'request_id':'fixture-prize-1','reward_name':'Fixture reward','plato_id':'TEST_1','status':'pending','points':100,'created_at':'2026-12-31T12:00:00Z'},{'request_id':'fixture-prize-2','reward_name':'Fixture completed','plato_id':'TEST_2','status':'delivered','points':100,'created_at':'2026-12-30T12:00:00Z'}]
    elif u.path=='/rest/v1/rpc/rewards_challenge_owner_state':result={'month_start':'2026-12-22','month_end':'2027-01-20','prizes':[{'id':'fixture-wheel-1','name':'Fixture wheel','plato_id':'TEST_3','kind':'bronze','role':'admin','pip':1,'earned_day':'2026-12-31','delivered':False}]}
+   elif u.path=='/rest/v1/rpc/rewards_pip_owner_state':result={'pending_count':0,'available':0,'reserved':0,'spent':0,'earned':0,'credits':[],'requests':[]}
    elif u.path=='/rest/v1/rpc/rewards_manager_capabilities':result=[{'permission_key':'requests.review'},{'permission_key':'requests.deliver'}]
    else:result=[]
    r.fulfill(json=result,headers=headers);return

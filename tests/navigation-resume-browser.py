@@ -9,7 +9,7 @@ with tempfile.TemporaryDirectory(prefix='navigation-resume-') as tmp:
     for name in ('navigationResume.ts','navigationPosition.ts','navigationResumeState.js'):
         shutil.copy(ROOT/'src'/name,src/name)
     (t/'node_modules').symlink_to(ROOT/'node_modules',target_is_directory=True)
-    (t/'index.html').write_text('<html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/src/main.tsx"></script></html>')
+    (t/'index.html').write_text('<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/src/main.tsx"></script></html>')
     (src/'AuthProfileContext.tsx').write_text("""import React,{createContext,useContext,useState} from 'react';
 const Auth=createContext<any>(null);
 export const useOptionalAuthProfile=()=>useContext(Auth);
@@ -20,7 +20,7 @@ export function Mock({children}:{children:React.ReactNode}){
 }""")
     (src/'main.tsx').write_text("""import React,{useEffect,useState} from 'react';import{createRoot}from'react-dom/client';
 import{Mock}from'./AuthProfileContext';import{NavigationResume,useResumeChoice,useTransientView,isChoice,isBoolean}from'./navigationResume';
-import{beginPositionRefresh}from'./navigationPosition';
+import{beginPositionRefresh,positionRestorePending}from'./navigationPosition';(window as any).__fixturePending=positionRestorePending;
 function Item(){const[tab,setTab]=useResumeChoice<string>('fixture-tab','overview',isChoice(['overview','results']));
  const[open,setOpen]=useResumeChoice<boolean>('fixture-card',false,isBoolean);
  const[privateText,setPrivate]=useTransientView<string>('fixture-private','');
@@ -54,9 +54,10 @@ createRoot(document.getElementById('root')!).render(<Mock><NavigationResume/><Pa
                 page.get_by_role('button',name='Refresh').click()
                 expect(page.locator('#tab')).to_have_text('results');expect(page.locator('#card')).to_have_text('open')
                 expect(page.get_by_label('Private search')).to_have_value('private-fixture')
+                page.wait_for_function('!window.__fixturePending()')
                 page.evaluate('window.scrollTo(0,1200)')
                 page.wait_for_function('window.scrollY > 1000')
-                page.wait_for_timeout(400)
+                page.wait_for_function("Object.keys(sessionStorage).filter(k=>k.endsWith(':position')).some(k=>JSON.parse(sessionStorage.getItem(k)).y>1000)")
                 page.reload()
                 expect(page.locator('#tab')).to_have_text('results');expect(page.locator('#card')).to_have_text('open')
                 expect(page.get_by_label('Private search')).to_have_value('')
