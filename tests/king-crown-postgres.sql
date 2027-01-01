@@ -47,11 +47,11 @@ begin
  perform set_config('king.test_day','2027-01-02',true);
  if (public.rewards_king_state(true)->>'enabled')::boolean then raise exception 'unexpected activation';end if;
  if (public.rewards_king_rewards_state()->'policy'->>'payments_enabled')::boolean then raise exception 'unexpected payout';end if;
- perform public.rewards_king_period((now() at time zone 'Asia/Tehran')::date-7,(now() at time zone 'Asia/Tehran')::date);
+ perform public.rewards_king_period('2027-01-01','2027-01-02');
  perform set_config('king.test_actor','2',true);
  begin perform public.rewards_king_state(true); raise exception 'member owner read accepted';exception when insufficient_privilege then null;end;
  begin perform public.rewards_king_rewards_state(); raise exception 'member reward read accepted';exception when insufficient_privilege then null;end;
- begin perform public.rewards_king_period((now() at time zone 'Asia/Tehran')::date-7,(now() at time zone 'Asia/Tehran')::date); raise exception 'member period read accepted';exception when insufficient_privilege then null;end;
+ begin perform public.rewards_king_period('2027-01-01','2027-01-02'); raise exception 'member period read accepted';exception when insufficient_privilege then null;end;
  if (public.rewards_king_state(false)->>'enabled')::boolean then raise exception 'member state failed';end if;
 end $;
 rollback;
