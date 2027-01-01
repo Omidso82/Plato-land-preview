@@ -1,0 +1,33 @@
+name: Club award actual CM113 integration
+on:
+  push:
+    branches:
+      - feat/club-award-batch-20270101
+    paths:
+      - 'tests/club-award-batch-real/**'
+      - '.github/workflows/club-award-batch-real.yml'
+permissions:
+  contents: read
+jobs:
+  actual-cm113:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only-password
+          POSTGRES_DB: fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Run actual CM113 body integration on synthetic PostgreSQL
+        env:
+          PGPASSWORD: fixture-only-password
+        run: psql -h 127.0.0.1 -U postgres -d fixture -v ON_ERROR_STOP=1 -f tests/club-award-batch-real/fixture.sql
