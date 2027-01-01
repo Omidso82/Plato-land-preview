@@ -36,3 +36,8 @@ The mobile fixture's three open campaigns expired at 2026-12-31 23:59 UTC and it
 - R12 verification: the existing Series 4 guest archive e2e still targeted the retired archive tab; it now opens the real collapsed archive (with legacy tab compatibility) and checks visibility, canonical link and actual navigation. No archive application data or route changed.
 
 - Legacy global guest test also opens the actual archive for completed Mench and checks the same visible canonical card and lifecycle, ensures a fresh homepage document for announcement source evidence, and allows only the exact existing STABLE public crown summary RPC in the fetch read-only guard. No write permission or application data changes.
+
+## R13 — 2027-01-01 — independent player-facing sections (candidate)
+- Owner screenshots revealed the ordinary club still mounted AdminChallengePlayer and KingPlayer, and crown-only navigation incorrectly offered a return to the club. The R12 dedicated crown path and wheel home dialog were already functional.
+- Remove those two components only from the ordinary player club. Crown-only view has a single return to homepage; dedicated URL and legacy anchor remain compatible. Wheel remains accessible in its existing homepage dialog, including operator actions. Club wallet, pip wallet, history, community, rewards, and owner/admin sections remain intact.
+- Regression assertions: authenticated ordinary club contains wallet/history/rewards and no crown/wheel DOM or related RPCs; crown member/opening/operator fixtures navigate directly to dedicated view; only homepage back link in crown. No database or competition data changes. IR release gates and live read-back are required before claiming deployed.
