@@ -45,7 +45,7 @@ const rowsOf=(v:unknown):Row[]=>Array.isArray(v)?v.filter((x):x is Row=>!!x&&typ
 const numberText=(v:unknown)=>typeof v==='number'?new Intl.NumberFormat('fa-IR').format(v):shown(v);
 function dateTimeText(v:unknown){if(typeof v!=='string')return shown(v);const date=new Date(v);if(!Number.isFinite(date.getTime()))return shown(v);return new Intl.DateTimeFormat('fa-IR',{calendar:'gregory',timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date)+' (تهران)';}
 const adminGroups:Array<{label:string;ids:AdminTab[]}>= [
- {label:'چالش روزانه',ids:['challenge']},
+ {label:'چالش‌ها و رقابت‌ها',ids:['challenge','king']},
  {label:'مدیریت امتیاز و جوایز',ids:['rules','budgets','catalog','requests','delivery']},
  {label:'فعالیت‌ها و گزارش‌ها',ids:['reviews','jobs','reports']},
  {label:'اعضا و دسترسی‌ها',ids:['members','tiers','identity','permissions','security']},
