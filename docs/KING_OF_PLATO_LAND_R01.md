@@ -32,3 +32,5 @@ The mobile fixture's three open campaigns expired at 2026-12-31 23:59 UTC and it
 - Owner-only audited homepage visibility control; default shown, hidden means only homepage tile disappears; no change to the opening, results, membership or actual registration. Server public RPC suppresses hidden summary. No real toggle or data change performed by migration.
 - Live baseline before work: opening 2027-01-04, 1/6 registered, daily contest disabled until opening. Preserve.
 - Acceptance: assert real two-card positions and same bottom at all viewport widths, hidden one-card full width, dedicated crown route, owner visibility write/read-back, SQL non-owner rejection and unchanged contest.
+
+- R12 verification: the existing Series 4 guest archive e2e still targeted the retired archive tab; it now opens the real collapsed archive (with legacy tab compatibility) and checks visibility, canonical link and actual navigation. No archive application data or route changed.

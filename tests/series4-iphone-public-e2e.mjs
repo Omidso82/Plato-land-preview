@@ -166,10 +166,13 @@ try {
   throw Error('Missing public read-only RPC: '+name);
  }
  if(series4Lifecycle.series4){
+  // R11 moved the archives from a tab to a collapsed, separate details section.
+  // Retain compatibility with the earlier live layout and actually open the section.
   await evaluate("document.querySelector('#temporary-tab-archive')?.click()");
   let card=null;
   for(let i=0;i<60;i++){
-   card=await evaluate("(()=>{const cards=[...document.querySelectorAll('.tournament-directory__card')].filter(c=>/سری چهارم/.test(c.innerText));const c=cards.find(c=>c.closest('#temporary-archive'));return c?{count:cards.length,href:c.querySelector('a[href]')?.getAttribute('href'),visible:!c.closest('[role=tabpanel]')?.hidden}:null})()");
+   await evaluate("(()=>{const archive=document.querySelector('details#temporary-archive');if(archive&&!archive.open)archive.querySelector('summary')?.click()})()");
+   card=await evaluate("(()=>{const cards=[...document.querySelectorAll('.tournament-directory__card')].filter(c=>/سری چهارم/.test(c.textContent));const c=cards.find(c=>c.closest('#temporary-archive'));return c?{count:cards.length,href:c.querySelector('a[href]')?.getAttribute('href'),visible:!c.closest('[role=tabpanel]')?.hidden&&(!c.closest('details')||c.closest('details').open)&&c.getClientRects().length>0}:null})()");
    if(card?.visible)break;await delay(200);
   }
   report.checks.push({name:'Series 4 archive card matches actual public lifecycle',pass:card?.count===1&&card?.visible&&card?.href==='/series4-archive/',detail:card});
