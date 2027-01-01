@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'supabase/migrations/20270101150000_king_crown.sql'
+      - 'supabase/migrations/20270102*_king_opening_daily_draw.sql'
+      - 'src/KingCrown.tsx'
       - 'tests/king-crown-postgres.sql'
       - '.github/workflows/king-crown.yml'
 permissions:
