@@ -66,5 +66,42 @@ begin
  else perform rewards.king_opening_advance(m.round_no,m.position,w);end if;
  insert into rewards.audit_logs(actor_id,action,entity_type,entity_id,reason,details) values(actor,'king.opening_result','king_opening_match',m.id,coalesce(nullif(btrim(p_reason),''),'Confirmed result'),jsonb_build_object('score_a',p_a,'score_b',p_b,'winner',w,'previous_winner',old_w,'previous_score_a',m.score_a,'previous_score_b',m.score_b));
 end$$;
+CREATE OR REPLACE FUNCTION public.rewards_king_config(p_enabled boolean, p_capacity integer, p_rules text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+declare actor uuid:=private.cm113_assert_owner();
+begin
+ perform 1 from rewards.king_settings for update;
+ if p_enabled is null or p_capacity is null or p_capacity not between 1 and 20 or p_rules is null or length(btrim(p_rules))>2000 then raise exception 'king_invalid_config'; end if;
+ if p_enabled and (not exists(select 1 from rewards.king_reigns where ended_at is null) or btrim(p_rules)='' or (select win_min is null or win_max is null from rewards.king_settings)) then raise exception 'king_initial_and_rules_required'; end if;
+ if p_capacity<(select count(*) from rewards.king_requests where day=rewards.ac_day()+1 and state='queued') then raise exception 'king_existing_capacity'; end if;
+ update rewards.king_settings set enabled=p_enabled,daily_capacity=p_capacity,rules=btrim(p_rules) where singleton;
+ insert into rewards.audit_logs(actor_id,action,entity_type,reason,details) values(actor,'king.config','king_settings','Owner configuration',jsonb_build_object('enabled',p_enabled,'capacity',p_capacity,'rules',p_rules));
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.rewards_king_reward_config(p_capture integer, p_defense integer, p_three integer, p_seven integer, p_fifteen integer, p_thirty integer, p_payments boolean)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+declare actor uuid:=private.cm113_assert_owner(); cfg rewards.king_reward_policy%rowtype;
+begin
+ perform 1 from rewards.king_settings for update;
+ select * into strict cfg from rewards.king_reward_policy for update;
+ if p_payments is null or exists(select 1 from unnest(array[p_capture,p_defense,p_three,p_seven,p_fifteen,p_thirty]) x where x is null or x not between 0 and 1000) then raise exception 'king_invalid_rewards'; end if;
+ if cfg.approved_at is not null then
+  if row(cfg.capture,cfg.defense,cfg.three_defenses,cfg.seven_days,cfg.fifteen_days,cfg.thirty_days) is distinct from row(p_capture,p_defense,p_three,p_seven,p_fifteen,p_thirty) then raise exception 'king_reward_policy_locked'; end if;
+  update rewards.king_reward_policy set payments_enabled=p_payments where singleton;
+ else
+  if p_payments and exists(select 1 from rewards.king_reigns) then raise exception 'king_reward_policy_before_start'; end if;
+  update rewards.king_reward_policy set capture=p_capture,defense=p_defense,three_defenses=p_three,seven_days=p_seven,fifteen_days=p_fifteen,thirty_days=p_thirty,payments_enabled=p_payments,approved_at=case when p_payments then clock_timestamp() end,approved_by=case when p_payments then actor end where singleton;
+ end if;
+ insert into rewards.audit_logs(actor_id,action,entity_type,reason,details) values(actor,'king.reward_config','king_reward_policy','Owner reward configuration',jsonb_build_object('payments_enabled',p_payments,'amounts',array[p_capture,p_defense,p_three,p_seven,p_fifteen,p_thirty]));
+end $function$;
+
 notify pgrst,'reload schema';
 commit;
