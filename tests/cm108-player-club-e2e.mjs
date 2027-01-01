@@ -165,8 +165,9 @@ try{
    await cdp('Page.navigate',{url:'http://127.0.0.1:4191/'+html+'?kind=admin-owner'},session);
    await waitFor('document.querySelector(".ra-mobile-switch option[value=king]")&&[...document.querySelectorAll(".ra-nav-item")].some(b=>b.textContent.includes("پادشاه پلاتولند"))&&!document.querySelector(".ra-refresh").disabled');
    if(width<850){await ev('(()=>{const s=document.querySelector(".ra-mobile-switch select");s.value="king";s.dispatchEvent(new Event("change",{bubbles:true}));})()');}else await ev('[...document.querySelectorAll(".ra-nav-item")].find(b=>b.textContent.includes("پادشاه پلاتولند")).click()');
-   await waitFor('document.querySelector(".kc-panel")?.textContent.includes("رقابت غیرفعال است")');
+   await waitFor('document.querySelector(".kc-panel")?.textContent.includes("در انتظار آغاز افتتاحیه")');
    assert.equal(await ev('window.__cm108Calls.some(c=>c.name==="rewards_king_state"&&c.args.p_owner===true)&&window.__cm108External.length===0'),true);
+   assert.equal(await ev('!document.querySelector(".kc-panel")?.textContent.includes("قانون نتیجه:")'),true);
    assert.equal(await ev('!window.__cm108Calls.some(c=>["rewards_king_start","rewards_king_config","rewards_king_reward_pay"].includes(c.name))'),true);
    await waitFor('!!document.querySelector(".kc-opening .kc-jalali")');
    await ev('[...document.querySelectorAll(".kc-panel details")].forEach(e=>e.open=true)');
