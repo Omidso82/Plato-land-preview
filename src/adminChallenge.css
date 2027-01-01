@@ -59,3 +59,30 @@
 .ac-member-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:8px 8px 0;text-align:center}
 .ac-member-totals span{display:grid;gap:2px;color:#bfb5a1;border:1px solid #3c6953;border-radius:8px;font-size:12px;padding:5px}
 .ac-member-totals b{color:#a5e1b4;font-size:16px}
+
+/* Owner-only monthly match overview. */
+.ac-owner-games,.ac-owner-filter-box{display:grid;gap:10px;min-width:0}
+.ac-owner-filter-box{background:#17181b;border:1px solid #6f5c35;border-radius:13px;padding:12px}
+.ac-owner-filter-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ac-owner-filter-grid label{display:grid;gap:4px;color:#c9bda6;font-size:13px;min-width:0}
+.ac-owner-filter-grid select,.ac-owner-filter-grid input{font:inherit;color:#f5efe2;background:#111214;border:1px solid #66583c;border-radius:8px;min-height:44px;width:100%;padding:8px;max-width:100%}
+.ac-panel details.ac-group-review{--ac-group-color:#f5c86e;--ac-group-border:#9b733b}
+.ac-owner-games details.ac-owner-match-details{padding:0;border:1px solid #5e513a;border-radius:10px;background:#141517;min-width:0}
+.ac-owner-match-details>summary{display:flex;align-items:center;gap:8px;list-style:none;padding:10px;cursor:pointer;min-height:44px}
+.ac-owner-match-details>summary::-webkit-details-marker{display:none}
+.ac-owner-match-summary{flex:1;display:grid;gap:8px;min-width:0}
+.ac-owner-match-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;min-width:0;overflow-wrap:anywhere}
+.ac-owner-match-heading>strong{font-size:14px;color:#f5efe2}
+.ac-owner-match-people{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ac-owner-match-people>span{display:grid;gap:3px;padding:7px;background:#1f2022;border-radius:7px;overflow-wrap:anywhere}
+.ac-owner-match-people .ac-person{align-items:flex-start;text-align:right}
+.ac-owner-match-people .ac-person bdi{overflow-wrap:anywhere;white-space:normal}
+.ac-owner-match-chevron{flex-shrink:0}
+.ac-owner-match-details[open]>summary>.ac-owner-match-chevron{transform:rotate(-90deg)}
+.ac-owner-match-details[open]>summary{border-bottom:1px solid #5e513a}
+.ac-owner-match-content{padding:8px}
+.ac-owner-games .ac-owner-match-content>.ac-match{margin:0;padding:8px;border:0;background:transparent}
+.ac-owner-winner{font-size:12px}
+.ac-owner-maintenance>summary{min-height:44px;cursor:pointer;color:#d4be86}
+.ac-owner-maintenance button{margin-top:8px}
+@media(max-width:375px){.ac-owner-filter-grid{grid-template-columns:1fr}.ac-owner-match-people{gap:5px}}
