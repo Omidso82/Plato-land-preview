@@ -158,14 +158,14 @@ update rewards.king_reward_policy set approved_at=null,approved_by=null,payments
 insert into rewards.players select ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid from generate_series(9,32) i;
 \ir ../supabase/migrations/20270102100000_king_opening_daily_draw.sql
 \ir ../supabase/migrations/20270102110000_king_opening_safeupdate.sql
-DO $ declare f text; stmt text; n int:=0; begin
+DO $$ declare f text; stmt text; n int:=0; begin
  for f in select pg_get_functiondef(p.oid) from pg_proc p join pg_namespace ns on ns.oid=p.pronamespace where ns.nspname='public' and p.proname in ('rewards_king_opening_config','rewards_king_opening_draw','rewards_king_opening_result','rewards_king_config','rewards_king_reward_config') loop
   for stmt in select (regexp_matches(f,'(update rewards\.king_(?:opening|settings|reward_policy) set[^;]*;)', 'gi'))[1] loop
    n:=n+1; if stmt !~* 'where singleton;' then raise exception 'unscoped singleton update: %',stmt; end if;
   end loop;
  end loop;
  if n<>8 then raise exception 'expected eight scoped singleton writes, got %',n; end if;
-end $;
+end $$;
 select 'KING_R09_SAFEUPDATE_SCOPE_PASS' as result;
 DO $$
 declare n int; i int; sz int; total int; m rewards.king_opening_matches%rowtype; parent rewards.king_opening_matches%rowtype; first_move boolean; original uuid; final_winner uuid; rejected boolean; random_seen boolean:=false; seeds uuid[];
