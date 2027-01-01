@@ -565,7 +565,7 @@ function App({publicAccountEntry=false,initialPage,initialAdminSection,tournamen
    if(error)throw error;
    setAuthDebug('ورود پذیرفته شد؛ در حال دریافت پروفایل…');
    setNotice('ورود موفق بود؛ اطلاعات حساب در حال بارگذاری است.');
-   navigateInternal(tournamentPageId?'/?tournament='+encodeURIComponent(tournamentPageId):regTournament?'/?page=register':'/');
+   navigateInternal(tournamentPageId?'/?tournament='+encodeURIComponent(tournamentPageId):regTournament?'/?page=register':tab==='rewards'&&window.location.hash==='#king-crown'?'/account/?page=rewards#king-crown':'/');
   }catch(err:any){
    const raw=err?.message||'';
    const unconfirmed=isEmailUnconfirmed(err);
