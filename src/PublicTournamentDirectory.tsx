@@ -66,12 +66,18 @@ function viewFromHash(): DirectoryView {
   return directoryTabs.find(tab => window.location.hash === '#temporary-' + tab.key)?.key ?? 'active';
 }
 
-export function TournamentDirectoryEntry({ entries, activePending, activeContent }: {
+export function TournamentDirectoryEntry({ entries, activePending, activeContent, separateArchive=false, betweenContent }: {
   entries: readonly PublicTournamentEntry[];
   activePending: boolean;
   activeContent?: React.ReactNode;
+  separateArchive?: boolean;
+  betweenContent?: React.ReactNode;
 }) {
   const [view, setView] = useState(viewFromHash);
+  const tabs=separateArchive?directoryTabs.filter(t=>t.key!=='archive'):directoryTabs;
+  const panelView=separateArchive&&view==='archive'?'active':view;
+  const [archiveOpen,setArchiveOpen]=useState(()=>viewFromHash()==='archive');
+  const archiveRef=useRef<HTMLDetailsElement>(null);
   const [publicationIds, setPublicationIds] = useState<Set<string>>(new Set());
   const [completedPublicationIds, setCompletedPublicationIds] = useState<Set<string>>(new Set());
   const tabList = useRef<HTMLDivElement>(null);
@@ -81,9 +87,9 @@ export function TournamentDirectoryEntry({ entries, activePending, activeContent
   const archive = displayEntries.filter(entry => entry.state === 'archive'||entry.state === 'cancelled');
 
   useEffect(() => {
-    const sync = () => setView(viewFromHash());
-    window.addEventListener('hashchange', sync);
-    return () => window.removeEventListener('hashchange', sync);
+    const sync = () => {const next=viewFromHash();setView(next);if(next==='archive')setArchiveOpen(true);};
+    window.addEventListener('hashchange', sync);window.addEventListener('popstate', sync);
+    return () => {window.removeEventListener('hashchange', sync);window.removeEventListener('popstate', sync);};
   }, []);
 
   useEffect(() => {
@@ -121,14 +127,14 @@ export function TournamentDirectoryEntry({ entries, activePending, activeContent
   function handleArrow(event: React.KeyboardEvent<HTMLButtonElement>, index: number) {
     let nextIndex: number;
     switch (event.key) {
-      case 'ArrowLeft': nextIndex = (index + 1) % directoryTabs.length; break;
-      case 'ArrowRight': nextIndex = (index + directoryTabs.length - 1) % directoryTabs.length; break;
+      case 'ArrowLeft': nextIndex = (index + 1) % tabs.length; break;
+      case 'ArrowRight': nextIndex = (index + tabs.length - 1) % tabs.length; break;
       case 'Home': nextIndex = 0; break;
-      case 'End': nextIndex = directoryTabs.length - 1; break;
+      case 'End': nextIndex = tabs.length - 1; break;
       default: return;
     }
     event.preventDefault();
-    const next = directoryTabs[nextIndex].key;
+    const next = tabs[nextIndex].key;
     selectTab(next);
     tabList.current?.querySelector<HTMLButtonElement>('#temporary-tab-' + next)?.focus();
   }
@@ -140,34 +146,35 @@ export function TournamentDirectoryEntry({ entries, activePending, activeContent
     archive: 'فعلاً مسابقه‌ای در آرشیو نمایش داده نمی‌شود.',
   };
 
-  return <section className="tournament-directory" aria-labelledby="temporary-competition-entry">
-    <h1 id="temporary-competition-entry">مسابقات</h1>
+  return <section className={'tournament-directory'+(separateArchive?' arena-directory':'')} aria-labelledby="temporary-competition-entry">
+    <h1 id="temporary-competition-entry">{separateArchive?'مسابقات فعال و آینده':'مسابقات'}</h1>
     <div className="tournament-directory__tabs" role="tablist" aria-label="وضعیت مسابقات" ref={tabList}>
-      {directoryTabs.map(({ key, label }, index) => <button
+      {tabs.map(({ key, label }, index) => <button
         type="button"
         role="tab"
         id={'temporary-tab-' + key}
         aria-controls={'temporary-' + key}
-        aria-selected={view === key}
-        tabIndex={view === key ? 0 : -1}
+        aria-selected={panelView === key}
+        tabIndex={panelView === key ? 0 : -1}
         key={key}
         onClick={() => selectTab(key)}
         onKeyDown={event => handleArrow(event, index)}
       >{label}</button>)}
     </div>
-    {directoryTabs.map(({ key }) => <section
+    {tabs.map(({ key }) => <section
       key={key}
       role="tabpanel"
       id={'temporary-' + key}
       aria-labelledby={'temporary-tab-' + key}
       aria-busy={key === 'active' && activePending}
-      hidden={view !== key}
+      hidden={panelView !== key}
       tabIndex={0}
     >
       {lists[key].length > 0 ? <TournamentCards entries={lists[key]} publicationIds={publicationIds} view={key} /> : key === 'active' && activePending
         ? <p role="status" style={{minHeight:24,margin:'12px 0',textAlign:'center',color:'#c8b58c',fontSize:13}}>در حال بررسی وضعیت مسابقات فعال…</p>
         : <p>{empty[key]}</p>}
-      {key === 'active' && view === 'active' && activeContent}
+      {key === 'active' && panelView === 'active' && activeContent}
     </section>)}
+    {separateArchive&&<>{betweenContent}<details ref={archiveRef} id="temporary-archive" className="arena-disclosure" open={archiveOpen} onToggle={e=>{const open=e.currentTarget.open;setArchiveOpen(open)}}><summary>آرشیو مسابقات <span>{archive.length.toLocaleString('fa-IR')} مسابقه</span></summary>{archive.length?<TournamentCards entries={archive} publicationIds={publicationIds} view="archive"/>:<p>{empty.archive}</p>}</details></>}
   </section>;
 }

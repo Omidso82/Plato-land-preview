@@ -14,7 +14,7 @@ function getToken() {
   catch { return null; }
 }
 const number = (n: number) => n.toLocaleString('fa-IR');
-export default function WeeklyGamePoll() {
+export default function WeeklyGamePoll({compact=false}:{compact?:boolean}={}) {
   const enabled = typeof window !== 'undefined' && window.location.hostname === 'platoland.ir';
   const [token, setToken] = useState<string | null>(null);
   const [poll, setPoll] = useState<Poll | null>(null);
@@ -73,7 +73,7 @@ export default function WeeklyGamePoll() {
   if (!enabled || !poll) return null;
   const winner = poll.options.find(o=>o.id===poll.winner_id);
   const disabled = busy || !poll.is_open || Boolean(poll.own_option) || !token;
-  return <section className="weekly-game-poll" dir="rtl" aria-labelledby="weekly-game-poll-title">
+  const content=<section className="weekly-game-poll" dir="rtl" aria-labelledby="weekly-game-poll-title">
     <div className="weekly-poll-head"><div>
       <h2 id="weekly-game-poll-title">{poll.id==='week-1405-10-10' ? 'تور حذفی بعدی را شما انتخاب کنید' : poll.title}</h2>
       <p>{poll.event_label}</p>
@@ -97,4 +97,5 @@ export default function WeeklyGamePoll() {
     {!poll.is_open&&<p className="weekly-poll-winner">{winner?'بازی منتخب: '+winner.label:poll.total_votes===0?'هیچ رأیی ثبت نشده است؛ انتخاب با مدیریت.':'آرای اول برابر است؛ تعیین بازی با مدیریت.'}</p>}
     {message&&<p role="status" className="weekly-poll-note">{message}</p>}
   </section>;
+  return compact?<details className="arena-disclosure"><summary>نظرسنجی بازی‌ها <span>{poll.is_open?'رأی‌گیری باز':'نتایج'} · {number(poll.total_votes)} رأی</span></summary>{content}</details>:content;
 }

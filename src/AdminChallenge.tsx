@@ -1,9 +1,11 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {pendingPageY} from './navigationPosition';
+import {useResumeChoice,isChoice,isBoolean,useTransientView} from './navigationResume';
 import {supabase} from './supabase';
 import {isReadRpc,readWithDeadline} from './readPerformance';
 import {useAuthProfile,useOptionalAuthProfile} from './AuthProfileContext';
 import {formatIranDate} from './iranDate';
-import {Clock,Gamepad2,CircleCheck,TimerOff,CircleX,ChevronLeft} from 'lucide-react';
+import {Clock,Gamepad2,CircleCheck,TimerOff,CircleX,ChevronLeft,Disc3} from 'lucide-react';
 import {groupMatches,matchGroups,memberTotals,ownerMatchRows,ownerFilteredGroups,ownerMatchGroups,ownerPeriodDays,initialOwnerFilter,matchSearchKey,type OwnerMatchFilter,type OwnerMatchGroup,type MatchFilter,type MatchGroup} from './challengeMatchGroups';
 import './adminChallenge.css';
 
@@ -54,7 +56,7 @@ const groupLabels:Record<MatchGroup,{label:string;icon:typeof Clock}>={
  closed:{label:'ابطال‌شده و چرخش مجدد',icon:CircleX},
 };
 function PersonalMatchGroups({matches,current,role,busy,act,today}:{matches:Match[];current?:Match|null;role:Winner;busy:boolean;today:string;act:Parameters<typeof MatchCard>[0]['act']}){
- const [filter,setFilter]=useState<MatchFilter>('all');
+ const [filter,setFilter]=useResumeChoice<MatchFilter>('challenge-personal-filter-'+role,'all',isChoice(['all','today','yesterday']));
  const groups=groupMatches(matches,today,filter,current);
  const totals=memberTotals(groups.settled);
  return <section className="ac-personal-games" aria-label={role==='admin'?'بازی‌های من به‌عنوان ادمین':'بازی‌های من در گردونه'}>
@@ -69,8 +71,8 @@ function PersonalMatchGroups({matches,current,role,busy,act,today}:{matches:Matc
  </section>
 }
 function Prizes({prizes}:{prizes:Prize[]}){return prizes.length?<div className="ac-prizes">{prizes.map((p,i)=><div key={`${p.kind}-${p.earned_day}-${i}`} className="ac-row ac-prize"><span>{labels[p.kind]} · {labels[p.role]}<small>{day(p.earned_day)}</small></span><strong>{fa(p.pip)} پیپ</strong><small>{p.credited?'واریز به کیف پیپ':p.delivered?'تحویل‌شده':'در انتظار واریز'}</small></div>)}</div>:<p className="ac-muted">هنوز نشانی کسب نشده است.</p>}
-export function AdminChallengePlayer({home=false}:{home?:boolean}){
- const auth=useOptionalAuthProfile();const userId=auth?.userId??null;const sessionStatus=auth?.sessionStatus??'checking';const hasAuthContext=!!auth;const [pub,setPub]=useState<PublicState|null>(null);const [state,setState]=useState<State|null>(null);const [expanded,setExpanded]=useState(!home);const [busy,setBusy]=useState(false);const [err,setErr]=useState('');const [angle,setAngle]=useState(0);const [wheelSlots,setWheelSlots]=useState<number[]|null>(null);const [spinning,setSpinning]=useState(false);const [confirmSecond,setConfirmSecond]=useState(false);const pending=useRef<{attempt:number;token:string}|null>(null);const lock=useRef(false);const current=useRef(userId);current.current=userId;const anim=useRef<ReturnType<typeof setTimeout>|null>(null);
+export function AdminChallengePlayer({home=false,compact=false}:{home?:boolean;compact?:boolean}){
+ const auth=useOptionalAuthProfile();const userId=auth?.userId??null;const sessionStatus=auth?.sessionStatus??'checking';const hasAuthContext=!!auth;const [pub,setPub]=useState<PublicState|null>(null);const [state,setState]=useState<State|null>(null);const [expanded,setExpanded]=useResumeChoice<boolean>('challenge-expanded-'+(home?'home':'club'),!home,isBoolean);const [busy,setBusy]=useState(false);const [err,setErr]=useState('');const [angle,setAngle]=useState(0);const [wheelSlots,setWheelSlots]=useState<number[]|null>(null);const [spinning,setSpinning]=useState(false);const [confirmSecond,setConfirmSecond]=useState(false);const pending=useRef<{attempt:number;token:string}|null>(null);const lock=useRef(false);const current=useRef(userId);current.current=userId;const anim=useRef<ReturnType<typeof setTimeout>|null>(null);
  const dialogRef=useRef<HTMLDialogElement>(null);const entryRef=useRef<HTMLButtonElement>(null);const closeRef=useRef<HTMLButtonElement>(null);
  function closeHomeChallenge(){setConfirmSecond(false);setExpanded(false)}
  const logged=!!userId&&sessionStatus==='signed-in';const [operatorAccount,setOperatorAccount]=useState<string|null>(null);const isOperator=logged&&operatorAccount===userId;
@@ -83,7 +85,7 @@ export function AdminChallengePlayer({home=false}:{home?:boolean}){
  useEffect(()=>{
   if(!home||!expanded||!visible||!dialogRef.current)return;
   const dialog=dialogRef.current,entry=entryRef.current,root=document.documentElement,body=document.body;
-  const scrollX=window.scrollX,scrollY=window.scrollY,gutter=Math.max(0,window.innerWidth-root.clientWidth);
+  const scrollX=window.scrollX,scrollY=pendingPageY()??window.scrollY,gutter=Math.max(0,window.innerWidth-root.clientWidth);
   const oldRoot={overflow:root.style.overflow,scrollBehavior:root.style.scrollBehavior};
   const oldBody={position:body.style.position,top:body.style.top,left:body.style.left,right:body.style.right,width:body.style.width,overflow:body.style.overflow};
   // Some older Safari/WebViews have no native modal API. Keep a real modal-like
@@ -110,19 +112,19 @@ export function AdminChallengePlayer({home=false}:{home?:boolean}){
  const challengeContent=<>
  {isOperator&&<details className="ac-match"><summary>مسئول ثبت نتایج گردونه</summary><ChallengeResultsOperator key={userId} onDenied={()=>setOperatorAccount(null)}/></details>}
  {!logged?<><Wheel slots={slots}/><a className="gold-button ac-link" href="/account/">ورود به حساب و چرخاندن گردونه</a></>:!state?<p className="ac-muted">برای شرکت باید عضو فعال باشگاه با شناسه تأییدشده باشید.</p>:<>
- {!state.is_admin&&<><div className="ac-row"><span>امتیاز قابل‌استفاده</span><strong>{fa(state.available)}</strong></div>{(!match||spinning||(wheelSlots&&match.state==='reserved'))&&<Wheel slots={slots} angle={angle} spinning={spinning}/> }{spinning?<p role="status">در حال انتخاب حریف…</p>:match?<>{confirmSecond&&!rerollReason?<div className="ac-confirm"><p>با تأیید چرخش مجدد، ۲ امتیاز از موجودی شما کم می‌شود، حریف فعلی آزاد و حریف و بازی تازه به‌صورت تصادفی انتخاب می‌شود. این آخرین چرخش امروز است.</p><button type="button" className="gold-button" disabled={busy} onClick={()=>void spin(2)}>تأیید و کسر ۲ امتیاز</button><button type="button" className="outline-button" disabled={busy} onClick={()=>setConfirmSecond(false)}>انصراف</button></div>:<><button type="button" className="outline-button" disabled={busy||!!rerollReason} aria-describedby={rerollReason?rerollReasonId:undefined} onClick={()=>setConfirmSecond(true)}>چرخش مجدد گردونه (هزینه: ۲ امتیاز)</button>{rerollReason&&<p id={rerollReasonId} className="ac-muted" role="status">{rerollReason}</p>}</>}</>:<button className="gold-button" disabled={busy||!active||!slots.length} onClick={()=>void spin(1)}>{slots.length?'چرخش رایگان امروز':'ظرفیت امروز تکمیل شده'}</button>}</>}
+ {!state.is_admin&&<><div className="ac-row"><span>امتیاز قابل‌استفاده</span><strong>{fa(state.available)}</strong></div>{(!match||spinning||(wheelSlots&&match.state==='reserved'))&&<Wheel slots={slots} angle={angle} spinning={spinning}/> }{spinning?<p role="status">در حال انتخاب حریف…</p>:match?<>{confirmSecond&&!rerollReason?<div className="ac-confirm"><p>با تأیید چرخش مجدد، ۲ امتیاز از موجودی شما کم می‌شود، حریف فعلی آزاد و حریف دیگری به‌صورت تصادفی انتخاب می‌شود و در صورت امکان بازی نیز متفاوت خواهد بود. این آخرین چرخش امروز است.</p><button type="button" className="gold-button" disabled={busy} onClick={()=>void spin(2)}>تأیید و کسر ۲ امتیاز</button><button type="button" className="outline-button" disabled={busy} onClick={()=>setConfirmSecond(false)}>انصراف</button></div>:<><button type="button" className="outline-button" disabled={busy||!!rerollReason} aria-describedby={rerollReason?rerollReasonId:undefined} onClick={()=>setConfirmSecond(true)}>چرخش مجدد گردونه (هزینه: ۲ امتیاز)</button>{rerollReason&&<p id={rerollReasonId} className="ac-muted" role="status">{rerollReason}</p>}</>}</>:<button className="gold-button" disabled={busy||!active||!slots.length} onClick={()=>void spin(1)}>{slots.length?'چرخش رایگان امروز':'ظرفیت امروز تکمیل شده'}</button>}</>}
  {(!state.is_admin||state.member_matches.length>0)&&<PersonalMatchGroups key={'member-'+userId+'-'+(spinning?'spinning':match?.id||'none')} matches={spinning?state.member_matches.filter(m=>m.id!==match?.id):state.member_matches} current={spinning?null:match} role="member" busy={busy} act={act} today={state.day}/>} 
  <StreakRewards/>
  {state.streaks.map(s=><div key={s.role} className="ac-row"><span>زنجیره برد {labels[s.role]}</span><strong>{fa(s.length)} از ۷ روز</strong></div>)}
  {state.admin_matches.length>0||state.is_admin?<PersonalMatchGroups key={'admin-'+userId} matches={state.admin_matches} role="admin" busy={busy} act={act} today={state.day}/>:null}
  <details><summary>نشان‌ها و جوایز من</summary><Prizes prizes={state.prizes}/></details>
  <button className="outline-button" disabled={busy} onClick={()=>void refresh().catch(e=>setErr(errorText(e)))}>به‌روزرسانی</button></>}
- {err&&<p className="ac-error" role="alert">{err}</p>}<details><summary>قوانین چالش</summary><p>هر روز یک چرخش رایگان و فقط یک چرخش مجدد با مصرف ۲ امتیاز. حریف و بازی به‌صورت تصادفی از ظرفیت موجود انتخاب می‌شوند؛ بازیکن باید همان روز با ادمین انتخاب‌شده هماهنگ کند. هر بازی انتخاب‌شده در روز اصلی، حتی اگر ثبت شروع فراموش شده باشد، تا ساعت ۲ بامداد روز بعد به وقت ایران مهلت ثبت نتیجه دارد؛ امتیاز و زنجیره به تاریخ اصلی بازی تعلق می‌گیرد. چرخش روز جدید مستقل است. فقط ادمین یا مسئول مجاز نتیجه را وارد می‌کند؛ تأیید بازیکن لازم نیست. ممبر: برد ثبت‌شده ۵ امتیاز دارد؛ باخت یا روز بدون برد، زنجیره را قطع می‌کند. ادمین: با حداقل یک برد قطعی در روز، فقط ۵ امتیاز می‌گیرد و آن روز در زنجیره حساب می‌شود. باخت‌های همان روز مانع دریافت امتیاز یا ادامه زنجیره نیستند. همه بردهای قطعی ادمین در رتبه‌بندی ماهانه محاسبه می‌شوند؛ برترین ادمین ماه ۱۰ پیپ جایزه دارد. جوایز پیپ پس از تأیید و تحویل مالک ثبت می‌شوند.</p></details></>;
+ {err&&<p className="ac-error" role="alert">{err}</p>}<details><summary>قوانین چالش</summary><p>هر روز یک چرخش رایگان و فقط یک چرخش مجدد با مصرف ۲ امتیاز. حریف و بازی به‌صورت تصادفی از ظرفیت موجود، با اولویت تنوع نسبت به آخرین چالش و توزیع متعادل بازی‌ها بین ادمین‌ها، انتخاب می‌شوند؛ اگر گزینه متفاوتی موجود نباشد تکرار مجاز است؛ بازیکن باید همان روز با ادمین انتخاب‌شده هماهنگ کند. هر بازی انتخاب‌شده در روز اصلی، حتی اگر ثبت شروع فراموش شده باشد، تا ساعت ۲ بامداد روز بعد به وقت ایران مهلت ثبت نتیجه دارد؛ امتیاز و زنجیره به تاریخ اصلی بازی تعلق می‌گیرد. چرخش روز جدید مستقل است. فقط ادمین یا مسئول مجاز نتیجه را وارد می‌کند؛ تأیید بازیکن لازم نیست. ممبر: برد ثبت‌شده ۵ امتیاز دارد؛ باخت یا روز بدون برد، زنجیره را قطع می‌کند. ادمین: با حداقل یک برد قطعی در روز، فقط ۵ امتیاز می‌گیرد و آن روز در زنجیره حساب می‌شود. باخت‌های همان روز مانع دریافت امتیاز یا ادامه زنجیره نیستند. همه بردهای قطعی ادمین در رتبه‌بندی ماهانه محاسبه می‌شوند؛ برترین ادمین ماه ۱۰ پیپ جایزه دارد. جوایز پیپ پس از تأیید و تحویل مالک ثبت می‌شوند.</p></details></>;
  if(!home)return <section className="ac-panel" dir="rtl" id="admin-challenge">{head}{challengeContent}</section>;
  return <>
-  <section className="ac-panel" dir="rtl" id="admin-challenge-home">{head}<Wheel slots={pub?.slots||[]}/><div className="ac-intro"><span>برد اعضا <strong><bdi dir="ltr" className="ac-reward-amount"><span>+</span><span>۵</span></bdi> امتیاز</strong></span></div><StreakRewards/><button ref={entryRef} type="button" className="gold-button" aria-haspopup="dialog" aria-controls="admin-challenge-dialog" aria-expanded={expanded} onClick={()=>setExpanded(true)}>ورود به چالش</button></section>
+  <section className={compact?'arena-tile':'ac-panel'} dir="rtl" id="admin-challenge-home">{compact?<><Disc3 size={34} aria-hidden="true"/><h2>گردونه پلاتولند</h2><p>{pub?.enabled?'چالش روزانه · برد ۵ امتیاز':'مشاهده وضعیت چالش'}</p></>:<>{head}<Wheel slots={pub?.slots||[]}/><div className="ac-intro"><span>برد اعضا <strong><bdi dir="ltr" className="ac-reward-amount"><span>+</span><span>۵</span></bdi> امتیاز</strong></span></div><StreakRewards/></>}<button ref={entryRef} type="button" className="gold-button" aria-haspopup="dialog" aria-controls="admin-challenge-dialog" aria-expanded={expanded} onClick={()=>setExpanded(true)}>ورود به چالش</button></section>
   <dialog ref={dialogRef} id="admin-challenge-dialog" className="ac-panel ac-challenge-dialog" dir="rtl" role="dialog" aria-modal="true" aria-labelledby="admin-challenge-dialog-title" onCancel={e=>{e.preventDefault();closeHomeChallenge()}}>
-   {expanded&&<><header className="ac-dialog-header"><div className="ac-dialog-heading"><h2 id="admin-challenge-dialog-title">چالش ادمین‌ها</h2><span className="ac-tag">{pub?.enabled?'روزانه':'متوقف'}</span></div><button ref={closeRef} type="button" className="ac-dialog-close" aria-label="بستن پنجره چالش" title="بستن پنجره چالش" onClick={closeHomeChallenge}><span aria-hidden="true">×</span></button></header><div className="ac-dialog-body">{challengeContent}</div></>}
+   {expanded&&<><header className="ac-dialog-header"><div className="ac-dialog-heading"><h2 id="admin-challenge-dialog-title">چالش ادمین‌ها</h2><span className="ac-tag">{pub?.enabled?'روزانه':'متوقف'}</span></div><button ref={closeRef} type="button" className="ac-dialog-close" aria-label="بستن پنجره چالش" title="بستن پنجره چالش" onClick={closeHomeChallenge}><span aria-hidden="true">×</span></button></header><div className="ac-dialog-body" data-resume-scroll>{challengeContent}</div></>}
   </dialog>
   <div className="ac-dialog-fallback-backdrop" aria-hidden="true"/>
  </>;
@@ -131,8 +133,13 @@ const ownerGroupLabels:Record<OwnerMatchGroup,{label:string;icon:typeof Clock}>=
  review:{label:'در انتظار بررسی مالک',icon:Clock},
  ...groupLabels,
 };
+function ResumeMatchGroup({group,className,children}:{group:string;className:string;children:React.ReactNode}){
+ const [open,setOpen]=useResumeChoice<boolean>('challenge-owner-group-'+group,false,isBoolean);
+ return <details className={className} open={open} onToggle={event=>setOpen(event.currentTarget.open)}>{children}</details>;
+}
 function OwnerMatchDetails({match:m,busy,act}:{match:Match;busy:boolean;act:Parameters<typeof MatchCard>[0]['act']}){
- return <details className="ac-owner-match-details"><summary>
+ const [open,setOpen]=useTransientView<boolean>('challenge-owner-match-'+m.id,false);
+ return <details className="ac-owner-match-details" open={open} onToggle={event=>setOpen(event.currentTarget.open)}><summary>
  <div className="ac-owner-match-summary"><div className="ac-owner-match-heading"><strong>{m.game} · شماره {fa(m.slot)}</strong><small>{day(m.day)}</small></div>
  <div className="ac-owner-match-people"><span><small>ادمین</small><Person name={m.admin_name} id={m.admin_plato}/></span><span><small>عضو</small><Person name={m.member_name} id={m.member_plato}/></span></div>
  <div className="ac-owner-match-heading"><span className={'ac-status '+(m.state==='settled'?'ac-positive':'')}>{labels[m.state]||m.state}</span>{m.state==='settled'&&m.winner&&<span className="ac-positive ac-owner-winner">برد {m.winner==='admin'?'ادمین':'عضو'}{m.score&&<> · <bdi>{m.score}</bdi></>}</span>}</div></div>
@@ -140,7 +147,7 @@ function OwnerMatchDetails({match:m,busy,act}:{match:Match;busy:boolean;act:Para
  </summary><div className="ac-owner-match-content"><MatchCard key={m.id+m.state} match={m} role="owner" busy={busy} act={act} ownerCompact/></div></details>
 }
 function OwnerMatchDashboard({data,busy,act,sync}:{data:OwnerState;busy:boolean;act:Parameters<typeof MatchCard>[0]['act'];sync:()=>void}){
- const [filter,setFilter]=useState<OwnerMatchFilter>(initialOwnerFilter);
+ const [filter,setFilter]=useTransientView<OwnerMatchFilter>('challenge-owner-filters',initialOwnerFilter);
  const [extra,setExtra]=useState<Match[]>([]);
  const [offset,setOffset]=useState(50);
  const [more,setMore]=useState(data.matches.length>50);
@@ -188,10 +195,10 @@ function OwnerMatchDashboard({data,busy,act,sync}:{data:OwnerState;busy:boolean;
  {more&&<div className="ac-two"><button type="button" className="outline-button" disabled={busy||loading||offset>10000} onClick={()=>void fetchMore(false)}>دریافت ۵۰ بازی بعدی</button><button type="button" className="outline-button" disabled={busy||loading||offset>10000} onClick={()=>void fetchMore(true)}>ادامهٔ دریافت کل دوره</button></div>}
  {loading&&<p role="status" className="ac-muted">در حال دریافت صفحات بعدی…</p>}{loadError&&<p role="alert" className="ac-error">{loadError}</p>}
  </div>
- {ownerMatchGroups.map(k=>{const {label,icon:Icon}=ownerGroupLabels[k];const items=groups[k];if(filter.status!=='all'&&filter.status!==k)return null;return <details key={k} className={'ac-match-group ac-group-'+k}>
+ {ownerMatchGroups.map(k=>{const {label,icon:Icon}=ownerGroupLabels[k];const items=groups[k];if(filter.status!=='all'&&filter.status!==k)return null;return <ResumeMatchGroup key={k} group={k} className={'ac-match-group ac-group-'+k}>
  <summary><Icon size={20} aria-hidden="true"/><span className="ac-group-label">{label}</span><span className="ac-group-count" aria-label={fa(items.length)+' بازی'}>{fa(items.length)}</span><ChevronLeft size={17} className="ac-group-chevron" aria-hidden="true"/></summary>
- <div className="ac-group-body">{items.length?items.map(m=><OwnerMatchDetails key={m.id} match={m} busy={busy} act={act}/>):<p className="ac-muted">در داده‌های دریافت‌شده موردی یافت نشد.</p>}</div></details>})}
- {!!outside.length&&<details className="ac-match-group ac-group-review"><summary><Clock size={20} aria-hidden="true"/><span className="ac-group-label">نتایج نیازمند بررسی خارج از این دوره</span><span className="ac-group-count">{fa(outside.length)}</span><ChevronLeft size={17} className="ac-group-chevron" aria-hidden="true"/></summary><div className="ac-group-body">{outside.map(m=><OwnerMatchDetails key={m.id} match={m} busy={busy} act={act}/>)}</div></details>}
+ <div className="ac-group-body">{items.length?items.map(m=><OwnerMatchDetails key={m.id} match={m} busy={busy} act={act}/>):<p className="ac-muted">در داده‌های دریافت‌شده موردی یافت نشد.</p>}</div></ResumeMatchGroup>})}
+ {!!outside.length&&<ResumeMatchGroup group="outside" className="ac-match-group ac-group-review"><summary><Clock size={20} aria-hidden="true"/><span className="ac-group-label">نتایج نیازمند بررسی خارج از این دوره</span><span className="ac-group-count">{fa(outside.length)}</span><ChevronLeft size={17} className="ac-group-chevron" aria-hidden="true"/></summary><div className="ac-group-body">{outside.map(m=><OwnerMatchDetails key={m.id} match={m} busy={busy} act={act}/>)}</div></ResumeMatchGroup>}
  <details className="ac-owner-maintenance"><summary>ابزار نگهداری چالش</summary><button type="button" className="outline-button" disabled={busy} onClick={sync}>تطبیق زنجیره‌ها و بازی‌های منقضی</button></details>
  </section>
 }
@@ -199,7 +206,7 @@ function OwnerMatchDashboard({data,busy,act,sync}:{data:OwnerState;busy:boolean;
 function RankList({rows}:{rows:Rank[]}){return rows.length?<div className="ac-ranking">{rows.map((r,i)=><div className="ac-rank" key={r.player_id}><div className="ac-row"><span>{fa(i+1)}.</span><Person name={r.name} id={r.plato_id}/><strong>{fa(r.wins)} برد</strong></div><div className="ac-stat-grid"><span>بازی قطعی <b>{fa(r.played)}</b></span><span>باخت <b>{fa(r.losses)}</b></span><span>درصد برد <b>{fa(r.win_rate)}٪</b></span><span>تکمیل <b>{fa(r.completion_rate)}٪</b></span><span>بهترین زنجیره <b>{fa(r.best_streak)} روز</b></span></div></div>)}</div>:<p className="ac-muted">هنوز نتیجه‌ای ثبت نشده است.</p>}
 const blankAdmin=():Admin=>({plato_id:'',name:'',slot:1,capacity:10,used:0,enabled:true,games:[{name:'',rules:''}]});
 export function AdminChallengeOwner(){
- const {authenticated,role,roleLoading}=useAuthProfile();const owner=authenticated&&!roleLoading&&role==='مالک کل';const [data,setData]=useState<OwnerState|null>(null);const [tab,setTab]=useState('admins');const [admin,setAdmin]=useState<Admin>(blankAdmin);const [config,setConfig]=useState({enabled:false,admin_win_mode:'daily_win',monthly_prize_pip:10});const [busy,setBusy]=useState(false);const [err,setErr]=useState('');const [ok,setOk]=useState('');const [anchor,setAnchor]=useState<string|null>(null);const lock=useRef(false);const [monthWinner,setMonthWinner]=useState('');const [reason,setReason]=useState('');
+ const {authenticated,role,roleLoading}=useAuthProfile();const owner=authenticated&&!roleLoading&&role==='مالک کل';const [data,setData]=useState<OwnerState|null>(null);const [tab,setTab]=useResumeChoice<string>('challenge-owner-tab','admins',isChoice(['admins','matches','access','rank','prizes','settings']));const [admin,setAdmin]=useState<Admin>(blankAdmin);const [config,setConfig]=useState({enabled:false,admin_win_mode:'daily_win',monthly_prize_pip:10});const [busy,setBusy]=useState(false);const [err,setErr]=useState('');const [ok,setOk]=useState('');const [anchor,setAnchor]=useResumeChoice<string|null>('challenge-owner-period',null,(v)=>v===null||typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v));const lock=useRef(false);const [monthWinner,setMonthWinner]=useState('');const [reason,setReason]=useState('');
  async function refresh(next=anchor){const d=await rpc<OwnerState>('rewards_challenge_owner_state',{p_day:next,p_offset:0});setData(d);setConfig(d.settings)}
  useEffect(()=>{if(owner)void refresh().catch(e=>setErr(errorText(e)))},[owner,anchor]);
  async function mutate(name:string,args?:Record<string,unknown>){if(lock.current)return false;lock.current=true;setBusy(true);setErr('');setOk('');try{await rpc(name,args);await refresh();setOk('با موفقیت ذخیره شد.');return true}catch(e){setErr(errorText(e));return false}finally{setBusy(false);lock.current=false}}
@@ -224,7 +231,7 @@ type OperatorState={day:string;selected_day:string;matches:Match[]};
 type ResultGrant={id:string;plato_id:string;name:string;active:boolean};
 const resultError=(e:unknown)=>{const msg=e instanceof Error?e.message:String(e);if(/results_access_denied|Verified active member required/.test(msg))return 'دسترسی ثبت نتایج فعال نیست یا لغو شده است.';if(msg.includes('results_own_member_denied'))return 'نمی‌توانید نتیجهٔ بازی خودتان به‌عنوان ممبر را ثبت کنید.';if(msg.includes('results_owner_already_has_access'))return 'مالک از قبل دسترسی مدیریت دارد.';return errorText(e)};
 function ChallengeResultsOperator({onDenied}:{onDenied:()=>void}){
- const [data,setData]=useState<OperatorState|null>(null);const [selected,setSelected]=useState('');const [filter,setFilter]=useState('all');const [offset,setOffset]=useState(0);const [busy,setBusy]=useState(false);const [err,setErr]=useState('');const [ok,setOk]=useState('');const epoch=useRef(0);const lock=useRef(false);
+ const [data,setData]=useState<OperatorState|null>(null);const [selected,setSelected]=useResumeChoice<string>('challenge-operator-day','',(v)=>v===''||typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v));const [filter,setFilter]=useResumeChoice<string>('challenge-results-filter','all',isChoice(['all','awaiting','submitted','settled','other']));const [offset,setOffset]=useResumeChoice<number>('challenge-results-offset',0,(v)=>typeof v==='number'&&v>=0&&v<=10000&&Number.isInteger(v/50));const [busy,setBusy]=useState(false);const [err,setErr]=useState('');const [ok,setOk]=useState('');const epoch=useRef(0);const lock=useRef(false);
  const handleError=(e:unknown)=>{setData(null);setErr(resultError(e));if(/results_access_denied|Verified active member required/.test(e instanceof Error?e.message:String(e)))onDenied()};
  async function refresh(){const request=++epoch.current;setBusy(true);setErr('');try{const d=await rpc<OperatorState>('rewards_challenge_results_state',{p_day:selected||null,p_offset:offset,p_filter:filter});if(request===epoch.current)setData(d)}catch(e){if(request===epoch.current)handleError(e)}finally{if(request===epoch.current)setBusy(false)}}
  useEffect(()=>{setData(null);setOk('');void refresh();return()=>{epoch.current++}},[selected,filter,offset]);

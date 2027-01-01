@@ -1,6 +1,5 @@
 import {KingPlayer} from './KingCrown';
 import {PipWallet} from './PipWallet';
-import {AdminChallengePlayer} from './AdminChallenge';
 import React from 'react';
 import {ArrowRight,ArrowDownLeft,ArrowUpRight,ChevronDown,ChevronLeft,ChevronRight,Gift,History,RefreshCw,ShieldCheck,Wallet} from 'lucide-react';
 import {formatIranDate,formatIranDateTime} from './iranDate';
@@ -35,6 +34,9 @@ export default function RewardsPlayerPanel({playerStatus,wallet,catalog,requests
   const verified=playerStatus?.identity_status==='verified';
   const member=playerStatus?.membership_status==='active';
   const available=pointValue(wallet?.available);
+  // An explicit crown entry is independent of the long club and its wheel.
+  const crownOnly=new URLSearchParams(window.location.search).get('view')==='king'||window.location.hash==='#king-crown';
+  if(crownOnly)return <section className="rp-page" dir="rtl" aria-label="رقابت پادشاه پلاتولند"><div className="rp-toolbar"><a className="rp-back" href="/"><ArrowRight size={17} aria-hidden="true"/> بازگشت به صفحه اصلی</a></div>{status&&<p role="status" className="rp-feedback">{status}</p>}{error&&<p role="alert" className="rp-feedback rp-error">{safeError(error)}</p>}{playerStatus&&!(member&&verified&&active)&&<p className="rp-hint">برای ورود به رقابت باید عضویت و شناسه معتبر باشگاه داشته باشید.</p>}{playerStatus&&<KingPlayer eligible={member&&verified&&active}/>}</section>;
   return <section className="rp-page" dir="rtl" aria-labelledby="rewards-player-title">
     <div className="rp-toolbar"><a className="rp-back" href="/account/"><ArrowRight size={17} aria-hidden="true"/> بازگشت به حساب کاربری</a><button type="button" className="rp-refresh" disabled={busy||!!status} onClick={onRefresh} aria-label="به‌روزرسانی باشگاه"><RefreshCw size={17} aria-hidden="true"/><span>به‌روزرسانی</span></button></div>
     <div className="rp-hero">
@@ -43,8 +45,6 @@ export default function RewardsPlayerPanel({playerStatus,wallet,catalog,requests
     </div>
     {status&&<p role="status" className="rp-feedback">{status}</p>}{error&&<p role="alert" className="rp-feedback rp-error">{safeError(error)}</p>}{notice&&<p role="status" className="rp-feedback rp-notice">{notice}</p>}
     {playerStatus&&<>
-      <AdminChallengePlayer/>
-      <KingPlayer eligible={member&&verified&&active}/>
       <PipWallet/>
       <RewardsClubCommunity member={member&&verified} active={active}/>
       <section className="rp-section" aria-labelledby="rp-wallet-title">
