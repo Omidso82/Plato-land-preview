@@ -35,7 +35,7 @@ create index king_defense_history on rewards.king_requests(defender_reign,winner
 alter table rewards.king_settings enable row level security;
 alter table rewards.king_reigns enable row level security;
 alter table rewards.king_requests enable row level security;
-revoke all on rewards.king_settings,rewards.king_reigns,rewards.king_requests from public,anon,authenticated;
+revoke all on rewards.king_settings,rewards.king_reigns,rewards.king_requests from public,anon,authenticated,service_role;
 create function public.rewards_king_state(p_owner boolean default false) returns jsonb
 language plpgsql stable security definer set search_path='pg_catalog' as $$
 declare me uuid; d date:=rewards.ac_day(); cfg rewards.king_settings%rowtype;
@@ -135,7 +135,7 @@ begin
  end if;
  insert into rewards.audit_logs(actor_id,action,entity_type,entity_id,reason,details) values(actor,'king.resolve','king_request',q.id,case when p_action='void' then btrim(p_reason) else 'Confirmed result' end,jsonb_build_object('action',p_action,'score',p_score,'defender_reign',k.id,'winner',winner));
 end $$;
-revoke all on function public.rewards_king_state(boolean),public.rewards_king_join(date),public.rewards_king_cancel(uuid),public.rewards_king_config(boolean,integer,text),public.rewards_king_start(text),public.rewards_king_resolve(uuid,uuid,text,text,text) from public,anon,authenticated;
+revoke all on function public.rewards_king_state(boolean),public.rewards_king_join(date),public.rewards_king_cancel(uuid),public.rewards_king_config(boolean,integer,text),public.rewards_king_start(text),public.rewards_king_resolve(uuid,uuid,text,text,text) from public,anon,authenticated,service_role;
 grant execute on function public.rewards_king_state(boolean),public.rewards_king_join(date),public.rewards_king_cancel(uuid),public.rewards_king_config(boolean,integer,text),public.rewards_king_start(text),public.rewards_king_resolve(uuid,uuid,text,text,text) to authenticated;
 -- Configurable match scoring, with no silent assumption of league rules.
 create function public.rewards_king_score_config(p_min integer,p_max integer) returns void
@@ -167,7 +167,7 @@ create table rewards.king_reward_payments (
 );
 alter table rewards.king_reward_policy enable row level security;
 alter table rewards.king_reward_payments enable row level security;
-revoke all on rewards.king_reward_policy,rewards.king_reward_payments from public,anon,authenticated;
+revoke all on rewards.king_reward_policy,rewards.king_reward_payments from public,anon,authenticated,service_role;
 create function public.rewards_king_reward_config(p_capture integer,p_defense integer,p_three integer,p_seven integer,p_fifteen integer,p_thirty integer,p_payments boolean) returns void
 language plpgsql security definer set search_path='pg_catalog' as $$
 declare actor uuid:=private.cm113_assert_owner(); cfg rewards.king_reward_policy%rowtype;
@@ -207,7 +207,7 @@ language sql stable set search_path='pg_catalog' as $$
  where r.started_at>=c.approved_at and coalesce(r.ended_at,now())>=r.started_at+make_interval(hours=>m.days*24)
  ) select * from all_awards where points>0
 $$;
-revoke all on function rewards.king_reward_candidates() from public,anon,authenticated;
+revoke all on function rewards.king_reward_candidates() from public,anon,authenticated,service_role;
 create function public.rewards_king_rewards_state() returns jsonb
 language plpgsql stable security definer set search_path='pg_catalog' as $$
 begin
@@ -252,6 +252,6 @@ begin
  sum(extract(epoch from least(coalesce(r.ended_at,b),b)-greatest(r.started_at,a)))::bigint as seconds
  from rewards.king_reigns r where r.started_at<b and coalesce(r.ended_at,b)>a group by r.player_id) totals) z),'[]'::jsonb);
 end $$;
-revoke all on function public.rewards_king_score_config(integer,integer),public.rewards_king_reward_config(integer,integer,integer,integer,integer,integer,boolean),public.rewards_king_rewards_state(),public.rewards_king_reward_pay(text,integer),public.rewards_king_period(date,date) from public,anon,authenticated;
+revoke all on function public.rewards_king_score_config(integer,integer),public.rewards_king_reward_config(integer,integer,integer,integer,integer,integer,boolean),public.rewards_king_rewards_state(),public.rewards_king_reward_pay(text,integer),public.rewards_king_period(date,date) from public,anon,authenticated,service_role;
 grant execute on function public.rewards_king_score_config(integer,integer),public.rewards_king_reward_config(integer,integer,integer,integer,integer,integer,boolean),public.rewards_king_rewards_state(),public.rewards_king_reward_pay(text,integer),public.rewards_king_period(date,date) to authenticated;
 commit;

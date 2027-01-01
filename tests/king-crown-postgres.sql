@@ -1,6 +1,9 @@
 \set ON_ERROR_STOP on
 create role anon;
 create role authenticated;
+create role service_role;
+-- Mirror production's explicit service_role default EXECUTE on public RPCs.
+alter default privileges in schema public grant execute on functions to service_role;
 create schema rewards;
 create schema private;
 create table rewards.players(id uuid primary key);
@@ -99,4 +102,9 @@ begin
  if jsonb_array_length(public.rewards_king_period(rewards.ac_day()-7,rewards.ac_day()))=0 then raise exception 'period empty';end if;
 end $$;
 select 'KING_CROWN_POSTGRES_PASS' as result;
+DO $q$
+begin
+ if exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'rewards_king_%' and has_function_privilege('service_role',p.oid,'execute')) then raise exception 'service role RPC access';end if;
+ if exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='rewards' and c.relname like 'king_%' and c.relkind='r' and has_table_privilege('service_role',c.oid,'insert')) then raise exception 'service role table write';end if;
+end $q$;
 select 'KING_R02_REWARDS_PASS' as result;
