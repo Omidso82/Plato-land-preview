@@ -1,0 +1,30 @@
+name: King crown PostgreSQL
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/20270101150000_king_crown.sql'
+      - 'tests/king-crown-postgres.sql'
+      - '.github/workflows/king-crown.yml'
+permissions:
+  contents: read
+jobs:
+  sql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: king_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -h localhost -U postgres -d king_fixture -v ON_ERROR_STOP=1 -f tests/king-crown-postgres.sql
+        env:
+          PGPASSWORD: fixture
