@@ -1,0 +1,32 @@
+name: Admin daily activity exclusion PostgreSQL
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/20261231140000_admin_daily_activity_exclusion.sql'
+      - 'ops/rewards/admin-daily-activity-exclusion-rollback.sql'
+      - 'tests/admin-daily-activity-exclusion-postgres.sql'
+      - '.github/workflows/admin-daily-activity-exclusion.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture_only
+          POSTGRES_DB: fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Run isolated exact-body fixture
+        env:
+          PGPASSWORD: fixture_only
+        run: psql -h 127.0.0.1 -U postgres -d fixture -v ON_ERROR_STOP=1 -f tests/admin-daily-activity-exclusion-postgres.sql
