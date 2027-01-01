@@ -32,7 +32,7 @@ export function KingJalaliDate({label,value,onChange,reference,min,max}:{label:s
  <div className="kc-jalali-fields">
  <label>روز<select required aria-label={label+'؛ روز'} value={p.day} onChange={e=>change({...p,day:e.target.value})}><option value="">روز</option>{Array.from({length:days},(_,i)=><option key={i+1} value={i+1}>{fa.format(i+1)}</option>)}</select></label>
  <label>ماه<select required aria-label={label+'؛ ماه'} value={p.month} onChange={e=>change({...p,month:e.target.value})}><option value="">ماه</option>{months.map((m,i)=><option key={m} value={i+1}>{m}</option>)}</select></label>
- <label>سال<input required inputMode="numeric" aria-label={label+'؛ سال'} dir="ltr" maxLength={4} value={p.year} onChange={e=>change({...p,year:digits(e.target.value).replace(/[^0-9]/g,'').slice(0,4)})}/></label>
+ <label>سال<input required inputMode="numeric" aria-label={label+'؛ سال'} dir="ltr" maxLength={4} value={p.year.replace(/[0-9]/g,c=>'۰۱۲۳۴۵۶۷۸۹'[Number(c)])} onChange={e=>change({...p,year:digits(e.target.value).replace(/[^0-9]/g,'').slice(0,4)})}/></label>
  </div>
  {valid?<small>{formatIranDate(iso+'T12:00:00Z')}</small>:p.year&&p.month&&p.day?<small className="kc-error" role="status">{!iso?'تاریخ شمسی نامعتبر است.':min&&iso<min?'تاریخ باید از '+formatIranDate(min+'T12:00:00Z')+' به بعد باشد.':max?'تاریخ نباید بعد از '+formatIranDate(max+'T12:00:00Z')+' باشد.':''}</small>:null}
  </fieldset>
