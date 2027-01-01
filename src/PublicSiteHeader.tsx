@@ -67,6 +67,7 @@ export default function PublicSiteHeader({ current, showSlogan = false, profileA
     <nav id="public-site-navigation" aria-label="منوی اصلی" hidden={!open}>
       {links.map(({ key, label, href }) => <a key={key} href={href}
         aria-current={key === current ? 'page' : undefined} onClick={() => setOpen(false)}>{label}</a>)}
+    {typeof window !== 'undefined' && window.location.hostname === 'platoland.ir' && <a href="https://backgammon.platoland.ir/" onClick={() => setOpen(false)}>تخته‌نرد (آزمایشی)</a>}
     {canOpenManagement&&<a href="/account/?page=admin" onClick={e=>{setOpen(false);if(onManage&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.button===0){e.preventDefault();onManage()}}}>پنل مدیریت</a>}
     </nav>
   </header>
